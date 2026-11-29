@@ -2014,15 +2014,15 @@ Issue3365::Issue3365()
     sgLabel->setPosition(sgSprite->getPosition() + Vec2(0.0f, labelOffsetY));
     addChild(sgLabel);
 
-    auto sgListener             = PointerEventListener::create();
-    sgListener->onPointerDown   = [this, sgSprite](PointerEvent* ev) -> bool {
+    auto sgListener           = PointerEventListener::create();
+    sgListener->onPointerDown = [this, sgSprite](PointerEvent* ev) -> bool {
         ++_sgDown;
         sgSprite->setColor(Color32::yellow);
         AXLOGD("[Issue3365] SG PointerDown id={}", ev->getPointerId());
         updateStatusLabel();
         return true;
     };
-    sgListener->onPointerUp     = [this, sgSprite](PointerEvent* ev) {
+    sgListener->onPointerUp = [this, sgSprite](PointerEvent* ev) {
         ++_sgUp;
         sgSprite->setColor(Color32::white);
         AXLOGD("[Issue3365] SG PointerUp id={}", ev->getPointerId());
@@ -2107,7 +2107,7 @@ Issue3365::Issue3365()
 
     // Action buttons for reproducing TransitionScene & ProtectedNode pause/resume
     auto toggleProtectedItem = MenuItemFont::create("Pause ProtectedNode", [this](Object* sender) {
-        auto* item = static_cast<MenuItemFont*>(sender);
+        auto* item       = static_cast<MenuItemFont*>(sender);
         _protectedPaused = !_protectedPaused;
         if (_protectedPaused)
         {
@@ -2162,10 +2162,9 @@ void Issue3365::updateStatusLabel()
 {
     if (!_statusLabel)
         return;
-    _statusLabel->setString(fmt::format(
-        "SG(D:{}/U:{}/C:{}) | FP(D:{}/U:{}/C:{}) | Prot(D:{}/U:{}/C:{}, P:{})",
-        _sgDown, _sgUp, _sgCancel, _fpDown, _fpUp, _fpCancel, _protDown, _protUp, _protCancel,
-        _protectedPaused ? "Y" : "N"));
+    _statusLabel->setString(fmt::format("SG(D:{}/U:{}/C:{}) | FP(D:{}/U:{}/C:{}) | Prot(D:{}/U:{}/C:{}, P:{})", _sgDown,
+                                        _sgUp, _sgCancel, _fpDown, _fpUp, _fpCancel, _protDown, _protUp, _protCancel,
+                                        _protectedPaused ? "Y" : "N"));
 }
 
 std::string Issue3365::title() const

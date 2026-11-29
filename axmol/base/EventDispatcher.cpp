@@ -1571,8 +1571,8 @@ void EventDispatcher::sortEventListeners(std::string_view listenerID)
         if (listeners && listeners->getSceneGraphPriorityListeners() &&
             !listeners->getSceneGraphPriorityListeners()->empty())
         {
-            dirtyFlag = static_cast<DirtyFlag>(static_cast<int>(dirtyFlag) |
-                                               static_cast<int>(DirtyFlag::SCENE_GRAPH_PRIORITY));
+            dirtyFlag =
+                static_cast<DirtyFlag>(static_cast<int>(dirtyFlag) | static_cast<int>(DirtyFlag::SCENE_GRAPH_PRIORITY));
         }
     }
 

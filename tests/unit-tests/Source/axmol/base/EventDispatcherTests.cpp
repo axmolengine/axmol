@@ -151,12 +151,12 @@ TEST_SUITE("base/EventDispatcher")
         int downCount = 0;
         int upCount   = 0;
 
-        auto* listener           = PointerEventListener::create();
-        listener->onPointerDown  = [&](PointerEvent*) -> bool {
+        auto* listener          = PointerEventListener::create();
+        listener->onPointerDown = [&](PointerEvent*) -> bool {
             ++downCount;
             return true;
         };
-        listener->onPointerUp    = [&](PointerEvent*) { ++upCount; };
+        listener->onPointerUp = [&](PointerEvent*) { ++upCount; };
         dispatcher->addEventListenerWithSceneGraphPriority(listener, target);
 
         auto* transition = TransitionScene::create(0.1f, sceneB);
@@ -181,8 +181,7 @@ TEST_SUITE("base/EventDispatcher")
         const Vec2 hitPos(150.0f, 150.0f);
         dispatchRayPointer(dispatcher, InputPhase::PointerDown, hitPos,
                            makeMouseButtonState(InputButton::Primary, 1u << InputButton::Primary));
-        dispatchRayPointer(dispatcher, InputPhase::PointerUp, hitPos,
-                           makeMouseButtonState(InputButton::Primary, 0));
+        dispatchRayPointer(dispatcher, InputPhase::PointerUp, hitPos, makeMouseButtonState(InputButton::Primary, 0));
 
         CHECK_EQ(downCount, 1);
         CHECK_EQ(upCount, 1);
@@ -215,14 +214,13 @@ TEST_SUITE("base/EventDispatcher")
             ++downCount;
             return true;
         };
-        listener->onPointerUp   = [&](PointerEvent*) { ++upCount; };
+        listener->onPointerUp = [&](PointerEvent*) { ++upCount; };
         dispatcher->addEventListenerWithSceneGraphPriority(listener, child);
 
         const Vec2 hitPos(80.0f, 80.0f);
         dispatchRayPointer(dispatcher, InputPhase::PointerDown, hitPos,
                            makeMouseButtonState(InputButton::Primary, 1u << InputButton::Primary));
-        dispatchRayPointer(dispatcher, InputPhase::PointerUp, hitPos,
-                           makeMouseButtonState(InputButton::Primary, 0));
+        dispatchRayPointer(dispatcher, InputPhase::PointerUp, hitPos, makeMouseButtonState(InputButton::Primary, 0));
         CHECK_EQ(downCount, 1);
         CHECK_EQ(upCount, 1);
 
@@ -230,8 +228,7 @@ TEST_SUITE("base/EventDispatcher")
         dispatcher->pauseEventListenersForTarget(container, true);
         dispatchRayPointer(dispatcher, InputPhase::PointerDown, hitPos,
                            makeMouseButtonState(InputButton::Primary, 1u << InputButton::Primary));
-        dispatchRayPointer(dispatcher, InputPhase::PointerUp, hitPos,
-                           makeMouseButtonState(InputButton::Primary, 0));
+        dispatchRayPointer(dispatcher, InputPhase::PointerUp, hitPos, makeMouseButtonState(InputButton::Primary, 0));
         CHECK_EQ(downCount, 1);
         CHECK_EQ(upCount, 1);
 
@@ -239,8 +236,7 @@ TEST_SUITE("base/EventDispatcher")
         dispatcher->resumeEventListenersForTarget(container, true);
         dispatchRayPointer(dispatcher, InputPhase::PointerDown, hitPos,
                            makeMouseButtonState(InputButton::Primary, 1u << InputButton::Primary));
-        dispatchRayPointer(dispatcher, InputPhase::PointerUp, hitPos,
-                           makeMouseButtonState(InputButton::Primary, 0));
+        dispatchRayPointer(dispatcher, InputPhase::PointerUp, hitPos, makeMouseButtonState(InputButton::Primary, 0));
         CHECK_EQ(downCount, 2);
         CHECK_EQ(upCount, 2);
     }
@@ -267,8 +263,8 @@ TEST_SUITE("base/EventDispatcher")
         int upCount     = 0;
         int cancelCount = 0;
 
-        auto* listener            = PointerEventListener::create();
-        listener->onPointerDown   = [&](PointerEvent*) -> bool {
+        auto* listener          = PointerEventListener::create();
+        listener->onPointerDown = [&](PointerEvent*) -> bool {
             ++downCount;
             return true;
         };
@@ -284,15 +280,14 @@ TEST_SUITE("base/EventDispatcher")
 
         // Claim pointer via InputSystem so resetInput() tracks the active pointer stream.
         InputSystem::getInstance()->handleVRPointerEvent(
-            InputPhase::PointerDown, hitPos, Ray(Vec3(hitPos.x, hitPos.y, 100.0f), Vec3(0.0f, 0.0f, -1.0f)),
-            downState);
+            InputPhase::PointerDown, hitPos, Ray(Vec3(hitPos.x, hitPos.y, 100.0f), Vec3(0.0f, 0.0f, -1.0f)), downState);
         CHECK_EQ(downCount, 1);
 
         // Pausing the target mid-capture must stop delivering claimed PointerMove.
         dispatcher->pauseEventListenersForTarget(target);
-        InputSystem::getInstance()->handleVRPointerEvent(
-            InputPhase::PointerMove, Vec2(160.0f, 160.0f),
-            Ray(Vec3(160.0f, 160.0f, 100.0f), Vec3(0.0f, 0.0f, -1.0f)), moveState);
+        InputSystem::getInstance()->handleVRPointerEvent(InputPhase::PointerMove, Vec2(160.0f, 160.0f),
+                                                         Ray(Vec3(160.0f, 160.0f, 100.0f), Vec3(0.0f, 0.0f, -1.0f)),
+                                                         moveState);
         CHECK_EQ(moveCount, 0);
 
         // Simulate window focus loss cleanup via resetInput().
@@ -302,8 +297,7 @@ TEST_SUITE("base/EventDispatcher")
 
         // Subsequent press/release cycle must work cleanly.
         InputSystem::getInstance()->handleVRPointerEvent(
-            InputPhase::PointerDown, hitPos, Ray(Vec3(hitPos.x, hitPos.y, 100.0f), Vec3(0.0f, 0.0f, -1.0f)),
-            downState);
+            InputPhase::PointerDown, hitPos, Ray(Vec3(hitPos.x, hitPos.y, 100.0f), Vec3(0.0f, 0.0f, -1.0f)), downState);
         InputSystem::getInstance()->handleVRPointerEvent(
             InputPhase::PointerUp, hitPos, Ray(Vec3(hitPos.x, hitPos.y, 100.0f), Vec3(0.0f, 0.0f, -1.0f)), upState);
         CHECK_EQ(downCount, 2);
