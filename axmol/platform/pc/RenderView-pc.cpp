@@ -1954,6 +1954,8 @@ void RenderView::onGLFWWindowFocusCallback(GLFWwindow* /*window*/, int focused)
     }
     else
     {
+        _pressedButtons = 0;
+        InputSystem::getInstance()->resetInput();
         Director::getInstance()->getEventDispatcher()->dispatchCustomEvent(RenderView::EVENT_WINDOW_UNFOCUSED, nullptr);
     }
 }
