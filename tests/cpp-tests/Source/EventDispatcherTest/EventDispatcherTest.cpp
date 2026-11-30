@@ -145,7 +145,7 @@ EventDispatcherTests::EventDispatcherTests()
     ADD_TEST_CASE(Issue8194);
     ADD_TEST_CASE(Issue9898);
     ADD_TEST_CASE(XRInputEventTest);
-    ADD_TEST_CASE(Issue3365);
+    ADD_TEST_CASE(PointerEventSyncTest);
 }
 
 std::string EventDispatcherTestDemo::title() const
@@ -1989,8 +1989,8 @@ std::string XRInputEventTest::subtitle() const
     return "Press XR controller buttons / move sticks to see events in log and on screen.";
 }
 
-// https://github.com/axmolengine/axmol/issues/3365
-Issue3365::Issue3365()
+// Related to https://github.com/axmolengine/axmol/issues/3365
+PointerEventSyncTest::PointerEventSyncTest()
 {
     auto origin = Director::getInstance()->getVisibleOrigin();
     auto size   = Director::getInstance()->getVisibleSize();
@@ -2018,20 +2018,20 @@ Issue3365::Issue3365()
     sgListener->onPointerDown = [this, sgSprite](PointerEvent* ev) -> bool {
         ++_sgDown;
         sgSprite->setColor(Color32::yellow);
-        AXLOGD("[Issue3365] SG PointerDown id={}", ev->getPointerId());
+        AXLOGD("[PointerEventSyncTest] SG PointerDown id={}", ev->getPointerId());
         updateStatusLabel();
         return true;
     };
     sgListener->onPointerUp = [this, sgSprite](PointerEvent* ev) {
         ++_sgUp;
         sgSprite->setColor(Color32::white);
-        AXLOGD("[Issue3365] SG PointerUp id={}", ev->getPointerId());
+        AXLOGD("[PointerEventSyncTest] SG PointerUp id={}", ev->getPointerId());
         updateStatusLabel();
     };
     sgListener->onPointerCancel = [this, sgSprite](PointerEvent* ev) {
         ++_sgCancel;
         sgSprite->setColor(Color32::white);
-        AXLOGD("[Issue3365] SG PointerCancel id={}", ev->getPointerId());
+        AXLOGD("[PointerEventSyncTest] SG PointerCancel id={}", ev->getPointerId());
         updateStatusLabel();
     };
     _eventDispatcher->addEventListenerWithSceneGraphPriority(sgListener, sgSprite);
@@ -2125,7 +2125,7 @@ Issue3365::Issue3365()
     toggleProtectedItem->setPosition(origin + Vec2(size.width * 0.5f - 105.0f, 68.0f));
 
     auto transitionItem = MenuItemFont::create("Run TransitionFade", [](Object*) {
-        auto nextScene  = Issue3365::create();
+        auto nextScene  = PointerEventSyncTest::create();
         auto transition = TransitionFade::create(0.6f, nextScene);
         transition->scheduleOnce([](float) {
             PointerEvent moveEvent;
@@ -2136,7 +2136,7 @@ Issue3365::Issue3365()
             state.type           = PointerType::Mouse;
             moveEvent.setPointerInfo(InputPhase::PointerMove, Vec2::zero, state);
             Director::getInstance()->getEventDispatcher()->dispatchEvent(&moveEvent, true);
-        }, 0.1f, "issue3365_transition_forced_sort");
+        }, 0.1f, "pointer_event_sync_transition_forced_sort");
         Director::getInstance()->replaceScene(transition);
     });
     transitionItem->setFontSizeObj(15);
@@ -2149,7 +2149,7 @@ Issue3365::Issue3365()
     updateStatusLabel();
 }
 
-Issue3365::~Issue3365()
+PointerEventSyncTest::~PointerEventSyncTest()
 {
     if (_fixedListener)
     {
@@ -2158,7 +2158,7 @@ Issue3365::~Issue3365()
     }
 }
 
-void Issue3365::updateStatusLabel()
+void PointerEventSyncTest::updateStatusLabel()
 {
     if (!_statusLabel)
         return;
@@ -2167,12 +2167,12 @@ void Issue3365::updateStatusLabel()
                                         _protectedPaused ? "Y" : "N"));
 }
 
-std::string Issue3365::title() const
+std::string PointerEventSyncTest::title() const
 {
-    return "Issue 3365";
+    return "Pointer Event Sync Test";
 }
 
-std::string Issue3365::subtitle() const
+std::string PointerEventSyncTest::subtitle() const
 {
     return "Click squares, hold+AltTab, test TransitionFade & ProtectedNode";
 }

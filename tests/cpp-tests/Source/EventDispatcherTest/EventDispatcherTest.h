@@ -320,12 +320,12 @@ private:
     ax::Label* _statusLabel;
 };
 
-class Issue3365 : public EventDispatcherTestDemo
+class PointerEventSyncTest : public EventDispatcherTestDemo
 {
 public:
-    CREATE_FUNC(Issue3365);
-    Issue3365();
-    ~Issue3365();
+    CREATE_FUNC(PointerEventSyncTest);
+    PointerEventSyncTest();
+    ~PointerEventSyncTest();
 
     std::string title() const override;
     std::string subtitle() const override;
