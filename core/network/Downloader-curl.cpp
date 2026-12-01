@@ -216,7 +216,7 @@ public:
     {
         std::lock_guard<std::recursive_mutex> lock(_mutex);
 
-        _cleanupOnCancel |= cleanup;
+        _cleanupOnCancel = cleanup;
 
         if (!_cancelled)
         {
