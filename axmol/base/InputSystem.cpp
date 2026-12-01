@@ -40,7 +40,8 @@ InputDelegate::InputDelegate()
 
 InputDelegate::~InputDelegate()
 {
-    InputSystem::getInstance()->removeDelegate(this);
+    if (InputSystem::_instance)
+        InputSystem::_instance->removeDelegate(this);
 }
 
 bool InputDelegate::attachWithIME()
