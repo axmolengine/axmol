@@ -2,12 +2,13 @@
 #define __HITTEST_H__
 
 #include "FairyGUIMacros.h"
-#include "GObject.h"
-#include "axmol/axmol.h"
+#include "axmol/base/WeakPtr.h"
+#include "axmol/math/Vec2.h"
 
 NS_FGUI_BEGIN
 
 class GComponent;
+class GObject;
 class ByteBuffer;
 
 class IHitTest
@@ -53,15 +54,13 @@ private:
 class ChildHitArea : public IHitTest
 {
 public:
-    explicit ChildHitArea(GObject* child) : _child(child) {}
+    explicit ChildHitArea(GObject* child);
 
-    virtual bool hitTest(GComponent* obj, const ax::Vec2& localPoint) override;
-    bool hitTestCanvas(GComponent* obj, const ax::Vec2& canvasPoint);
-
-    GObject* getHitChild() const { return _child; }
+    bool hitTest(GComponent* obj, const ax::Vec2& localPoint) override;
+    GObject* getHitChild() const;
 
 private:
-    GObject* _child = nullptr;
+    ax::WeakPtr<GObject> _child;
 };
 
 NS_FGUI_END

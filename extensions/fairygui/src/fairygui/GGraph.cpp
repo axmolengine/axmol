@@ -274,29 +274,10 @@ void GGraph::setProp(ObjectPropID propId, const ax::Value& value)
     }
 }
 
-GObject* GGraph::hitTest(const Vec2& worldPoint, const ax::Camera* camera)
-{
-    if (!_touchable || !((ax::Node*)_displayObject)->isVisible() || !_displayObject->getParent())
-        return nullptr;
-
-    Vec2 localPoint = globalToLocal(worldPoint);
-    if (hitTestShape(localPoint))
-        return this;
-    return nullptr;
-}
-
 bool GGraph::hitTestShape(const Vec2& localPoint) const
 {
-    if ((_type == 3 || _type == 4) && _polygonPoints != nullptr && _polygonPoints->size() >= 3)
-    {
-        // _polygonPoints is stored bottom-up (flipped by _size.height, see setup_beforeAdd /
-        // handleSizeChanged / updateShape's regular-polygon case) to match DrawNode's convention,
-        // while localPoint arrives top-down (editor space, via GObject::globalToLocal). Flip here
-        // so both sides agree; otherwise hit-testing silently mirrors vertically for any polygon
-        // that isn't symmetric about its own vertical center.
-        Vec2 flipped(localPoint.x, _size.height - localPoint.y);
-        return pointInPolygon(flipped, *_polygonPoints);
-    }
+    if (_type == 3 || _type == 4)
+        return _polygonPoints && pointInPolygon(localPoint, *_polygonPoints);
 
     if (_type == 2)
     {

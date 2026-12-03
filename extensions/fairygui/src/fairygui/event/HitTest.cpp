@@ -1,10 +1,8 @@
 #include "HitTest.h"
-#include "GGraph.h"
 #include "GComponent.h"
-#include "GObject.h"
-#include "GRoot.h"
+#include "GGraph.h"
+#include "axmol/math/Rect.h"
 #include "utils/ByteBuffer.h"
-#include "utils/ToolSet.h"
 
 using namespace ax;
 NS_FGUI_BEGIN
@@ -59,33 +57,31 @@ bool PixelHitTest::hitTest(GComponent * obj, const ax::Vec2 & localPoint)
         return false;
 }
 
-bool ChildHitArea::hitTestCanvas(GComponent* obj, const ax::Vec2& canvasPoint)
+ChildHitArea::ChildHitArea(GObject* child) : _child(child) {}
+
+GObject* ChildHitArea::getHitChild() const
 {
-    if (_child == nullptr || obj == nullptr || !_child->displayObject())
-        return false;
-
-    Vec2 logical = _child->globalToLocal(GRoot::getInstance()->worldToRoot(canvasPoint));
-
-    if (GGraph* graph = dynamic_cast<GGraph*>(_child))
-        return graph->hitTestShape(logical);
-
-    Rect rect;
-    rect.size = _child->getSize();
-    return rect.containsPoint(logical);
+    return _child.get();
 }
 
 bool ChildHitArea::hitTest(GComponent* obj, const Vec2& localPoint)
 {
-    if (_child == nullptr || obj == nullptr || !obj->displayObject())
+    GObject* child = _child.get();
+    if (!obj || !child || child->getParent() != obj)
         return false;
 
-    ax::Node* compDisplay = obj->displayObject();
-    if (!compDisplay)
+    const auto* componentNode = obj->displayObject();
+    const auto* childNode = child->displayObject();
+    if (!componentNode || !childNode || !childNode->getParent())
         return false;
 
-    Vec2 canvasPoint = compDisplay->convertToWorldSpace(localPoint);
-    return hitTestCanvas(obj, canvasPoint);
+    const Vec2 childPoint = childNode->convertToNodeSpace(componentNode->convertToWorldSpace(localPoint));
+    if (const auto* graph = dynamic_cast<GGraph*>(child))
+        return graph->hitTestShape(childPoint);
+
+    Rect rect;
+    rect.size = child->getSize();
+    return rect.containsPoint(childPoint);
 }
-
 
 NS_FGUI_END
