@@ -82,7 +82,7 @@ int lua_ax_3d_Animation3D_init(lua_State* tolua_S)
     {
         ax::Animation3DData arg0;
 
-        #pragma warning NO CONVERSION TO NATIVE FOR Animation3DData
+        #pragma message("NO CONVERSION TO NATIVE FOR Animation3DData")
 		ok = false;
         if(!ok)
         {
@@ -6604,7 +6604,7 @@ int lua_ax_3d_Terrain_setDetailMap(lua_State* tolua_S)
 
         ok &= luaval_to_uint32(tolua_S, 2,&arg0, "ax.Terrain:setDetailMap");
 
-        #pragma warning NO CONVERSION TO NATIVE FOR DetailMap
+        #pragma message("NO CONVERSION TO NATIVE FOR DetailMap")
 		ok = false;
         if(!ok)
         {
@@ -7091,7 +7091,7 @@ int lua_ax_3d_Terrain_initWithTerrainData(lua_State* tolua_S)
         ax::Terrain::TerrainData arg0;
         ax::Terrain::CrackFixedType arg1;
 
-        #pragma warning NO CONVERSION TO NATIVE FOR TerrainData
+        #pragma message("NO CONVERSION TO NATIVE FOR TerrainData")
 		ok = false;
 
         ok &= luaval_to_int32(tolua_S, 3,(int *)&arg1, "ax.Terrain:initWithTerrainData");
@@ -7323,7 +7323,7 @@ int lua_ax_3d_Bundle3D_loadSkinData(lua_State* tolua_S)
 
         ok &= luaval_to_std_string_view(tolua_S, 2,&arg0, "ax.Bundle3D:loadSkinData");
 
-        #pragma warning NO CONVERSION TO NATIVE FOR SkinData*
+        #pragma message("NO CONVERSION TO NATIVE FOR SkinData*")
 		ok = false;
         if(!ok)
         {
@@ -7377,7 +7377,7 @@ int lua_ax_3d_Bundle3D_loadAnimationData(lua_State* tolua_S)
 
         ok &= luaval_to_std_string_view(tolua_S, 2,&arg0, "ax.Bundle3D:loadAnimationData");
 
-        #pragma warning NO CONVERSION TO NATIVE FOR Animation3DData*
+        #pragma message("NO CONVERSION TO NATIVE FOR Animation3DData*")
 		ok = false;
         if(!ok)
         {
@@ -7428,7 +7428,7 @@ int lua_ax_3d_Bundle3D_loadNodes(lua_State* tolua_S)
     {
         ax::NodeDatas arg0;
 
-        #pragma warning NO CONVERSION TO NATIVE FOR NodeDatas
+        #pragma message("NO CONVERSION TO NATIVE FOR NodeDatas")
 		ok = false;
         if(!ok)
         {
@@ -7479,7 +7479,7 @@ int lua_ax_3d_Bundle3D_loadMaterials(lua_State* tolua_S)
     {
         ax::MaterialDatas arg0;
 
-        #pragma warning NO CONVERSION TO NATIVE FOR MaterialDatas
+        #pragma message("NO CONVERSION TO NATIVE FOR MaterialDatas")
 		ok = false;
         if(!ok)
         {
