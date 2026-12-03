@@ -42,7 +42,7 @@
 // Vibrate
 #import <AudioToolbox/AudioToolbox.h>
 
-const float MAX_MEASURE_HEIGHT = 10000;
+static constexpr CGFloat MAX_MEASURE_DIMENSION = CGFLOAT_MAX;
 
 #if !defined(AX_TARGET_OS_TVOS)
 static UIImpactFeedbackGenerator *impactFeedbackGenerator[3];
@@ -124,7 +124,7 @@ static CGSize _calculateShrinkedSizeForString(NSAttributedString** str,
 
             CTFramesetterRef framesetter =
                 CTFramesetterCreateWithAttributedString((__bridge CFAttributedStringRef) * str);
-            CGSize targetSize = CGSizeMake(MAX_MEASURE_HEIGHT, MAX_MEASURE_HEIGHT);
+            CGSize targetSize = CGSizeMake(MAX_MEASURE_DIMENSION, MAX_MEASURE_DIMENSION);
             CGSize fitSize = CTFramesetterSuggestFrameSizeWithConstraints(framesetter, CFRangeMake(0, [(*str) length]),
                                                                           NULL, targetSize, NULL);
             CFRelease(framesetter);
@@ -163,7 +163,7 @@ static CGSize _calculateShrinkedSizeForString(NSAttributedString** str,
             NSMutableAttributedString* mutableString = [*str mutableCopy];
             *str                                     = __attributedStringWithFontSize(mutableString, fontSize);
 
-            CGSize fitSize = [*str boundingRectWithSize:CGSizeMake(constrainSize.width, MAX_MEASURE_HEIGHT)
+            CGSize fitSize = [*str boundingRectWithSize:CGSizeMake(constrainSize.width, MAX_MEASURE_DIMENSION)
                                                 options:(NSStringDrawingUsesLineFragmentOrigin)context:nil]
                                  .size;
 
@@ -396,19 +396,19 @@ static CGSize _calculateStringSize(NSAttributedString* str,
                                    int overflow)
 {
     CGSize textRect = CGSizeZero;
-    textRect.width  = constrainSize->width > 0 ? constrainSize->width : MAX_MEASURE_HEIGHT;
-    textRect.height = constrainSize->height > 0 ? constrainSize->height : MAX_MEASURE_HEIGHT;
+    textRect.width  = constrainSize->width > 0 ? constrainSize->width : MAX_MEASURE_DIMENSION;
+    textRect.height = constrainSize->height > 0 ? constrainSize->height : MAX_MEASURE_DIMENSION;
 
     if (overflow == 1)
     {
         if (!enableWrap)
         {
-            textRect.width  = MAX_MEASURE_HEIGHT;
-            textRect.height = MAX_MEASURE_HEIGHT;
+            textRect.width  = MAX_MEASURE_DIMENSION;
+            textRect.height = MAX_MEASURE_DIMENSION;
         }
         else
         {
-            textRect.height = MAX_MEASURE_HEIGHT;
+            textRect.height = MAX_MEASURE_DIMENSION;
         }
     }
 
@@ -468,9 +468,11 @@ static bool _initWithString(std::string_view text,
         dimensions.width  = info->width;
         dimensions.height = info->height;
 
-        NSTextAlignment nsAlign                 = FontUtils::_calculateTextAlignment(align);
+        // Always measure with left alignment: under Center/Right alignment, CoreText/NSStringDrawing places
+        // empty lines (from consecutive '\n\n') at x = 0 while shifting non-empty lines to the middle/right
+        // of the constraint width, which inflates boundingRectWithSize width.
         NSMutableParagraphStyle* paragraphStyle = FontUtils::_calculateParagraphStyle(enableWrap, overflow);
-        paragraphStyle.alignment                = nsAlign;
+        paragraphStyle.alignment                = NSTextAlignmentLeft;
 
         // measure text size with specified font and determine the rectangle to draw text in
 
@@ -479,27 +481,37 @@ static bool _initWithString(std::string_view text,
                                                     blue:info->tintColorB
                                                    alpha:info->tintColorA];
 
-        // adjust text rect according to overflow
-        NSMutableDictionary* tokenAttributesDict = [NSMutableDictionary
-            dictionaryWithObjectsAndKeys:foregroundColor, NSForegroundColorAttributeName, font, NSFontAttributeName,
-                                         paragraphStyle, NSParagraphStyleAttributeName, nil];
-
-        NSAttributedString* stringWithAttributes =
-            [[NSAttributedString alloc] initWithString:str attributes:tokenAttributesDict];
+        NSAttributedString* measureString = [[NSAttributedString alloc]
+            initWithString:str
+                attributes:@{NSFontAttributeName : font, NSParagraphStyleAttributeName : paragraphStyle}];
 
         int shrinkFontSize = size;
         CGSize realDimensions;
         if (overflow == 2)
         {
             realDimensions =
-                _calculateShrinkedSizeForString(&stringWithAttributes, font, dimensions, enableWrap, shrinkFontSize);
+                _calculateShrinkedSizeForString(&measureString, font, dimensions, enableWrap, shrinkFontSize);
         }
         else
         {
-            realDimensions = _calculateStringSize(stringWithAttributes, font, &dimensions, enableWrap, overflow);
+            realDimensions = _calculateStringSize(measureString, font, &dimensions, enableWrap, overflow);
         }
 
         AX_BREAK_IF(realDimensions.width <= 0 || realDimensions.height <= 0);
+
+        id finalFont =
+            (overflow == 2) ? [measureString attribute:NSFontAttributeName atIndex:0 effectiveRange:nil] : font;
+        AX_BREAK_IF(!finalFont);
+
+        paragraphStyle.alignment = FontUtils::_calculateTextAlignment(align);
+
+        // adjust text rect according to overflow
+        NSMutableDictionary* tokenAttributesDict = [NSMutableDictionary
+            dictionaryWithObjectsAndKeys:foregroundColor, NSForegroundColorAttributeName, finalFont,
+                                         NSFontAttributeName, paragraphStyle, NSParagraphStyleAttributeName, nil];
+
+        NSAttributedString* stringWithAttributes =
+            [[NSAttributedString alloc] initWithString:str attributes:tokenAttributesDict];
         if (dimensions.width <= 0)
         {
             dimensions.width = realDimensions.width;
@@ -550,7 +562,7 @@ static bool _initWithString(std::string_view text,
 
         CGContextBeginTransparencyLayerWithRect(context, textRect, NULL);
 
-        if (info->hasStroke)
+        if (info->hasStroke && shrinkFontSize > 0)
         {
             CGContextSetTextDrawingMode(context, kCGTextStroke);
             UIColor* strokeColor = [UIColor colorWithRed:info->strokeColorR
@@ -559,19 +571,14 @@ static bool _initWithString(std::string_view text,
                                                    alpha:info->strokeColorA];
 
             NSMutableDictionary* tokenAttributesDict2 = [NSMutableDictionary
-                dictionaryWithObjectsAndKeys:foregroundColor, NSForegroundColorAttributeName, font, NSFontAttributeName,
-                                             paragraphStyle, NSParagraphStyleAttributeName, nil];
+                dictionaryWithObjectsAndKeys:foregroundColor, NSForegroundColorAttributeName, finalFont,
+                                             NSFontAttributeName, paragraphStyle, NSParagraphStyleAttributeName, nil];
             [tokenAttributesDict2 setObject:[NSNumber numberWithFloat:info->strokeSize / shrinkFontSize * 100]
                                      forKey:NSStrokeWidthAttributeName];
             [tokenAttributesDict2 setObject:strokeColor forKey:NSStrokeColorAttributeName];
 
             NSAttributedString* strokeString =
-            [[NSAttributedString alloc] initWithString:str attributes:tokenAttributesDict2];
-
-            if (overflow == 2)
-            {
-                _calculateShrinkedSizeForString(&strokeString, font, dimensions, enableWrap, shrinkFontSize);
-            }
+                [[NSAttributedString alloc] initWithString:str attributes:tokenAttributesDict2];
 
             [strokeString drawInRect:textRect];
         }
