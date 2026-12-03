@@ -80,14 +80,7 @@ struct TextLayout
     int bitmapHeight               = 0;
 };
 
-static CGFloat maxMeasureDimension()
-{
-#if AX_TARGET_PLATFORM == AX_PLATFORM_MAC
-    return CGFLOAT_MAX;
-#else
-    return 10000.0f;
-#endif
-}
+constexpr CGFloat MAX_MEASURE_DIMENSION = CGFLOAT_MAX;
 
 static PlatformFont* createFont(const char* fontName, CGFloat fontSize)
 {
@@ -160,13 +153,13 @@ static NSAttributedString* attributedStringWithFontSize(NSAttributedString* stri
 
 static CGSize measureText(NSAttributedString* string, CGSize constrainSize, bool enableWrap, int overflow)
 {
-    CGSize measureSize = CGSizeMake(constrainSize.width > 0 ? constrainSize.width : maxMeasureDimension(),
-                                    constrainSize.height > 0 ? constrainSize.height : maxMeasureDimension());
+    CGSize measureSize = CGSizeMake(constrainSize.width > 0 ? constrainSize.width : MAX_MEASURE_DIMENSION,
+                                    constrainSize.height > 0 ? constrainSize.height : MAX_MEASURE_DIMENSION);
     if (overflow == 1)
     {
         if (!enableWrap)
-            measureSize.width = maxMeasureDimension();
-        measureSize.height = maxMeasureDimension();
+            measureSize.width = MAX_MEASURE_DIMENSION;
+        measureSize.height = MAX_MEASURE_DIMENSION;
     }
 
     auto size =
@@ -178,7 +171,7 @@ static CGSize measureShrunkText(NSAttributedString* string, CGSize constrainSize
 {
     if (enableWrap)
     {
-        return [string boundingRectWithSize:CGSizeMake(constrainSize.width, maxMeasureDimension())
+        return [string boundingRectWithSize:CGSizeMake(constrainSize.width, MAX_MEASURE_DIMENSION)
                                     options:NSStringDrawingUsesLineFragmentOrigin
                                     context:nil]
             .size;
@@ -190,11 +183,11 @@ static CGSize measureShrunkText(NSAttributedString* string, CGSize constrainSize
         return CGSizeZero;
     const auto size =
         CTFramesetterSuggestFrameSizeWithConstraints(framesetter, CFRangeMake(0, string.length), nullptr,
-                                                     CGSizeMake(maxMeasureDimension(), maxMeasureDimension()), nullptr);
+                                                     CGSizeMake(MAX_MEASURE_DIMENSION, MAX_MEASURE_DIMENSION), nullptr);
     CFRelease(framesetter);
     return size;
 #else
-    return [string boundingRectWithSize:CGSizeMake(maxMeasureDimension(), maxMeasureDimension())
+    return [string boundingRectWithSize:CGSizeMake(MAX_MEASURE_DIMENSION, MAX_MEASURE_DIMENSION)
                                 options:NSStringDrawingUsesLineFragmentOrigin
                                 context:nil]
         .size;
@@ -247,25 +240,42 @@ static bool prepareTextLayout(std::string_view text,
     if (!font)
         return false;
 
-    auto* paragraphStyle     = FontUtils::_calculateParagraphStyle(definition._enableWrap, definition._overflow);
-    paragraphStyle.alignment = FontUtils::_calculateTextAlignment(align);
-    auto* foregroundColor    = createColor(definition._fontFillColor);
-    NSDictionary* attributes = @{
-        NSForegroundColorAttributeName : foregroundColor,
-        NSFontAttributeName : font,
-        NSParagraphStyleAttributeName : paragraphStyle
-    };
-    layout.fillText = [[NSAttributedString alloc] initWithString:string attributes:attributes];
+    // Always measure with left alignment: under Center/Right alignment, CoreText/NSStringDrawing places
+    // empty lines (from consecutive '\n\n') at x = 0 while shifting non-empty lines to the middle/right
+    // of the constraint width, which inflates boundingRectWithSize width.
+    auto paragraphStyle      = FontUtils::_calculateParagraphStyle(definition._enableWrap, definition._overflow);
+    paragraphStyle.alignment = NSTextAlignmentLeft;
+    auto foregroundColor     = createColor(definition._fontFillColor);
+
+    NSAttributedString* measureString = [[NSAttributedString alloc]
+        initWithString:string
+            attributes:@{NSFontAttributeName : font, NSParagraphStyleAttributeName : paragraphStyle}];
 
     CGSize canvasSize = CGSizeMake(definition._dimensions.width, definition._dimensions.height);
     CGSize textSize;
     if (definition._overflow == 2)
-        textSize = shrinkTextToFit(layout.fillText, font, canvasSize, definition._enableWrap);
+        textSize = shrinkTextToFit(measureString, font, canvasSize, definition._enableWrap);
     else
-        textSize = measureText(layout.fillText, canvasSize, definition._enableWrap, definition._overflow);
+        textSize = measureText(measureString, canvasSize, definition._enableWrap, definition._overflow);
 
     if (textSize.width <= 0 || textSize.height <= 0)
         return false;
+
+    auto finalFont = definition._overflow == 2 ? static_cast<PlatformFont*>([measureString attribute:NSFontAttributeName
+                                                                                             atIndex:0
+                                                                                      effectiveRange:nil])
+                                               : font;
+    if (!finalFont)
+        return false;
+
+    paragraphStyle.alignment = FontUtils::_calculateTextAlignment(align);
+    NSDictionary* attributes = @{
+        NSForegroundColorAttributeName : foregroundColor,
+        NSFontAttributeName : finalFont,
+        NSParagraphStyleAttributeName : paragraphStyle
+    };
+    layout.fillText = [[NSAttributedString alloc] initWithString:string attributes:attributes];
+
     if (canvasSize.width <= 0)
         canvasSize.width = textSize.width;
     if (canvasSize.height <= 0)
@@ -285,22 +295,16 @@ static bool prepareTextLayout(std::string_view text,
 #endif
 
     const auto& stroke = definition._stroke;
-    if (stroke._strokeEnabled && stroke._strokeSize > 0)
+    if (stroke._strokeEnabled && stroke._strokeSize > 0 && finalFont.pointSize > 0)
     {
-        auto* finalFont = static_cast<PlatformFont*>([layout.fillText attribute:NSFontAttributeName
-                                                                        atIndex:0
-                                                                 effectiveRange:nil]);
-        if (finalFont.pointSize > 0)
-        {
-            NSDictionary* strokeAttributes = @{
-                NSForegroundColorAttributeName : foregroundColor,
-                NSFontAttributeName : finalFont,
-                NSParagraphStyleAttributeName : paragraphStyle,
-                NSStrokeWidthAttributeName : @(stroke._strokeSize / finalFont.pointSize * 100.0f),
-                NSStrokeColorAttributeName : createColor(stroke._strokeColor),
-            };
-            layout.strokeText = [[NSAttributedString alloc] initWithString:string attributes:strokeAttributes];
-        }
+        NSDictionary* strokeAttributes = @{
+            NSForegroundColorAttributeName : foregroundColor,
+            NSFontAttributeName : finalFont,
+            NSParagraphStyleAttributeName : paragraphStyle,
+            NSStrokeWidthAttributeName : @(stroke._strokeSize / finalFont.pointSize * 100.0f),
+            NSStrokeColorAttributeName : createColor(stroke._strokeColor),
+        };
+        layout.strokeText = [[NSAttributedString alloc] initWithString:string attributes:strokeAttributes];
     }
 
     return true;
