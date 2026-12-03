@@ -87,6 +87,8 @@ typedef struct
     unsigned char* data;
 } tImageInfo;
 
+static constexpr CGFloat MAX_MEASURE_DIMENSION = CGFLOAT_MAX;
+
 static NSSize _calculateStringSize(NSAttributedString* str,
                                    id font,
                                    CGSize* constrainSize,
@@ -94,19 +96,19 @@ static NSSize _calculateStringSize(NSAttributedString* str,
                                    int overflow)
 {
     NSSize textRect = NSZeroSize;
-    textRect.width  = constrainSize->width > 0 ? constrainSize->width : CGFLOAT_MAX;
-    textRect.height = constrainSize->height > 0 ? constrainSize->height : CGFLOAT_MAX;
+    textRect.width  = constrainSize->width > 0 ? constrainSize->width : MAX_MEASURE_DIMENSION;
+    textRect.height = constrainSize->height > 0 ? constrainSize->height : MAX_MEASURE_DIMENSION;
 
     if (overflow == 1)
     {
         if (!enableWrap)
         {
-            textRect.width  = CGFLOAT_MAX;
-            textRect.height = CGFLOAT_MAX;
+            textRect.width  = MAX_MEASURE_DIMENSION;
+            textRect.height = MAX_MEASURE_DIMENSION;
         }
         else
         {
-            textRect.height = CGFLOAT_MAX;
+            textRect.height = MAX_MEASURE_DIMENSION;
         }
     }
 
@@ -153,17 +155,17 @@ static NSSize _calculateRealSizeForString(NSAttributedString** str, id font, NSS
 
 #ifdef __MAC_10_11
 #    if __MAC_OS_X_VERSION_MAX_ALLOWED >= __MAC_10_11
-            CGSize fitSize = [*str boundingRectWithSize:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)
+            CGSize fitSize = [*str boundingRectWithSize:CGSizeMake(MAX_MEASURE_DIMENSION, MAX_MEASURE_DIMENSION)
                                                 options:NSStringDrawingUsesLineFragmentOrigin
                                                 context:nil]
                                  .size;
 #    else
-            CGSize fitSize = [*str boundingRectWithSize:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)
+            CGSize fitSize = [*str boundingRectWithSize:CGSizeMake(MAX_MEASURE_DIMENSION, MAX_MEASURE_DIMENSION)
                                                 options:NSStringDrawingUsesLineFragmentOrigin]
                                  .size;
 #    endif
 #else
-            CGSize fitSize = [*str boundingRectWithSize:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)
+            CGSize fitSize = [*str boundingRectWithSize:CGSizeMake(MAX_MEASURE_DIMENSION, MAX_MEASURE_DIMENSION)
                                                 options:NSStringDrawingUsesLineFragmentOrigin]
                                  .size;
 #endif
@@ -202,17 +204,17 @@ static NSSize _calculateRealSizeForString(NSAttributedString** str, id font, NSS
 
 #ifdef __MAC_10_11
 #    if __MAC_OS_X_VERSION_MAX_ALLOWED >= __MAC_10_11
-            CGSize fitSize = [*str boundingRectWithSize:CGSizeMake(constrainSize.width, CGFLOAT_MAX)
+            CGSize fitSize = [*str boundingRectWithSize:CGSizeMake(constrainSize.width, MAX_MEASURE_DIMENSION)
                                                 options:NSStringDrawingUsesLineFragmentOrigin
                                                 context:nil]
                                  .size;
 #    else
-            CGSize fitSize = [*str boundingRectWithSize:CGSizeMake(constrainSize.width, CGFLOAT_MAX)
+            CGSize fitSize = [*str boundingRectWithSize:CGSizeMake(constrainSize.width, MAX_MEASURE_DIMENSION)
                                                 options:NSStringDrawingUsesLineFragmentOrigin]
                                  .size;
 #    endif
 #else
-            CGSize fitSize = [*str boundingRectWithSize:CGSizeMake(constrainSize.width, CGFLOAT_MAX)
+            CGSize fitSize = [*str boundingRectWithSize:CGSizeMake(constrainSize.width, MAX_MEASURE_DIMENSION)
                                                 options:NSStringDrawingUsesLineFragmentOrigin]
                                  .size;
 #endif
@@ -317,28 +319,40 @@ static bool _initWithString(std::string_view text,
         }
 
         // alignment
-        NSTextAlignment textAlign               = FontUtils::_calculateTextAlignment(align);
+        // Always measure with left alignment: under Center/Right alignment, CoreText/NSStringDrawing places
+        // empty lines (from consecutive '\n\n') at x = 0 while shifting non-empty lines to the middle/right
+        // of the constraint width, which inflates boundingRectWithSize width.
         NSMutableParagraphStyle* paragraphStyle = FontUtils::_calculateParagraphStyle(enableWrap, overflow);
-        [paragraphStyle setAlignment:textAlign];
+        [paragraphStyle setAlignment:NSTextAlignmentLeft];
 
-        // attribute
-        NSDictionary* tokenAttributesDict = [NSDictionary
-            dictionaryWithObjectsAndKeys:foregroundColor, NSForegroundColorAttributeName, font, NSFontAttributeName,
-                                         paragraphStyle, NSParagraphStyleAttributeName, nil];
-        NSAttributedString* stringWithAttributes =
-            [[NSAttributedString alloc] initWithString:string attributes:tokenAttributesDict];
+        NSAttributedString* measureString = [[NSAttributedString alloc]
+            initWithString:string
+                attributes:@{NSFontAttributeName : font, NSParagraphStyleAttributeName : paragraphStyle}];
 
         CGSize dimensions = CGSizeMake(info->width, info->height);
 
         NSSize realDimensions;
 
         if (overflow == 2)
-            realDimensions = _calculateRealSizeForString(&stringWithAttributes, font, dimensions, enableWrap);
+            realDimensions = _calculateRealSizeForString(&measureString, font, dimensions, enableWrap);
         else
-            realDimensions = _calculateStringSize(stringWithAttributes, font, &dimensions, enableWrap, overflow);
+            realDimensions = _calculateStringSize(measureString, font, &dimensions, enableWrap, overflow);
 
         // Mac crashes if the width or height is 0
         AX_BREAK_IF(realDimensions.width <= 0 || realDimensions.height <= 0);
+
+        id finalFont =
+            (overflow == 2) ? [measureString attribute:NSFontAttributeName atIndex:0 effectiveRange:nil] : font;
+        AX_BREAK_IF(!finalFont);
+
+        [paragraphStyle setAlignment:FontUtils::_calculateTextAlignment(align)];
+
+        // attribute
+        NSDictionary* tokenAttributesDict = [NSDictionary
+            dictionaryWithObjectsAndKeys:foregroundColor, NSForegroundColorAttributeName, finalFont,
+                                         NSFontAttributeName, paragraphStyle, NSParagraphStyleAttributeName, nil];
+        NSAttributedString* stringWithAttributes =
+            [[NSAttributedString alloc] initWithString:string attributes:tokenAttributesDict];
 
         if (dimensions.width <= 0.f)
             dimensions.width = realDimensions.width;
@@ -379,9 +393,10 @@ static bool _initWithString(std::string_view text,
                                                          alpha:stroke._strokeAlpha / 255.0];
             NSNumber* strokeSize               = [NSNumber numberWithFloat:stroke._strokeSize / size * 100.0];
             NSDictionary* tokenAttributesDict2 = [NSDictionary
-                dictionaryWithObjectsAndKeys:foregroundColor, NSForegroundColorAttributeName, font, NSFontAttributeName,
-                                             paragraphStyle, NSParagraphStyleAttributeName, strokeSize,
-                                             NSStrokeWidthAttributeName, strokeColor, NSStrokeColorAttributeName, nil];
+                dictionaryWithObjectsAndKeys:foregroundColor, NSForegroundColorAttributeName, finalFont,
+                                             NSFontAttributeName, paragraphStyle, NSParagraphStyleAttributeName,
+                                             strokeSize, NSStrokeWidthAttributeName, strokeColor,
+                                             NSStrokeColorAttributeName, nil];
             NSAttributedString* strokeString =
                 [[NSAttributedString alloc] initWithString:string attributes:tokenAttributesDict2];
             [strokeString drawInRect:textRect];
