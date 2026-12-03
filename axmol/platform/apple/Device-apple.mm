@@ -261,11 +261,10 @@ static bool prepareTextLayout(std::string_view text,
     if (textSize.width <= 0 || textSize.height <= 0)
         return false;
 
-    auto finalFont = definition._overflow == 2
-                         ? static_cast<PlatformFont*>([measureString attribute:NSFontAttributeName
-                                                                       atIndex:0
-                                                                effectiveRange:nil])
-                         : font;
+    auto finalFont = definition._overflow == 2 ? static_cast<PlatformFont*>([measureString attribute:NSFontAttributeName
+                                                                                             atIndex:0
+                                                                                      effectiveRange:nil])
+                                               : font;
     if (!finalFont)
         return false;
 

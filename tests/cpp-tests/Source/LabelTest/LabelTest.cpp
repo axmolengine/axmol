@@ -117,9 +117,9 @@ public:
                 previewBug[i] = isBug;
             }
 
-            const auto infoText = fmt::format("{:<15}: {:.0f} x {:.0f} pt ({:.0f} x {:.0f} px) [{}]", c.name, s.width,
-                                              s.height, s.width * scaleFactor, s.height * scaleFactor,
-                                              isBug ? "BUG" : "OK");
+            const auto infoText =
+                fmt::format("{:<15}: {:.0f} x {:.0f} pt ({:.0f} x {:.0f} px) [{}]", c.name, s.width, s.height,
+                            s.width * scaleFactor, s.height * scaleFactor, isBug ? "BUG" : "OK");
             AXLOGI("[Issue #3380] {}", infoText);
             if (isBug && _failure.empty())
                 _failure = infoText;
