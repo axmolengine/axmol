@@ -364,8 +364,161 @@ struct DownloaderMultiTask : public TestCase
     }
 };
 
+#if !defined(__EMSCRIPTEN__)
+struct DownloaderCancelTest : public TestCase
+{
+    CREATE_FUNC(DownloaderCancelTest);
+
+    virtual std::string title() const override { return "Downloader Cancel Test"; }
+    virtual std::string subtitle() const override
+    {
+        return "cancel(): keep partial files; cancel(true) or cleanup(): remove them";
+    }
+
+    std::unique_ptr<network::Downloader> downloader;
+    std::shared_ptr<network::DownloadTask> task;
+    std::string storagePath;
+    int64_t expectedBytes = 0;  // Reuse the last known size when restarting the same download.
+    bool cleanupRequested = false;
+    bool cancelRequested  = false;
+    bool hadTempFiles     = false;
+    Label* status         = nullptr;
+    ui::Button* startBtn   = nullptr;
+    ui::Button* cancelBtn  = nullptr;
+    ui::Button* cleanBtn   = nullptr;
+    ui::Button* cleanupBtn = nullptr;
+
+    DownloaderCancelTest() { downloader.reset(new network::Downloader()); }
+
+    template <class Callback>
+    ui::Button* createButton(const char* text, const Vec2& pos, Callback callback)
+    {
+        auto btn = ui::Button::create("cocosui/animationbuttonnormal.png", "cocosui/animationbuttonpressed.png");
+        btn->setTitleText(text);
+        btn->setPosition(pos);
+        btn->addClickEventListener([callback](auto*) { callback(); });
+        this->addChild(btn);
+        return btn;
+    }
+
+    void setRunning(bool running)
+    {
+        startBtn->setEnabled(!running);
+        cancelBtn->setEnabled(running);
+        cleanBtn->setEnabled(running);
+        cleanupBtn->setEnabled(false);
+    }
+
+    int64_t partialFileSize() const
+    {
+        auto bytes = FileUtils::getInstance()->getFileSize(storagePath + ".tmp");
+        return bytes > 0 ? bytes : 0;
+    }
+
+    std::string formatProgress(int64_t receivedBytes) const
+    {
+        constexpr double bytesPerMiB = 1024.0 * 1024.0;
+        if (expectedBytes <= 0)
+            return fmt::format("{:.2f} MiB / unknown", receivedBytes / bytesPerMiB);
+
+        return fmt::format("{:.2f} / {:.2f} MiB ({:.1f}%)", receivedBytes / bytesPerMiB, expectedBytes / bytesPerMiB,
+                           100.0 * receivedBytes / expectedBytes);
+    }
+
+    void requestCancel(bool cleanup)
+    {
+        if (!task)
+            return;
+        cancelRequested  = true;
+        cleanupRequested = cleanup;
+        auto fu          = FileUtils::getInstance();
+        hadTempFiles     = fu->isFileExist(storagePath + ".tmp") && fu->isFileExist(storagePath + ".tmp.digest");
+        status->setString(cleanup ? "cancel(true) requested, waiting for onTaskCancelled..."
+                                  : "cancel() requested, waiting for onTaskCancelled...");
+        task->cancel(cleanup);
+        if (cleanup)
+            task->cancel();  // A plain cancel must not undo the cleanup request.
+    }
+
+    virtual void onEnter() override
+    {
+        TestCase::onEnter();
+
+        auto center = VisibleRect::center();
+        storagePath = FileUtils::getInstance()->getWritablePath() + "CppTests/DownloaderTest/cancel_test.zip";
+
+        status = Label::createWithTTF("Press Start, then one of the cancel buttons", "fonts/arial.ttf", 16);
+        status->setPosition(center.x, center.y + 80);
+        status->setDimensions(VisibleRect::getVisibleRect().size.width - 40, 100);
+        status->setAlignment(TextHAlignment::CENTER, TextVAlignment::CENTER);
+        this->addChild(status);
+
+        startBtn = createButton("Start", Vec2(center.x - 200, center.y - 20), [this] {
+            cancelRequested = cleanupRequested = false;
+            setRunning(true);
+            status->setString(fmt::format("Starting from: {}", formatProgress(partialFileSize())));
+            task = downloader->createDownloadFileTask(sURLList[3], storagePath, "cancel_test");
+            if (!task)
+            {
+                status->setString("FAIL: could not start download");
+                setRunning(false);
+            }
+        });
+        cancelBtn = createButton("cancel()", Vec2(center.x, center.y - 20), [this] { requestCancel(false); });
+        cleanBtn = createButton("cancel(true)", Vec2(center.x + 200, center.y - 20), [this] { requestCancel(true); });
+        cleanupBtn = createButton("cleanup()", Vec2(center.x, center.y - 75), [this] {
+            auto fu   = FileUtils::getInstance();
+            bool pass = downloader->cleanup(*task) && !fu->isFileExist(storagePath + ".tmp") &&
+                        !fu->isFileExist(storagePath + ".tmp.digest");
+            auto message = pass ? "PASS: cleanup() removed both temp files"
+                                : "FAIL: cleanup() did not remove both temp files";
+            status->setString(fmt::format("{}\nPartial on disk: {}", message, formatProgress(partialFileSize())));
+            cleanupBtn->setEnabled(false);
+        });
+        setRunning(false);
+
+        downloader->onTaskProgress = [this](const network::DownloadTask& t) {
+            if (t.progressInfo.totalBytesExpected > 0)
+                expectedBytes = t.progressInfo.totalBytesExpected;
+            if (!cancelRequested)
+                status->setString(fmt::format("Downloading: {}", formatProgress(t.progressInfo.totalBytesReceived)));
+        };
+
+        downloader->onFileTaskSuccess = [this](const network::DownloadTask&) {
+            status->setString("Download finished before it was cancelled, press Start to try again.");
+            setRunning(false);
+        };
+
+        downloader->onTaskError = [this](const network::DownloadTask&, int errorCode, int, std::string_view errorStr) {
+            status->setString(fmt::format("FAIL: onTaskError({}) {} instead of onTaskCancelled", errorCode, errorStr));
+            setRunning(false);
+        };
+
+        downloader->onTaskCancelled = [this](const network::DownloadTask& t) {
+            auto fu           = FileUtils::getInstance();
+            bool tmpExists    = fu->isFileExist(t.storagePath + ".tmp");
+            bool digestExists = fu->isFileExist(t.storagePath + ".tmp.digest");
+            // A task cancelled before it starts need not have created any temp files.
+            bool pass = cancelRequested && tmpExists == digestExists &&
+                        (cleanupRequested ? !tmpExists : !hadTempFiles || tmpExists);
+
+            auto msg = fmt::format("{}: onTaskCancelled after cancel({}), .tmp {}, .tmp.digest {}",
+                                   pass ? "PASS" : "FAIL", cleanupRequested ? "true" : "", tmpExists ? "exists" : "gone",
+                                   digestExists ? "exists" : "gone");
+            AXLOGI("{}", msg);
+            status->setString(fmt::format("{}\nPartial on disk: {}", msg, formatProgress(partialFileSize())));
+            setRunning(false);
+            cleanupBtn->setEnabled(!cleanupRequested && (tmpExists || digestExists));
+        };
+    }
+};
+#endif
+
 DownloaderTests::DownloaderTests()
 {
     ADD_TEST_CASE(DownloaderTest);
     ADD_TEST_CASE(DownloaderMultiTask);
+#if !defined(__EMSCRIPTEN__)
+    ADD_TEST_CASE(DownloaderCancelTest);
+#endif
 };

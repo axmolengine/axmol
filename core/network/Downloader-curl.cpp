@@ -92,20 +92,9 @@ public:
     {
         AXLOGD("Destruct DownloadContextCURL {}, serialId:{}", fmt::ptr(this), serialId);
 
-        if (_errCode != DownloadTask::ERROR_TASK_DUPLICATED)
-        {
-            auto lock = std::lock_guard<std::mutex>(_sStoragePathSetMutex);
-
-            // if task destroyed unnormally, we should release WritenFileName stored in set.
-            // Normally, this action should done when task finished.
-            if (_tempFileName.length() && _sStoragePathSet.end() != _sStoragePathSet.find(_tempFileName))
-            {
-                DownloadContextCURL::_sStoragePathSet.erase(_tempFileName);
-            }
-        }
-
         _fs.reset();
         _fsMd5.reset();
+        releaseStoragePath();
     }
 
     bool init(std::string_view filename, std::string_view tempSuffix)
@@ -118,23 +107,18 @@ public:
         _fileName     = filename;
         _tempFileName = filename;
         _tempFileName.append(tempSuffix);
+        _checksumFileName = _tempFileName + ".digest";
 
-        {
-            auto lock = std::lock_guard<std::mutex>(_sStoragePathSetMutex);
+        std::lock_guard<std::mutex> lock(_sStoragePathSetMutex);
+        _ownsStoragePath = _sStoragePathSet.insert(_tempFileName).second;
+        if (_ownsStoragePath)
+            return true;
 
-            if (_sStoragePathSet.end() != _sStoragePathSet.find(_tempFileName))
-            {
-                // there is another task uses this storage path
-                _errCode         = DownloadTask::ERROR_TASK_DUPLICATED;
-                _errCodeInternal = 0;
-                _errDescription  = "More than one download file task write to same file:";
-                _errDescription.append(_tempFileName);
-                return false;
-            }
-            _sStoragePathSet.insert(_tempFileName);
-        }
-
-        return true;
+        _errCode         = DownloadTask::ERROR_TASK_DUPLICATED;
+        _errCodeInternal = 0;
+        _errDescription  = "More than one download file task write to same file:";
+        _errDescription.append(_tempFileName);
+        return false;
     }
 
     bool onStart()
@@ -159,9 +143,10 @@ public:
 
             // ensure directory is exist
             dir = _tempFileName.substr(0, found + 1);
-            if (!FileUtils::getInstance()->isDirectoryExistInternal(dir))
+            auto fsUtils = FileUtils::getInstance();
+            if (!fsUtils->isDirectoryExistInternal(dir))
             {
-                if (!FileUtils::getInstance()->createDirectories(dir))
+                if (!fsUtils->createDirectories(dir))
                 {
                     _errCode         = DownloadTask::ERROR_CREATE_DIR_FAILED;
                     _errCodeInternal = 0;
@@ -172,7 +157,7 @@ public:
             }
 
             // open file
-            _fs = FileUtils::getInstance()->openFileStream(_tempFileName, IFileStream::Mode::APPEND);
+            _fs = fsUtils->openFileStream(_tempFileName, IFileStream::Mode::APPEND);
             if (!_fs)
             {
                 _errCode         = DownloadTask::ERROR_OPEN_FILE_FAILED;
@@ -184,9 +169,7 @@ public:
             _totalBytesReceived = _transferOffset = std::max<int64_t>(_fs->size(), 0);
 
             // init md5 state
-            _checksumFileName = _tempFileName + ".digest";
-
-            _fsMd5 = FileUtils::getInstance()->openFileStream(_checksumFileName, IFileStream::Mode::OVERLAPPED);
+            _fsMd5 = fsUtils->openFileStream(_checksumFileName, IFileStream::Mode::OVERLAPPED);
             if (!_fsMd5)
             {
                 _errCode         = DownloadTask::ERROR_OPEN_FILE_FAILED;
@@ -212,9 +195,15 @@ public:
         return ret;
     }
 
-    void cancel() override
+    void cancel(bool cleanup) override
     {
         std::lock_guard<std::recursive_mutex> lock(_mutex);
+
+        if (_finished)
+            return;
+
+        if (cleanup)
+            _cleanupOnCancel = true;
 
         if (!_cancelled)
         {
@@ -319,6 +308,32 @@ public:
 private:
     friend class DownloaderCURL;
 
+    void releaseStoragePath()
+    {
+        if (_ownsStoragePath)
+        {
+            std::lock_guard<std::mutex> lock(_sStoragePathSetMutex);
+            _sStoragePathSet.erase(_tempFileName);
+            _ownsStoragePath = false;
+        }
+    }
+
+    bool removeTempFiles() const
+    {
+        // An empty temp suffix makes the temp path identical to the final destination.
+        if (_tempFileName == _fileName)
+            return false;
+
+        auto fileUtils = FileUtils::getInstance();
+        bool ok        = true;
+        for (const auto* name : {&_tempFileName, &_checksumFileName})
+        {
+            if (fileUtils->isFileExistInternal(*name))
+                ok &= fileUtils->removeFile(*name);
+        }
+        return ok;
+    }
+
     // for lock object instance
     std::recursive_mutex _mutex;
 
@@ -328,7 +343,9 @@ private:
     curl_off_t _speed = 0;
     CURL* _curl = nullptr;
     curl_socket_t _sockfd = -1;  // store the sockfd to support cancel download manually
-    bool _cancelled       = false;
+    std::atomic<bool> _cancelled{false};
+    bool _cleanupOnCancel = false;       // protected by _mutex
+    std::atomic<bool> _finished{false};  // set once the task is completely done, temp files are closed
 
     // progress
     bool _alreadyDownloaded = false;
@@ -345,6 +362,7 @@ private:
     std::string _fileName;
     std::string _tempFileName;
     std::string _checksumFileName;
+    bool _ownsStoragePath = false;
     std::vector<unsigned char> _buf;
     std::unique_ptr<IFileStream> _fs{};
 
@@ -405,7 +423,7 @@ public:
         {
             std::lock_guard<std::mutex> lock(_processMutex);
             for (auto&& task : _processSet)
-                task->cancel();
+                task->cancel(false);
         }
 
         if (_thread.joinable())
@@ -640,33 +658,17 @@ private:
                         // remove from multi-handle
                         curl_multi_remove_handle(curlmHandle, curlHandle);
                         auto context = static_cast<DownloadContextCURL*>(task->_context.get());
-                        do
+                        if (errCode != CURLE_OK)
                         {
-                            if (CURLE_OK != errCode)
+                            std::string errorMsg = curl_easy_strerror(errCode);
+                            if (errCode == CURLE_HTTP_RETURNED_ERROR)
                             {
-                                std::string errorMsg = curl_easy_strerror(errCode);
-                                if (errCode == CURLE_HTTP_RETURNED_ERROR) {
-                                    long responeCode = 0;
-                                    curl_easy_getinfo(curlHandle, CURLINFO_RESPONSE_CODE, &responeCode);
-                                    fmt::format_to(std::back_inserter(errorMsg), FMT_COMPILE(": {}"), responeCode);
-                                }
-
-                                context->setErrorDesc(DownloadTask::ERROR_IMPL_INTERNAL, errCode, std::move(errorMsg));
-                                break;
+                                long responseCode = 0;
+                                curl_easy_getinfo(curlHandle, CURLINFO_RESPONSE_CODE, &responseCode);
+                                fmt::format_to(std::back_inserter(errorMsg), FMT_COMPILE(": {}"), responseCode);
                             }
-
-                            // after get header info success
-                            // wrapper.second->_totalBytesReceived inited by local file size
-                            // if the local file size equal with the content size from header, the file has
-                            // downloaded finish
-                            if (context->_totalBytesReceived &&
-                                context->_totalBytesReceived == context->_totalBytesExpected)
-                            {
-                                // the file has download complete
-                                // break to move this task to finish queue
-                                break;
-                            }
-                        } while (0);
+                            context->setErrorDesc(DownloadTask::ERROR_IMPL_INTERNAL, errCode, std::move(errorMsg));
+                        }
 
                         curl_easy_cleanup(curlHandle);
                         AXLOGD("    _threadProc task clean cur handle :{} with errCode:{}, serialId:{}", fmt::ptr(curlHandle),
@@ -705,6 +707,11 @@ private:
                         task = _requestQueue.front();
                         _requestQueue.pop_front();
                     }
+                    else if (taskMap.empty())
+                    {
+                        // Publish the exit before another task can be enqueued.
+                        _tasksFinished = true;
+                    }
                 }
 
                 // if request queue is empty, the wrapper.first is nullptr
@@ -715,8 +722,8 @@ private:
 
                 auto context = static_cast<DownloadContextCURL*>(task->_context.get());
 
-                // Init task, open file handles, etc
-                if (!context->onStart())
+                // A cancelled queued task must not open or create temp files.
+                if (context->_cancelled || !context->onStart())
                 {
                     finishTask(task);
                     continue;
@@ -841,6 +848,17 @@ void DownloaderCURL::startTask(std::shared_ptr<DownloadTask>& task)
     }
 }
 
+bool DownloaderCURL::cleanupTask(const DownloadTask& task)
+{
+    auto context = static_cast<DownloadContextCURL*>(task._context.get());
+    if (!context || context->_tempFileName.empty() || !context->_finished)
+        return false;
+
+    // Keep the reservation check and deletion atomic with respect to starting another task.
+    std::lock_guard<std::mutex> lock(DownloadContextCURL::_sStoragePathSetMutex);
+    return DownloadContextCURL::_sStoragePathSet.count(context->_tempFileName) == 0 && context->removeTempFiles();
+}
+
 void DownloaderCURL::_lazyScheduleUpdate()
 {
     if (!_scheduler)
@@ -911,14 +929,24 @@ void DownloaderCURL::_onDownloadFinished(DownloadTask& task)
         context->_bytesReceived = 0;
     }
 
-    // if file task, close file handle and rename file if needed
-    if (context->_fs)
+    // Serialize the cancellation decision with cancel(), including upgrades to cancel(true).
+    std::unique_lock<std::recursive_mutex> lock(context->_mutex);
+    const bool hadFile = static_cast<bool>(context->_fs);
+    context->_fs.reset();
+    context->_fsMd5.reset();
+
+    if (context->_cancelled)
+    {
+        context->_errCode        = DownloadTask::ERROR_TASK_CANCELLED;
+        context->_errDescription = "Task cancelled";
+        if (context->_cleanupOnCancel && !context->_tempFileName.empty())
+            context->removeTempFiles();
+    }
+    else if (hadFile)
     {
         do
         {
             auto pFileUtils = FileUtils::getInstance();
-            context->_fs.reset();
-            context->_fsMd5.reset();
 
             if (context->_alreadyDownloaded)  // No need to download
             {
@@ -932,10 +960,6 @@ void DownloaderCURL::_onDownloadFinished(DownloadTask& task)
                     context->_errDescription  = "";
 
                     pFileUtils->removeFile(context->_tempFileName);
-
-                    onTaskProgress(task);
-
-                    fsOrigin = nullptr;
                 }
                 else
                 {
@@ -949,11 +973,11 @@ void DownloaderCURL::_onDownloadFinished(DownloadTask& task)
                 break;
             }
 
-            if (context->_fileName.empty() || context->_errCode != DownloadTask::ERROR_NO_ERROR)
+            if (context->_errCode != DownloadTask::ERROR_NO_ERROR)
             {
+                // CURLE_RANGE_ERROR means the server does not support resuming the download.
                 if (context->_errCodeInternal == CURLE_RANGE_ERROR)
                 {
-                    // If CURLE_RANGE_ERROR, means the server not support resume from download.
                     pFileUtils->removeFile(context->_checksumFileName);
                     pFileUtils->removeFile(context->_tempFileName);
                 }
@@ -988,15 +1012,8 @@ void DownloaderCURL::_onDownloadFinished(DownloadTask& task)
                 break;
             }
 
-            // Rename file work fine.
             if (pFileUtils->renameFile(context->_tempFileName, context->_fileName))
-            {
-                auto lock = std::lock_guard<std::mutex>(DownloadContextCURL::_sStoragePathSetMutex);
-
-                // success, remove storage from set
-                DownloadContextCURL::_sStoragePathSet.erase(context->_tempFileName);
                 break;
-            }
 
             // failed
             context->_errCode         = DownloadTask::ERROR_RENAME_FILE_FAILED;
@@ -1008,7 +1025,13 @@ void DownloaderCURL::_onDownloadFinished(DownloadTask& task)
         } while (0);
     }
 
-    // needn't lock coTask here, because tasks has removed form _impl
+    context->releaseStoragePath();
+    context->_finished = true;
+    lock.unlock();
+
+    if (context->_alreadyDownloaded && context->_errCode == DownloadTask::ERROR_NO_ERROR)
+        onTaskProgress(task);
+
     onTaskFinish(task, context->_errCode, context->_errCodeInternal, context->_errDescription, context->_buf);
     AXLOGD("    DownloaderCURL: finish Task: Id({})", context->serialId);
 }
