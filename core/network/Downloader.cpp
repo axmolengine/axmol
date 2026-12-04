@@ -100,12 +100,9 @@ Downloader::Downloader(const DownloaderHints& hints)
 
     _impl->onTaskFinish = [this](const DownloadTask& task, int errorCode, int errorCodeInternal,
                                  std::string_view errorStr, std::vector<unsigned char>& data) {
-        if (DownloadTask::ERROR_TASK_CANCELLED == errorCode)
+        if (DownloadTask::ERROR_TASK_CANCELLED == errorCode && onTaskCancelled)
         {
-            if (onTaskCancelled)
-            {
-                onTaskCancelled(task);
-            }
+            onTaskCancelled(task);
             return;
         }
 

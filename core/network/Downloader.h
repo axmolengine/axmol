@@ -87,9 +87,10 @@ public:
     virtual ~DownloadTask();
 
     // Cancel the download, it's useful for ios platform switch wifi to 4g
-    // Once the task has actually stopped, Downloader::onTaskCancelled is invoked (not onTaskError).
-    // @param cleanup false (default): keep the partially downloaded temp files (.tmp and .tmp.digest) so the
-    //                download can be resumed later. true: remove them once the task has stopped.
+    // Once the task stops, Downloader::onTaskCancelled is invoked if set; otherwise onTaskError receives
+    // ERROR_TASK_CANCELLED.
+    // @param cleanup false (default): keep the partial files for resuming. true: remove them once the task stops.
+    //                A later cancel(false) does not undo a cleanup request.
     void cancel(bool cleanup = false);
 
     std::string checksum;  // The MD5 checksum for check only when download finished.
@@ -158,7 +159,7 @@ public:
      * The task must have finished (successfully, with an error, or cancelled, e.g. from onTaskCancelled),
      * the downloaded target file is never touched.
      * @return true if the temp files don't exist anymore, false if the task is still running,
-     *         isn't a file task or a file could not be removed.
+     *         another task is using the temp path, there is no separate temp path, or removal fails.
      */
     bool cleanup(const DownloadTask& task);
 
