@@ -193,6 +193,7 @@ void register_ax_fairygui(lua_State* L)
     class_7_GGraph.method("drawPolygon", static_cast<void (fairygui::GGraph::*)(int, const ax::Color &, const ax::Color &, const ax::Vec2 *, int)>(&fairygui::GGraph::drawPolygon));
     class_7_GGraph.method("drawRect", static_cast<void (fairygui::GGraph::*)(float, float, int, const ax::Color &, const ax::Color &)>(&fairygui::GGraph::drawRect));
     class_7_GGraph.method("getColor", static_cast<ax::Color32 (fairygui::GGraph::*)() const>(&fairygui::GGraph::getColor));
+    class_7_GGraph.method("hitTestShape", static_cast<bool (fairygui::GGraph::*)(const ax::Vec2 &) const>(&fairygui::GGraph::hitTestShape));
     class_7_GGraph.method("isEmpty", static_cast<bool (fairygui::GGraph::*)() const>(&fairygui::GGraph::isEmpty));
     class_7_GGraph.method("setColor", static_cast<void (fairygui::GGraph::*)(const ax::Color32 &)>(&fairygui::GGraph::setColor));
     class_8_GGroup.bases<fairygui::GObject, fairygui::UIEventDispatcher, ax::Object>();
