@@ -724,6 +724,10 @@ struct ProgramType
         POSITION_TEXTURE_COLOR_ALIAS,  // positionTextureColor_fs with PointClamp
         DUAL_SAMPLER_ALIAS,             // dualSampler_fs with PointClamp
 
+        POSITION_TEXTURE_COLOR_REPEAT,      // positionTextureColor_fs with LinearWrap
+        POSITION_TEXTURE_GRAY_ALPHA_REPEAT, // positionTextureGrayAlpha_fs with LinearWrap
+        POSITION_TEXTURE_GRAY_REPEAT,       // positionTextureGray_fs with LinearWrap
+
         BUILTIN_COUNT,
 
         VIDEO_TEXTURE_RGB32 = POSITION_TEXTURE_COLOR,

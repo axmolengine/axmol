@@ -442,6 +442,16 @@ set_source_files_properties(
   ${_AX_ROOT}/axmol/renderer/shaders/dualSampler_fs.hlsl
   PROPERTIES AXSLCC_VARIANT_DEFINES "USE_POINT_SAMPLER=1"
 )
+# positionTextureColor_fs_1: PointClamp, positionTextureColor_fs_2: LinearWrap
+set_source_files_properties(
+  ${_AX_ROOT}/axmol/renderer/shaders/positionTextureColor_fs.hlsl
+  PROPERTIES AXSLCC_VARIANT_DEFINES "USE_POINT_SAMPLER=1;USE_WRAP_SAMPLER=1"
+)
+set_source_files_properties(
+  ${_AX_ROOT}/axmol/renderer/shaders/positionTextureGray_fs.hlsl
+  ${_AX_ROOT}/axmol/renderer/shaders/positionTextureGrayAlpha_fs.hlsl
+  PROPERTIES AXSLCC_VARIANT_DEFINES "USE_WRAP_SAMPLER=1"
+)
 ax_add_shader_target_for(${_AX_CORE_LIB} FILES ${_builtin_shaders} BUILTIN)
 
 ax_config_pred(${_AX_CORE_LIB} AX_ENABLE_MFMEDIA)

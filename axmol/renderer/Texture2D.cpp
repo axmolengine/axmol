@@ -691,6 +691,13 @@ void Texture2D::removeSpriteFrameCapInset(SpriteFrame* spriteFrame)
 void Texture2D::setTexParameters(const Texture2D::TexParams& desc)
 {
     _rhiTexture->updateSamplerDesc(desc);
+
+    const bool repeat =
+        desc.sAddressMode == rhi::SamplerAddressMode::REPEAT && desc.tAddressMode == rhi::SamplerAddressMode::REPEAT;
+    if (repeat && !(_samplerFlags & TextureSamplerFlag::DUAL_SAMPLER))
+        _samplerFlags |= TextureSamplerFlag::REPEAT;
+    else
+        _samplerFlags &= ~TextureSamplerFlag::REPEAT;
 }
 
 }  // namespace ax
