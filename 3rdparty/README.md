@@ -83,7 +83,7 @@
 
 ## glfw
 - [![Upstream](https://img.shields.io/github/v/release/glfw/glfw?label=Upstream)](https://github.com/glfw/glfw)
-- Version: 3.4 with modified for create as win32 child window support
+- Version: 3.5.1 ([Axmol GLFW fork, `31bd7a3c`](https://github.com/axmolengine/glfw/tree/31bd7a3c)), with Win32 child window and IME support
 - License: zlib
 
 ## GHC (iOS devices only)
