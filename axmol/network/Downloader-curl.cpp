@@ -126,7 +126,7 @@ public:
             }
 
             // ensure directory is exist
-            dir = _tempFileName.substr(0, found + 1);
+            dir          = _tempFileName.substr(0, found + 1);
             auto fsUtils = FileUtils::getInstance();
             if (!fsUtils->isDirectoryExistInternal(dir))
             {
