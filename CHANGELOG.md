@@ -1,4 +1,6 @@
-# axmol-2.11.6
+# axmol-2.11.7 (Dec 5, 2026)
+
+> **Note:** Replaces `2.11.6`, which was deprecated due to a release tagging error.
 
 ## Significant changes relative to 2.11.5
 
@@ -48,6 +50,9 @@
 
 - glfw: `3.4` => `3.5.1` (fixes macOS Cocoa monitor work-area queries) by @halx99 in [#3456](https://github.com/axmolengine/axmol/pull/3456)
 
+# axmol-2.11.6 (Deprecated)
+
+* **Deprecated:** Tagged on the wrong commit. Superseded by [axmol-2.11.7](#axmol-2117).
 
 # axmol-2.11.5 (Sep 25, 2026)
 
