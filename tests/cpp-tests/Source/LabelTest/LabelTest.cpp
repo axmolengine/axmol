@@ -62,6 +62,102 @@ public:
     virtual std::string subtitle() const override { return "The label char shouldn't overlap"; }
 };
 
+class LabelIssue3380 : public AtlasDemoNew
+{
+public:
+    CREATE_FUNC(LabelIssue3380);
+
+    LabelIssue3380()
+    {
+        const auto size         = Director::getInstance()->getCanvasSize();
+        const float scaleFactor = AX_CONTENT_SCALE_FACTOR();
+
+        constexpr std::string_view kBugText =
+            "Waiting for a response\n"
+            "from the server...\n"
+            "\n"
+            "Is Wi-Fi turned on?";
+
+        constexpr std::string_view kWorkaroundText =
+            "Waiting for a response\n"
+            "from the server...\n"
+            " \n"
+            "Is Wi-Fi turned on?";
+
+        struct CaseInfo
+        {
+            const char* name;
+            std::string_view text;
+            TextHAlignment align;
+        };
+
+        const CaseInfo cases[] = {
+            {"LEFT (\\n\\n)", kBugText, TextHAlignment::LEFT},
+            {"CENTER (\\n\\n)", kBugText, TextHAlignment::CENTER},
+            {"RIGHT (\\n\\n)", kBugText, TextHAlignment::RIGHT},
+            {"CENTER (\\n \\n)", kWorkaroundText, TextHAlignment::CENTER},
+        };
+
+        float baselineWidth = 0.0f;
+        Label* previews[3]  = {nullptr, nullptr, nullptr};
+        bool previewBug[3]  = {false, false, false};
+
+        for (int i = 0; i < 4; ++i)
+        {
+            const auto& c = cases[i];
+            auto label    = Label::createWithSystemFont(c.text, "Arial", 13.0f, Vec2::zero, c.align);
+            const auto s  = label->getContentSize();
+            if (i == 0)
+                baselineWidth = s.width;
+
+            const bool isBug = (s.width <= 0.0f || (baselineWidth > 0.0f && s.width > baselineWidth * 1.5f));
+            if (i < 3)
+            {
+                previews[i]   = label;
+                previewBug[i] = isBug;
+            }
+
+            const auto infoText =
+                fmt::format("{:<15}: {:.0f} x {:.0f} pt ({:.0f} x {:.0f} px) [{}]", c.name, s.width, s.height,
+                            s.width * scaleFactor, s.height * scaleFactor, isBug ? "BUG" : "OK");
+            AXLOGI("[Issue #3380] {}", infoText);
+            if (isBug && _failure.empty())
+                _failure = infoText;
+
+            auto row = Label::createWithTTF(infoText, "fonts/arial.ttf", 12.0f);
+            row->setAnchorPoint(Vec2(0.0f, 0.5f));
+            row->setPosition(Vec2(24.0f, size.height * 0.72f - i * 18.0f));
+            row->setTextColor(isBug ? Color32::red : Color32::green);
+            addChild(row, 2);
+        }
+
+        const float previewX[3] = {size.width * 0.18f, size.width * 0.50f, size.width * 0.82f};
+        for (int i = 0; i < 3; ++i)
+        {
+            auto label = previews[i];
+            if (!label)
+                continue;
+            label->setPosition(Vec2(previewX[i], size.height * 0.30f));
+            addChild(label, 1);
+
+            const auto bbox = label->getBoundingBox();
+            auto drawNode   = DrawNode::create();
+            drawNode->drawRect(Vec2(bbox.getMinX(), bbox.getMinY()), Vec2(bbox.getMaxX(), bbox.getMaxY()),
+                               previewBug[i] ? Color::red : Color::green);
+            addChild(drawNode, 1);
+        }
+    }
+
+    std::string title() const override { return "Github Issue 3380"; }
+    std::string subtitle() const override { return "SystemFont consecutive newlines (\\n\\n) + alignment"; }
+    Type getTestType() const override { return Type::UNIT; }
+    std::string getExpectedOutput() const override { return "Passed"; }
+    std::string getActualOutput() const override { return _failure.empty() ? "Passed" : _failure; }
+
+private:
+    std::string _failure;
+};
+
 class LabelSamplerTest : public AtlasDemoNew
 {
 public:
@@ -263,7 +359,7 @@ private:
 
 NewLabelTests::NewLabelTests()
 {
-
+    ADD_TEST_CASE(LabelIssue3380);
     ADD_TEST_CASE(LabelSamplerTest);
     ADD_TEST_CASE(LabelOutlineAndGlowTest);
     ADD_TEST_CASE(LabelTTFDistanceField);

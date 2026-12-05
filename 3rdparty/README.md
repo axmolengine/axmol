@@ -21,7 +21,7 @@
 
 ## Clipper2
 - [![Upstream](https://img.shields.io/github/v/tag/PolyClipping/Clipper2?label=Upstream)](https://github.com/PolyClipping/Clipper2)
-- Version: 2.0.1 (+git-b496b45, until Oct 30, 2026)
+- Version: 3.0.0
 - License: BSL-1.0
 
 ## ConcurrentQueue
@@ -51,7 +51,7 @@
 
 ## fast_float
 - [![Upstream](https://img.shields.io/github/v/release/fastfloat/fast_float?label=Upstream)](https://github.com/fastfloat/fast_float)
-- Version: 8.3.3
+- Version: 9.0.0
 - License: MIT
 
 ## flatbuffers
@@ -108,7 +108,7 @@
 
 ## llhttp
 - [![Upstream](https://img.shields.io/github/v/release/nodejs/llhttp?label=Upstream)](https://github.com/nodejs/llhttp)
-- Version: 9.4.4
+- Version: 9.5.0
 - License: MIT
 
 ## lua
@@ -154,7 +154,7 @@
 
 ## oboe (Android only)
 - [![Upstream](https://img.shields.io/github/v/release/google/oboe?label=Upstream)](https://github.com/google/oboe)
-- Version: 1.11.0
+- Version: 1.11.2
 - License: Apache-2.0
 
 ## ogg
@@ -239,12 +239,12 @@
 
 ## simdjson
 - [![Upstream](https://img.shields.io/github/v/tag/simdjson/simdjson?label=Upstream)](https://github.com/simdjson/simdjson)
-- Version: 5.1.1
+- Version: 5.3.0
 - License: Apache-2.0
 
 ## stb (stb_image)
 - Upstream: https://github.com/nothings/stb
-- Version: 2.30
+- Version: 2.34
 - License: MIT
 
 ## tracy

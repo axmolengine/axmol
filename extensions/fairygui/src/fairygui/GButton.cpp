@@ -7,6 +7,8 @@
 #include "utils/ByteBuffer.h"
 #include "utils/ToolSet.h"
 
+#include <algorithm>
+
 NS_FGUI_BEGIN
 using namespace ax;
 
@@ -143,27 +145,20 @@ void GButton::setState(const std::string& value)
 
     if (_downEffect == 1)
     {
-        int cnt = this->numChildren();
-        if (value == DOWN || value == SELECTED_OVER || value == SELECTED_DISABLED)
+        const bool down = value == DOWN || value == SELECTED_OVER || value == SELECTED_DISABLED;
+        const unsigned int shade = down ? static_cast<unsigned int>(std::clamp(_downEffectValue, 0.0f, 1.0f) * 255)
+                                        : 255u;
+        const unsigned int rgb = shade * 0x010101u;
+        const int count = numChildren();
+        for (int i = 0; i < count; ++i)
         {
-            int c = _downEffectValue * 255;
-            Value color = Value((c << 16) + (c << 8) + c);
-            for (int i = 0; i < cnt; i++)
-            {
-                GObject* obj = this->getChildAt(i);
-                if (dynamic_cast<GTextField*>(obj) == nullptr)
-                    obj->setProp(ObjectPropID::Color, color);
-            }
-        }
-        else
-        {
-            Value color = Value(0xFFFFFF);
-            for (int i = 0; i < cnt; i++)
-            {
-                GObject* obj = this->getChildAt(i);
-                if (dynamic_cast<GTextField*>(obj) == nullptr)
-                    obj->setProp(ObjectPropID::Color, color);
-            }
+            GObject* child = getChildAt(i);
+            if (dynamic_cast<GTextField*>(child) != nullptr)
+                continue;
+
+            // Button tint changes RGB only; the color property also carries the child's alpha.
+            const unsigned int argb = child->getProp(ObjectPropID::Color).asUnsignedInt(0xFF000000u);
+            child->setProp(ObjectPropID::Color, Value((argb & 0xFF000000u) | rgb));
         }
     }
     else if (_downEffect == 2)

@@ -438,6 +438,14 @@ void EventDispatcher::pauseEventListenersForTarget(Node* target, bool recursive 
         {
             pauseEventListenersForTarget(child, true);
         }
+
+        if (auto* protectedNode = dynamic_cast<ProtectedNode*>(target))
+        {
+            for (const auto& child : protectedNode->getProtectedChildren())
+            {
+                pauseEventListenersForTarget(child, true);
+            }
+        }
     }
 }
 
@@ -469,6 +477,14 @@ void EventDispatcher::resumeEventListenersForTarget(Node* target, bool recursive
         for (const auto& child : children)
         {
             resumeEventListenersForTarget(child, true);
+        }
+
+        if (auto* protectedNode = dynamic_cast<ProtectedNode*>(target))
+        {
+            for (const auto& child : protectedNode->getProtectedChildren())
+            {
+                resumeEventListenersForTarget(child, true);
+            }
         }
     }
 }
@@ -521,6 +537,14 @@ void EventDispatcher::removeEventListenersForTarget(Node* target, bool recursive
         for (const auto& child : children)
         {
             removeEventListenersForTarget(child, true);
+        }
+
+        if (auto* protectedNode = dynamic_cast<ProtectedNode*>(target))
+        {
+            for (const auto& child : protectedNode->getProtectedChildren())
+            {
+                removeEventListenersForTarget(child, true);
+            }
         }
     }
 }
@@ -1042,6 +1066,8 @@ bool EventDispatcher::dispatchClaimedPointerEvent(PointerEvent* event)
         auto listener = entry.listener.get();
         if (!listener || !listener->isAttached())
             return false;
+        if (event->getPhase() == InputPhase::PointerMove && (!listener->isEnabled() || listener->isPaused()))
+            return false;
 
         auto target = listener->getAssociatedNode();
         event->setCurrentTarget(target);
@@ -1314,6 +1340,18 @@ void EventDispatcher::dispatchUnclaimedPointerEvent(PointerEvent* event, Pointer
         //
         // This guarantees the same scene graph listener receives onPointerDown
         // at most once for a raw PointerDown event.
+        for (auto&& l : *sceneGraphPriorityListeners)
+        {
+            if (!l->isEnabled() || l->isPaused() || !l->isAttached())
+                continue;
+            auto target = l->getAssociatedNode();
+            if (target && target->isRunning() && _nodePriorityMap.find(target) == _nodePriorityMap.end())
+            {
+                sortEventListenersOfSceneGraphPriority(PointerEventListener::LISTENER_ID, scene);
+                break;
+            }
+        }
+
         std::vector<EventListener*> sceneListeners;
         sceneListeners.reserve(sceneGraphPriorityListeners->size());
 
@@ -1526,10 +1564,23 @@ void EventDispatcher::sortEventListeners(std::string_view listenerID)
         dirtyFlag = dirtyIter->second;
     }
 
+    auto rootNode = Director::getInstance()->getRunningScene();
+    if (rootNode && rootNode != _sortedSceneRoot.get())
+    {
+        auto listeners = getListeners(listenerID);
+        if (listeners && listeners->getSceneGraphPriorityListeners() &&
+            !listeners->getSceneGraphPriorityListeners()->empty())
+        {
+            dirtyFlag =
+                static_cast<DirtyFlag>(static_cast<int>(dirtyFlag) | static_cast<int>(DirtyFlag::SCENE_GRAPH_PRIORITY));
+        }
+    }
+
     if (dirtyFlag != DirtyFlag::NONE)
     {
         // Clear the dirty flag first, if `rootNode` is nullptr, then set its dirty flag of scene graph priority
-        dirtyIter->second = DirtyFlag::NONE;
+        if (dirtyIter != _priorityDirtyFlagMap.end())
+            dirtyIter->second = DirtyFlag::NONE;
 
         if ((int)dirtyFlag & (int)DirtyFlag::FIXED_PRIORITY)
         {
@@ -1538,14 +1589,13 @@ void EventDispatcher::sortEventListeners(std::string_view listenerID)
 
         if ((int)dirtyFlag & (int)DirtyFlag::SCENE_GRAPH_PRIORITY)
         {
-            auto rootNode = Director::getInstance()->getRunningScene();
             if (rootNode)
             {
                 sortEventListenersOfSceneGraphPriority(listenerID, rootNode);
             }
             else
             {
-                dirtyIter->second = DirtyFlag::SCENE_GRAPH_PRIORITY;
+                setDirty(listenerID, DirtyFlag::SCENE_GRAPH_PRIORITY);
             }
         }
     }
@@ -1565,6 +1615,7 @@ void EventDispatcher::sortEventListenersOfSceneGraphPriority(std::string_view li
     // Reset priority index
     _nodePriorityIndex = 0;
     _nodePriorityMap.clear();
+    _sortedSceneRoot = rootNode;
 
     visitTarget(rootNode, true);
 
@@ -1793,6 +1844,14 @@ void EventDispatcher::setDirtyForNode(Node* node)
     {
         setDirtyForNode(child);
     }
+
+    if (auto* protectedNode = dynamic_cast<ProtectedNode*>(node))
+    {
+        for (const auto& child : protectedNode->getProtectedChildren())
+        {
+            setDirtyForNode(child);
+        }
+    }
 }
 
 void EventDispatcher::setDirty(std::string_view listenerID, DirtyFlag flag)
@@ -1978,6 +2037,18 @@ PointerHitResult EventDispatcher::hitTestPointerEvent(PointerEvent* event)
     auto sceneGraphPriorityListeners = listeners->getSceneGraphPriorityListeners();
     if (!sceneGraphPriorityListeners)
         return {};
+
+    for (auto&& listener : *sceneGraphPriorityListeners)
+    {
+        if (!listener || !listener->isEnabled() || listener->isPaused() || !listener->isAttached())
+            continue;
+        auto target = listener->getAssociatedNode();
+        if (target && target->isRunning() && _nodePriorityMap.find(target) == _nodePriorityMap.end())
+        {
+            sortEventListenersOfSceneGraphPriority(PointerEventListener::LISTENER_ID, scene);
+            break;
+        }
+    }
 
     auto cameras = scene->getCameras();
     for (auto&& listener : *sceneGraphPriorityListeners)

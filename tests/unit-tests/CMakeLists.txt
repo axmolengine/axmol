@@ -35,6 +35,7 @@ set(GAME_SOURCE
     Source/axmol/2d/NodeTests.cpp
     Source/axmol/3d/TerrainTests.cpp
 
+    Source/axmol/base/EventDispatcherTests.cpp
     Source/axmol/base/MapTests.cpp
     Source/axmol/base/UTF8Tests.cpp
     Source/axmol/base/UtilsTests.cpp
@@ -48,6 +49,8 @@ set(GAME_SOURCE
     Source/axmol/network/UriTests.cpp
 
     Source/axmol/platform/FileUtilsTests.cpp
+
+    Source/axmol/rhi/RHIUtilsTests.cpp
 
     Source/axmol/ui/UIHelperTests.cpp
     Source/axmol/tlx/ContainerTests.cpp

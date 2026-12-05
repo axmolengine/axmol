@@ -9,7 +9,7 @@ separately. Upstream badges show upstream releases, not Axmol's configured versi
 
 - [![github](https://img.shields.io/github/v/release/PowerShell/PowerShell?label=Upstream)](https://github.com/PowerShell/PowerShell)
 - Minimum version: 7.4.0
-- Preferred version: 7.6.9
+- Preferred version: 7.6.10
 - License: MIT
 - Platform: Win32/macOS/Linux
 - Managed by: `1k/pwshi.sh`
@@ -19,7 +19,7 @@ separately. Upstream badges show upstream releases, not Axmol's configured versi
 
 - [![github](https://img.shields.io/github/v/release/Kitware/CMake?label=Upstream)](https://github.com/Kitware/CMake)
 - Minimum version (Axmol command line): 4.2.0
-- Preferred version: 4.4.5
+- Preferred version: 4.5.1
 - License: [BSD-3-Clause](https://cmake.org/licensing/)
 - Platform: Win32/macOS/Linux
 - Managed by: `1k/build.profiles`
@@ -28,23 +28,29 @@ separately. Upstream badges show upstream releases, not Axmol's configured versi
 ## axslcc
 
 - [![github](https://img.shields.io/github/v/release/axmolengine/axslcc?label=Upstream)](https://github.com/axmolengine/axslcc)
-- Pinned version: 4.0.1
+- Pinned version: 4.0.2
 - License: [MIT](https://github.com/axmolengine/axslcc/blob/master/LICENSE)
 - Platform: Win32/macOS/Linux
 - Managed by: `1k/build.profiles`
 - Note: Axmol's HLSL-first cross-platform shader compiler, used when building shaders for the engine and applications.
 
-## LLVM
+## LLVM compiler toolchain (`llvm`)
 
 - [![github](https://img.shields.io/github/v/release/llvm/llvm-project?label=Upstream)](https://github.com/llvm/llvm-project)
-- Pinned version: 21.1.8
-- clang-format CI baseline: 21.x (major version only; no pinned patch release)
+- Pinned version: 22.1.8
 - License: [Apache-2.0 WITH LLVM-exception](https://llvm.org/docs/DeveloperPolicy.html#new-llvm-project-license-framework)
-- Platform: Win32/macOS/Linux
-- Managed by: `1k/build.profiles`, `1k/llvm.ps1`; libclang: `tools/cmdline/plugins/genbindings.ps1`; clang-format CI: `.github/workflows/source-tidy.yml`
-- Clang: Supplies the compiler toolchain where selected. Android NDK, Xcode and emsdk provide their own compiler toolchains.
-- libclang: Lua binding generation uses the managed library package directly through `axmol genbindings`.
-- [clang-format](https://clang.llvm.org/docs/ClangFormat.html): Formats source code; use the same major version as CI to keep formatting results consistent.
+- Platform: Win32 builds that select Clang
+- Managed by: `1k/build.profiles` (`llvm`) and `1k/1kiss.ps1`
+- Note: This pin does not change the compiler toolchains supplied by the Android NDK, Xcode, or emsdk.
+
+## LLVM developer tools (`llvm-tools`)
+
+- [![github](https://img.shields.io/github/v/release/llvm/llvm-project?label=Upstream)](https://github.com/llvm/llvm-project)
+- Configured version: 21.1.8, independent of the `llvm` compiler pin
+- License: [Apache-2.0 WITH LLVM-exception](https://llvm.org/docs/DeveloperPolicy.html#new-llvm-project-license-framework)
+- Configured in: `1k/build.profiles` (`llvm-tools`)
+- **libclang (Win32/macOS/Linux):** `axmol genbindings` uses a standalone libclang package pinned to 21.1.8. It can reuse a cached library with the same major version. See `tools/cmdline/plugins/genbindings.ps1`.
+- **[clang-format](https://clang.llvm.org/docs/ClangFormat.html):** CI reads only the major version from `llvm-tools` (currently 21), with no patch pin. It installs the formatter via `1k/llvm.ps1` in `.github/workflows/source-tidy.yml`. Locally, `axmol clang-format` uses `clang-format` on `PATH` by default; use version 21.x to match CI.
 
 ## Microsoft.Windows.CppWinRT
 
@@ -57,7 +63,7 @@ separately. Upstream badges show upstream releases, not Axmol's configured versi
 ## Microsoft.Web.WebView2
 
 - [![nuget](https://img.shields.io/nuget/v/Microsoft.Web.WebView2?label=Upstream)](https://www.nuget.org/packages/Microsoft.Web.WebView2)
-- Version: 1.0.4314.35
+- Version: 1.0.4370.26
 - License: https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4314.35/License
 - Platform: Win32
 - Managed by: `cmake/Modules/AXConfigDefine.cmake`
@@ -93,7 +99,7 @@ separately. Upstream badges show upstream releases, not Axmol's configured versi
 ## Gradle
 
 - [![github](https://img.shields.io/github/v/release/gradle/gradle?label=Upstream)](https://github.com/gradle/gradle)
-- Pinned version: 9.8.2
+- Pinned version: 9.9.3
 - License: Apache-2.0
 - Platform: Android
 - Managed by: `1k/build.profiles`
@@ -101,7 +107,7 @@ separately. Upstream badges show upstream releases, not Axmol's configured versi
 ## Android Gradle Plugin
 
 - [![Upstream AGP](https://img.shields.io/maven-metadata/v?metadataUrl=https%3A%2F%2Fdl.google.com%2Fdl%2Fandroid%2Fmaven2%2Fcom%2Fandroid%2Ftools%2Fbuild%2Fgradle%2Fmaven-metadata.xml&filter=%21%2A-%2A&label=Upstream)](https://developer.android.com/build/releases/gradle-plugin)
-- Pinned version: 9.4.1
+- Pinned version: 9.5.3
 - License: Apache-2.0
 - Platform: Android
 - Managed by: `1k/build.profiles`, `setup.ps1`

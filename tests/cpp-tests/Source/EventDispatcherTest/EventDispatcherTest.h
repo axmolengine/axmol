@@ -320,4 +320,32 @@ private:
     ax::Label* _statusLabel;
 };
 
+class PointerEventSyncTest : public EventDispatcherTestDemo
+{
+public:
+    CREATE_FUNC(PointerEventSyncTest);
+    PointerEventSyncTest();
+    ~PointerEventSyncTest();
+
+    std::string title() const override;
+    std::string subtitle() const override;
+
+private:
+    void updateStatusLabel();
+
+    ax::PointerEventListener* _fixedListener{nullptr};
+    ax::ProtectedNode* _protectedContainer{nullptr};
+    ax::Label* _statusLabel{nullptr};
+    bool _protectedPaused{false};
+    int _sgDown{0};
+    int _sgUp{0};
+    int _sgCancel{0};
+    int _fpDown{0};
+    int _fpUp{0};
+    int _fpCancel{0};
+    int _protDown{0};
+    int _protUp{0};
+    int _protCancel{0};
+};
+
 #endif /* defined(__samples__NewEventDispatcherTest__) */

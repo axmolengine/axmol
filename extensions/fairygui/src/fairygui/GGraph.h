@@ -31,6 +31,9 @@ public:
     ax::Color32 getColor() const;
     void setColor(const ax::Color32& value);
 
+    // Geometry only, in the DrawNode's bottom-left-origin coordinates.
+    bool hitTestShape(const ax::Vec2& localPoint) const;
+
     virtual ax::Value getProp(ObjectPropID propId) override;
     virtual void setProp(ObjectPropID propId, const ax::Value& value) override;
 
