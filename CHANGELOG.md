@@ -1,3 +1,54 @@
+# axmol-2.11.6
+
+## Significant changes relative to 2.11.5
+
+- Raise the minimum supported Android version from API 17 to API 21 (Android 5.0) by @theSlyest and @halx99 in [#3351](https://github.com/axmolengine/axmol/pull/3351)
+- Migrate `AxmolActivity` and `AxmolEditBox` to AndroidX AppCompat by @theSlyest and @halx99 in [#3351](https://github.com/axmolengine/axmol/pull/3351). Existing projects must switch any non-AppCompat theme used by `AxmolActivity` to a theme derived from `Theme.AppCompat`.
+- Replace `android.preference.PreferenceManager.OnActivityResultListener` with `AxmolEngine.OnActivityResultListener` and add `AxmolEngine.removeOnActivityResultListener` by @theSlyest and @halx99 in [#3351](https://github.com/axmolengine/axmol/pull/3351). Update the listener import in existing Android integrations.
+- Remove the deprecated `TileMapAtlas` C++ and Lua APIs and replace the legacy `TGAlib` decoder with `stb_image` by @halx99 in [#3440](https://github.com/axmolengine/axmol/pull/3440). Migrate `TileMapAtlas` maps to TMX and load them with `FastTMXTiledMap`.
+
+## Bug fixes
+
+- Fix text size calculation for system fonts on iOS and macOS when the text contains consecutive newlines by @halx99 in [#3453](https://github.com/axmolengine/axmol/pull/3453) (fixes [#3380](https://github.com/axmolengine/axmol/issues/3380))
+- Prevent a crash when pressing Return in a multiline Windows `EditBox` without enough room for a line break by @rh101 in [#3358](https://github.com/axmolengine/axmol/pull/3358)
+- Prevent the fullscreen window from minimizing when an `EditBox` gains focus on Windows and fix `editBoxEditingChanged` handling after setting text programmatically by @rh101 in [#3356](https://github.com/axmolengine/axmol/pull/3356)
+- Fix an Android `TextFieldEx` crash when deleting past the start of the text and update the cursor correctly when deleting multiple characters by @rh101 in [#3372](https://github.com/axmolengine/axmol/pull/3372)
+- Fix how the WebAssembly minimal shell passes document visibility changes to the engine by @AlexandreK38 in [#3398](https://github.com/axmolengine/axmol/pull/3398)
+- Fix the missing return value in `Application::openURL` on iOS by @halx99 in [#3406](https://github.com/axmolengine/axmol/pull/3406)
+- Use forward slashes in release ZIP entry paths on Windows by @halx99 (fixes [#3421](https://github.com/axmolengine/axmol/issues/3421))
+- Limit the number of mip levels loaded from PVR v2 textures, reject excessive mipmap counts in PVR v3, DDS, and ATC/KTX textures, and reject truncated DDS and ATC/KTX headers by @eunho87 in [1ff5de7](https://github.com/axmolengine/axmol/commit/1ff5de7cb8cee81155c78aa02c2560059c2d3a28)
+- Correct the vertical orientation of decoded TGA images by @halx99 in [#3440](https://github.com/axmolengine/axmol/pull/3440)
+- Fix invalid compiler pragmas in the Lua binding generator by @bwaiox in [#3448](https://github.com/axmolengine/axmol/pull/3448) and regenerate the bindings in [#3450](https://github.com/axmolengine/axmol/pull/3450)
+
+## Improvements
+
+- Add a download cancellation callback and optional cleanup of partial files by @theSlyest and @halx99 in [a5cb5f9](https://github.com/axmolengine/axmol/commit/a5cb5f9764e00140e7dd830db6af5df36a9abfea) (fixes [#2842](https://github.com/axmolengine/axmol/issues/2842)). `Downloader::onTaskCancelled` runs after the task stops; if it is unset, a registered `onTaskError` handler receives `DownloadTask::ERROR_TASK_CANCELLED`. Partial files are kept for resuming by default. Use `DownloadTask::cancel(true)` to request cleanup on cancellation, or `Downloader::cleanup(task)` to attempt cleanup after a file task stops.
+- Update Android WebView callbacks and the Media3 video renderer integration by @theSlyest and @halx99 in [#3351](https://github.com/axmolengine/axmol/pull/3351)
+- Use newer Android APIs for vibration, display density and rotation, and navigation-bar detection where available by @theSlyest and @halx99 in [#3351](https://github.com/axmolengine/axmol/pull/3351)
+- Use a fullscreen AppCompat theme in Android templates and tests, and use `Theme.AppCompat.NoActionBar` for the `ProcessPhoenix` activity by @theSlyest, @halx99, and @rh101 in [#3351](https://github.com/axmolengine/axmol/pull/3351) and [#3409](https://github.com/axmolengine/axmol/pull/3409)
+- Keep `AX_ROOT` and `PATH` changes local to the current process when running `setup.ps1 -hub` by @halx99 in [#3374](https://github.com/axmolengine/axmol/pull/3374)
+- Use `engine_version = current` in built-in test projects and preserve that setting when generating projects by @halx99
+- Update the MIT license copyright notice and clarify where historical notices are retained by @halx99
+
+## SDK & Tools updates
+
+- Android NDK: `r23d` => `r27d`
+- Android SDK Command-Line Tools: `19.0` => `22.0`
+- Android SDK Build-Tools: `35.0.0` => `36.0.0`
+- Android Studio (recommended): `2025.1.1+` => `2026.1.1+`
+- Gradle: `9.2.1` => `9.7.1`
+- LLVM: `22.1.8` for MSVC 14.52 builds; pin Lua binding generation to `libclang 19.1.7` and fix CI provisioning of that version by @halx99 in [#3441](https://github.com/axmolengine/axmol/pull/3441) and [c016743](https://github.com/axmolengine/axmol/commit/c016743eeebc991b8cabfebc5b94f6a2abe6de14)
+- Android Gradle Plugin: `8.11.1` => `9.3.2`
+- AndroidX appcompat: add as a library dependency at `1.7.1`
+- AndroidX media3: `1.2.1` => `1.8.1`
+- AndroidX annotation: `1.9.1` => `1.10.0`
+- Android guava: `33.5.0` => `33.7.1`
+
+## 3rdparty updates
+
+- glfw: `3.4` => `3.5.1` (fixes macOS Cocoa monitor work-area queries) by @halx99 in [#3456](https://github.com/axmolengine/axmol/pull/3456)
+
+
 # axmol-2.11.5 (Sep 25, 2026)
 
 ## Bug fixes
