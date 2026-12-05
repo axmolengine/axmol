@@ -10,11 +10,11 @@ param( [switch]$updateAdt,                    #\
 #^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `
 #vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
 # Bash Start ------------------------------------------------------------
-scriptdir="`dirname "${BASH_SOURCE[0]}"`"
+scriptdir=$(dirname -- "${BASH_SOURCE[0]}") || exit $?
 if ! command -v pwsh > /dev/null; then
-    $scriptdir/1k/pwshi.sh
+    "$scriptdir/1k/pwshi.sh" || exit $?
 fi
-pwsh $scriptdir/setup.ps1 "$@"
+exec pwsh -File "$scriptdir/setup.ps1" "$@"
 # Bash End --------------------------------------------------------------
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 # emit powershell code, in bash:
