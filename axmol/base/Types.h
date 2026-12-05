@@ -78,6 +78,7 @@ struct TextureSamplerFlag
     {
         DEFAULT      = 0,
         DUAL_SAMPLER = 1 << 1,
+        REPEAT       = 1 << 2,
     };
 };
 

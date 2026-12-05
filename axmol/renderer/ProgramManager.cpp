@@ -164,6 +164,13 @@ void ProgramManager::init()
 
     registerProgram(ProgramType::POS_UV_COLOR_2D, posUVColor2D_vs, positionTextureColor_fs, VertexLayoutKind::Sprite2D);
 
+    registerProgram(ProgramType::POSITION_TEXTURE_COLOR_REPEAT, positionTextureColor_vs, positionTextureColor_fs_2,
+                    VertexLayoutKind::Sprite);
+    registerProgram(ProgramType::POSITION_TEXTURE_GRAY_ALPHA_REPEAT, positionTextureColor_vs,
+                    positionTextureGrayAlpha_fs_1, VertexLayoutKind::Sprite);
+    registerProgram(ProgramType::POSITION_TEXTURE_GRAY_REPEAT, positionTextureColor_vs, positionTextureGray_fs_1,
+                    VertexLayoutKind::Sprite);
+
     // The builtin dual sampler shader registry
     ProgramStateRegistry::getInstance()->registerProgram(ProgramType::POSITION_TEXTURE_COLOR,
                                                          TextureSamplerFlag::DUAL_SAMPLER, ProgramType::DUAL_SAMPLER);
@@ -173,6 +180,17 @@ void ProgramManager::init()
 
     ProgramStateRegistry::getInstance()->registerProgram(ProgramType::HSV, TextureSamplerFlag::DUAL_SAMPLER,
                                                          ProgramType::HSV_DUAL_SAMPLER);
+
+    // The builtin repeat sampler shader registry
+    ProgramStateRegistry::getInstance()->registerProgram(
+        ProgramType::POSITION_TEXTURE_COLOR, TextureSamplerFlag::REPEAT, ProgramType::POSITION_TEXTURE_COLOR_REPEAT);
+
+    ProgramStateRegistry::getInstance()->registerProgram(ProgramType::POSITION_TEXTURE_GRAY_ALPHA,
+                                                         TextureSamplerFlag::REPEAT,
+                                                         ProgramType::POSITION_TEXTURE_GRAY_ALPHA_REPEAT);
+
+    ProgramStateRegistry::getInstance()->registerProgram(ProgramType::POSITION_TEXTURE_GRAY, TextureSamplerFlag::REPEAT,
+                                                         ProgramType::POSITION_TEXTURE_GRAY_REPEAT);
 }
 
 Program* ProgramManager::getBuiltinProgram(uint32_t type)
