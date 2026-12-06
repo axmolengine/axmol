@@ -19,7 +19,6 @@ SPDX-License-Identifier: MIT
 #include "axmol/renderer/TextureAtlas.h"
 #include "axmol/renderer/TrianglesCommand.h"
 #include "axmol/renderer/CustomCommand.h"
-#include "axmol/rhi/Program.h"
 #include "axmol/2d/AutoPolygon.h"
 
 namespace ax
@@ -673,8 +672,6 @@ protected:
     TrianglesCommand _trianglesCommand;
 
     rhi::UniformLocation _mvpMatrixLocation;
-    rhi::SamplerLocation _textureSamplerLocation;
-    uint32_t _textureSamplerKey = 0;
 #if AX_SPRITE_DEBUG_DRAW
     DrawNode* _debugDrawNode = nullptr;
 #endif  // AX_SPRITE_DEBUG_DRAW
@@ -685,6 +682,9 @@ protected:
     // texture
     Rect _rect;                 /// Rectangle of Texture2D
     bool _rectRotated = false;  /// Whether the texture is rotated
+    // Last texture sampler ID synced to u_spriteSampler; INVALID disables auto-sync.
+    // Placed in the alignment padding before _centerRectNormalized.
+    rhi::SamplerId _syncedSamplerId;
 
     Rect _centerRectNormalized = {0, 0, 1, 1};  /// Rectangle to implement "slice 9"
     RenderMode _renderMode =

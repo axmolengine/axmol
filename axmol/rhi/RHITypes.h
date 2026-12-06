@@ -413,6 +413,16 @@ static_assert(sizeof(SamplerDesc) == 4, "incompatible type: SamplerDesc");
 
 using SamplerPreset = axslc::SamplerPreset;
 
+struct SamplerId
+{
+    static constexpr uint16_t INVALID = 0xffff;
+
+    uint16_t value{INVALID};
+
+    constexpr explicit operator bool() const { return value != INVALID; }
+    constexpr bool operator==(const SamplerId&) const = default;
+};
+
 union Handle64
 {
     void* ptr;

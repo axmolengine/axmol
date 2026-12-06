@@ -12,7 +12,6 @@ SPDX-License-Identifier: MIT
 ****************************************************************************/
 #include "axmol/2d/Sprite.h"
 #include <algorithm>
-#include <bit>
 #include <stddef.h>  // offsetof
 #include "axmol/base/Types.h"
 #include "axmol/2d/SpriteBatchNode.h"
@@ -28,6 +27,7 @@ SPDX-License-Identifier: MIT
 #include "axmol/platform/FileUtils.h"
 #include "axmol/renderer/Shaders.h"
 #include "axmol/rhi/ProgramState.h"
+#include "axmol/rhi/SamplerRegistry.h"
 #include "axmol/rhi/GraphicsCore.h"
 #include "axmol/base/Profiling.h"
 
@@ -374,8 +374,9 @@ void Sprite::setVertexLayout()
 void Sprite::setProgramState(uint32_t type)
 {
     setProgramStateWithRegistry(type, _texture);
-    _textureSamplerLocation = _programState->getProgram()->getSamplerLocation(kSpriteSamplerName);
-    _textureSamplerKey      = std::bit_cast<uint32_t>(Texture2D::TexParams{});
+    _syncedSamplerId = _programState->getProgram()->getSamplerLocation(kSpriteSamplerName)
+                           ? rhi::SamplerId{rhi::SamplerPreset::LinearClamp}
+                           : rhi::SamplerId{};
 }
 
 bool Sprite::setProgramState(rhi::ProgramState* programState, bool ownPS /* = false*/)
@@ -383,8 +384,8 @@ bool Sprite::setProgramState(rhi::ProgramState* programState, bool ownPS /* = fa
     AXASSERT(programState, "argument should not be nullptr");
     if (Node::setProgramState(programState, ownPS))
     {
-        _mvpMatrixLocation      = _programState->getUniformLocation(rhi::Uniform::MVP_MATRIX);
-        _textureSamplerLocation = {};
+        _mvpMatrixLocation = _programState->getUniformLocation(rhi::Uniform::MVP_MATRIX);
+        _syncedSamplerId   = {};
 
         setVertexLayout();
 
@@ -1078,14 +1079,14 @@ void Sprite::draw(const SceneRenderState& state, const Mat4& transform, uint32_t
     if (_insideBounds)
 #endif
     {
-        if (_autoUpdatePS && _textureSamplerLocation)
+        if (_autoUpdatePS && _syncedSamplerId)
         {
-            const auto& desc = _texture->_samplerOverride;
-            const auto key   = std::bit_cast<uint32_t>(desc);
-            if (_textureSamplerKey != key)
+            const auto samplerId = _texture->getSamplerId();
+            if (_syncedSamplerId != samplerId)
             {
-                _programState->setSampler(_textureSamplerLocation, desc);
-                _textureSamplerKey = key;
+                const auto& desc = rhi::SamplerRegistry::getInstance()->getSamplerDesc(samplerId);
+                _programState->setSampler(kSpriteSamplerName, desc);
+                _syncedSamplerId = samplerId;
             }
         }
         _trianglesCommand.init(_globalZOrder, _texture, _blendFunc, _polyInfo.triangles, transform, flags,

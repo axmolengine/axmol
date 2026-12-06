@@ -99,15 +99,15 @@ SamplerId SamplerRegistry::registerSampler(std::string_view name, const SamplerD
         return {};
     }
 
-    const auto samplerIndex = _nextSamplerIndex++;
-    auto samplerHandle      = _driver->createSampler(desc);
+    const SamplerId samplerId{_nextSamplerIndex++};
+    auto samplerHandle = _driver->createSampler(desc);
 
     _samplers.emplace_back(samplerHandle);
     _samplerDescs.emplace_back(desc);
-    _samplerIdsByName.emplace(name, SamplerId{static_cast<uint16_t>(samplerIndex)});
-    _samplersRegistry.emplace(std::bit_cast<uint32_t>(desc), samplerIndex);
+    _samplerIdsByName.emplace(name, samplerId);
+    _samplersRegistry.emplace(std::bit_cast<uint32_t>(desc), samplerId);
 
-    return SamplerId{static_cast<uint16_t>(samplerIndex)};
+    return samplerId;
 }
 
 SamplerId SamplerRegistry::find(std::string_view name) const
@@ -122,32 +122,31 @@ const SamplerDesc& SamplerRegistry::getSamplerDesc(SamplerId id) const
     return _samplerDescs[id.value];
 }
 
-SamplerPreset::enum_type SamplerRegistry::registerSampler(const SamplerDesc& desc)
+SamplerId SamplerRegistry::registerSampler(const SamplerDesc& desc)
 {
+    auto key = std::bit_cast<uint32_t>(desc);
+    auto it  = _samplersRegistry.find(key);
+    if (it != _samplersRegistry.end())
+        return it->second;
+
     if (_nextSamplerIndex >= MAX_SAMPLER_COUNT)
     {
         throw std::runtime_error("sampler registry is full");
     }
 
-    auto key = std::bit_cast<uint32_t>(desc);
-    auto it  = _samplersRegistry.find(key);
-    if (it != _samplersRegistry.end())
-        return static_cast<SamplerPreset::enum_type>(it->second);
-
-    auto samplerIndex  = _nextSamplerIndex++;
+    const SamplerId samplerId{_nextSamplerIndex++};
     auto samplerHandle = _driver->createSampler(desc);
     _samplers.emplace_back(samplerHandle);
     _samplerDescs.emplace_back(desc);
 
-    _samplersRegistry.emplace(key, samplerIndex);
+    _samplersRegistry.emplace(key, samplerId);
 
-    return static_cast<SamplerPreset::enum_type>(samplerIndex);
+    return samplerId;
 }
 
 SamplerHandle SamplerRegistry::getSampler(const SamplerDesc& desc)
 {
-    const auto samplerIndex = registerSampler(desc);
-    return getSampler(samplerIndex);
+    return getSampler(registerSampler(desc));
 }
 
 SamplerHandle SamplerRegistry::getSampler(SamplerId samplerId)
@@ -162,7 +161,7 @@ SamplerHandle SamplerRegistry::getSampler(SamplerId samplerId)
 
 SamplerHandle SamplerRegistry::getSampler(SamplerPreset::enum_type samplerIndex)
 {
-    return getSampler(SamplerId{static_cast<uint16_t>(samplerIndex)});
+    return getSampler(SamplerId{samplerIndex});
 }
 
 void SamplerRegistry::createBuiltinSamplers()
@@ -177,6 +176,9 @@ void SamplerRegistry::createBuiltinSamplers()
         d.sAddressMode = SamplerAddressMode::CLAMP;
         d.tAddressMode = SamplerAddressMode::CLAMP;
         registerBuiltinSampler(SamplerPreset::LinearClamp, d);
+        AXASSERT(std::bit_cast<uint32_t>(SamplerDesc{}) ==
+                     std::bit_cast<uint32_t>(getSamplerDesc(SamplerId{SamplerPreset::LinearClamp})),
+                 "Default SamplerDesc must match SamplerPreset::LinearClamp");
 
         d.sAddressMode = SamplerAddressMode::REPEAT;
         d.tAddressMode = SamplerAddressMode::REPEAT;
@@ -301,7 +303,7 @@ void SamplerRegistry::createBuiltinSamplers()
 SamplerId SamplerRegistry::registerBuiltinSampler(SamplerPreset::enum_type preset, const SamplerDesc& desc)
 {
     auto id = registerSampler(kSamplerPresetNames[preset], desc);
-    AXASSERT(id.value == static_cast<uint16_t>(preset), "SamplerPreset and built-in SamplerId mismatch");
+    AXASSERT(id.value == preset, "SamplerPreset and built-in SamplerId mismatch");
     return id;
 }
 

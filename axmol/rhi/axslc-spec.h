@@ -44,7 +44,7 @@ namespace axslc
 // The axslcc sampler presets
 struct SamplerPreset
 {
-    enum enum_type : uint32_t
+    enum enum_type : uint16_t
     {
         // --- Linear sampling ---
         LinearClamp,   // Linear, clamp to edge

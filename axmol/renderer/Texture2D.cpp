@@ -28,7 +28,7 @@ SPDX-License-Identifier: MIT
 #include "axmol/base/NinePatchImageParser.h"
 #include "axmol/rhi/GraphicsCore.h"
 #include "axmol/rhi/RHIUtils.h"
-#include "axmol/rhi/GraphicsCore.h"
+#include "axmol/rhi/SamplerRegistry.h"
 
 #if AX_ENABLE_CONTEXT_LOSS_RECOVERY
 #    include "axmol/renderer/TextureCache.h"
@@ -691,7 +691,7 @@ void Texture2D::removeSpriteFrameCapInset(SpriteFrame* spriteFrame)
 void Texture2D::setTexParameters(const Texture2D::TexParams& desc)
 {
     _rhiTexture->updateSamplerDesc(desc);
-    _samplerOverride = desc;
+    _samplerId = rhi::SamplerRegistry::getInstance()->registerSampler(desc);
 }
 
 }  // namespace ax
