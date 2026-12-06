@@ -19,6 +19,7 @@ SPDX-License-Identifier: MIT
 #include "axmol/renderer/TextureAtlas.h"
 #include "axmol/renderer/TrianglesCommand.h"
 #include "axmol/renderer/CustomCommand.h"
+#include "axmol/rhi/Program.h"
 #include "axmol/2d/AutoPolygon.h"
 
 namespace ax
@@ -672,6 +673,8 @@ protected:
     TrianglesCommand _trianglesCommand;
 
     rhi::UniformLocation _mvpMatrixLocation;
+    rhi::SamplerLocation _textureSamplerLocation;
+    uint32_t _textureSamplerKey = 0;
 #if AX_SPRITE_DEBUG_DRAW
     DrawNode* _debugDrawNode = nullptr;
 #endif  // AX_SPRITE_DEBUG_DRAW

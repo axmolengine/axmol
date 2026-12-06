@@ -3,7 +3,8 @@
 #if defined(USE_POINT_SAMPLER) && USE_POINT_SAMPLER
 #define TEXTURE_SAMPLER PointClamp
 #else
-#define TEXTURE_SAMPLER LinearClamp
+SamplerState u_spriteSampler;
+#define TEXTURE_SAMPLER u_spriteSampler
 #endif
 
 struct PS_IN {

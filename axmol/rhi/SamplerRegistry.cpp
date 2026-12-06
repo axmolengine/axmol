@@ -47,9 +47,12 @@ SamplerRegistry::~SamplerRegistry()
 
 void SamplerRegistry::rebuild()
 {
-    removeAllSamplers();
-
-    createBuiltinSamplers();
+    _driver->waitForGPU();
+    for (auto& sampler : _samplers)
+        _driver->destroySampler(sampler);
+    // Programs and ProgramStates retain sampler IDs across context recreation.
+    for (size_t i = 0; i < _samplers.size(); ++i)
+        _samplers[i] = _driver->createSampler(_samplerDescs[i]);
 }
 
 void SamplerRegistry::removeAllSamplers()

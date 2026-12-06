@@ -407,10 +407,14 @@ protected:
     uint8_t _flags;
     uint8_t _samplerFlags;
 
+    // Ordinary Sprite shaders keep their default sampler until explicitly changed.
+    TexParams _samplerOverride{};
+
     /** pixel format of the texture */
     rhi::PixelFormat _originalPF;
 
     NinePatchInfo* _ninePatchInfo;
+    friend class Sprite;
     friend class SpriteFrameCache;
     friend class TextureCache;
     friend class ui::Scale9Sprite;

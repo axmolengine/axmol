@@ -12,6 +12,7 @@ SPDX-License-Identifier: MIT
 ****************************************************************************/
 #include "axmol/2d/Sprite.h"
 #include <algorithm>
+#include <bit>
 #include <stddef.h>  // offsetof
 #include "axmol/base/Types.h"
 #include "axmol/2d/SpriteBatchNode.h"
@@ -373,6 +374,8 @@ void Sprite::setVertexLayout()
 void Sprite::setProgramState(uint32_t type)
 {
     setProgramStateWithRegistry(type, _texture);
+    _textureSamplerLocation = _programState->getProgram()->getSamplerLocation(kSpriteSamplerName);
+    _textureSamplerKey      = std::bit_cast<uint32_t>(Texture2D::TexParams{});
 }
 
 bool Sprite::setProgramState(rhi::ProgramState* programState, bool ownPS /* = false*/)
@@ -380,7 +383,8 @@ bool Sprite::setProgramState(rhi::ProgramState* programState, bool ownPS /* = fa
     AXASSERT(programState, "argument should not be nullptr");
     if (Node::setProgramState(programState, ownPS))
     {
-        _mvpMatrixLocation = _programState->getUniformLocation(rhi::Uniform::MVP_MATRIX);
+        _mvpMatrixLocation      = _programState->getUniformLocation(rhi::Uniform::MVP_MATRIX);
+        _textureSamplerLocation = {};
 
         setVertexLayout();
 
@@ -1074,6 +1078,16 @@ void Sprite::draw(const SceneRenderState& state, const Mat4& transform, uint32_t
     if (_insideBounds)
 #endif
     {
+        if (_autoUpdatePS && _textureSamplerLocation)
+        {
+            const auto& desc = _texture->_samplerOverride;
+            const auto key   = std::bit_cast<uint32_t>(desc);
+            if (_textureSamplerKey != key)
+            {
+                _programState->setSampler(_textureSamplerLocation, desc);
+                _textureSamplerKey = key;
+            }
+        }
         _trianglesCommand.init(_globalZOrder, _texture, _blendFunc, _polyInfo.triangles, transform, flags,
                                state.getView());
         state.getRenderer()->addCommand(&_trianglesCommand);

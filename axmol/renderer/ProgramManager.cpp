@@ -9,6 +9,7 @@
 
 #include "axmol/renderer/ProgramManager.h"
 #include "axmol/rhi/GraphicsCore.h"
+#include "axmol/rhi/SamplerRegistry.h"
 #include "axmol/rhi/ShaderModule.h"
 #include "axmol/renderer/VertexLayoutManager.h"
 #include "axmol/renderer/Shaders.h"
@@ -90,6 +91,8 @@ void ProgramManager::init()
 #else  // APPLE, ANDROID, WINRT
     fileUtils->addSearchPath("axslc"sv);
 #endif
+
+    rhi::SamplerRegistry::getInstance()->registerSampler(kSpriteSamplerName, rhi::SamplerDesc{});
 
     registerProgram(ProgramType::POSITION_TEXTURE_COLOR, positionTextureColor_vs, positionTextureColor_fs,
                     VertexLayoutKind::Sprite);
