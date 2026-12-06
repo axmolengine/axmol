@@ -708,16 +708,15 @@ void PhysicsWorld3D::OnContactPersisted(const JPH::Body& body1,
     if (!actorA || !actorB)
         return;
 
-    const bool persistedEnabledAcrorA = actorA->isEventEnabled(ContactEventBits::Persisted);
-    const bool persistedEnabledAcrorB = actorB->isEventEnabled(ContactEventBits::Persisted);
-    if (!persistedEnabledAcrorA && !persistedEnabledAcrorB)
+    const bool pushA =
+        actorA->getActorType() == PhysicsActor::kRigidbody && actorA->isEventEnabled(ContactEventBits::Persisted);
+    const bool pushB =
+        actorB->getActorType() == PhysicsActor::kRigidbody && actorB->isEventEnabled(ContactEventBits::Persisted);
+    if (!pushA && !pushB)
         return;
 
     ContactInfo3D info{.actorA = actorA, .actorB = actorB};
     fillContactPoints(info, body1, body2, manifold, /*includeVelocity=*/true);
-
-    const bool pushA = actorA->getActorType() == PhysicsActor::kRigidbody && persistedEnabledAcrorA;
-    const bool pushB = actorB->getActorType() == PhysicsActor::kRigidbody && persistedEnabledAcrorB;
 
     // Hot path (every step, per persisted pair); single-side subscription is the
     // common case — branch to avoid an unnecessary allocation+copy.
