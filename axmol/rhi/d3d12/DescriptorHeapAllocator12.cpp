@@ -46,7 +46,6 @@ DescriptorHeapAllocator::DescriptorHeapAllocator(ID3D12Device* device,
 
 void DescriptorHeapAllocator::grow()
 {
-    std::lock_guard<std::mutex> lock(_mutex);
     _nextCapacity = std::max<UINT>(_nextCapacity * 2, _nextCapacity + 64);
     initializeHeapBlock(_device, _type, _nextCapacity, _shaderVisible, _blocks.emplace_back());
 }
