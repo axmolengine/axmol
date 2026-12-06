@@ -276,6 +276,7 @@ protected:
     void dispatchQueuedContactEvent(detail::QueuedContactEvent3D& queued);
     void dispatchQueuedEvents();
     void flushPersistedContacts();
+    void prunePersistedContacts(PhysicsActor* removed);
 
     void removePhysicsActorInternal(PhysicsActor* actor);
 

@@ -329,6 +329,40 @@ void PhysicsWorld3D::flushPersistedContacts()
     }
 }
 
+void PhysicsWorld3D::prunePersistedContacts(PhysicsActor* removed)
+{
+    auto removedBody =
+        removed->getActorType() == PhysicsActor::kRigidbody ? static_cast<Rigidbody3D*>(removed) : nullptr;
+
+    // Own data of the removed body (only rigidbodies own persisted contact lists)
+    if (removedBody)
+    {
+        _activePersistedBodies.erase(removedBody);
+        removedBody->_persistedContacts.clear();
+    }
+
+    auto refersToRemoved = [removed](const ContactInfo3D& info) {
+        return info.actorA == removed || info.actorB == removed;
+    };
+
+    // Contacts collected in the last step and not flushed yet (also written by Jolt worker threads)
+    {
+        std::scoped_lock lock(_persistedMutex);
+        if (removedBody)
+            _persistedContacts.erase(removedBody);
+
+        for (auto it = _persistedContacts.begin(); it != _persistedContacts.end();)
+        {
+            std::erase_if(it->second, refersToRemoved);
+            it = it->second.empty() ? _persistedContacts.erase(it) : std::next(it);
+        }
+    }
+
+    // Contacts already published to other bodies (rigidbodies or colliders may be referenced there)
+    for (auto body : _activePersistedBodies)
+        std::erase_if(body->_persistedContacts, refersToRemoved);
+}
+
 void PhysicsWorld3D::setPreSolveCallback(PreSolveCallback cb)
 {
     _preSolveCallback = std::move(cb);
@@ -534,12 +568,6 @@ void PhysicsWorld3D::removePhysicsActorInternal(PhysicsActor* actor)
                 bodyInterface.RemoveBody(bodyID);
             rigidbody->invalidate();
         }
-
-        _activePersistedBodies.erase(rigidbody);
-        {
-            std::scoped_lock lock(_persistedMutex);
-            _persistedContacts.erase(rigidbody);
-        }
     }
     else if (actor->getActorType() == PhysicsActor::kCollider)
     {
@@ -552,6 +580,8 @@ void PhysicsWorld3D::removePhysicsActorInternal(PhysicsActor* actor)
             collider->invalidate();
         }
     }
+
+    prunePersistedContacts(actor);
 }
 
 JPH::ValidateResult PhysicsWorld3D::OnContactValidate(const JPH::Body& body1,
