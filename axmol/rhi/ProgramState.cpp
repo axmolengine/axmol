@@ -15,6 +15,7 @@
 #include "axmol/base/EventType.h"
 #include "axmol/base/Director.h"
 #include <algorithm>
+#include <bit>
 #include "xxhash/xxhash.h"
 
 namespace ax::rhi
@@ -209,8 +210,8 @@ bool ProgramState::init(Program* program)
     const auto programId = program->getProgramId();
     if (programId < ProgramType::BUILTIN_COUNT)
     {
-        this->_batchId     = programId;
-        this->_isBatchable = true;
+        _batchMode = BatchMode::ProgramOnly;
+        rebuildBatchId();
     }
 
 #if AX_ENABLE_CONTEXT_LOSS_RECOVERY
@@ -222,10 +223,31 @@ bool ProgramState::init(Program* program)
     return true;
 }
 
+void ProgramState::rebuildBatchId()
+{
+    _batchId = _program->getProgramId();
+    if (_batchMode == BatchMode::UniformAware)
+        _batchId = XXH64(_uniformBuffer.data(), _uniformBuffer.size(), _batchId);
+    if (_samplerOverrides.empty())
+        return;
+
+    // Reflection order is independent of the order in which overrides were set.
+    for (const auto& sampler : _program->getActiveSamplerInfos())
+    {
+        if (sampler.presetIndex >= 0)
+            continue;
+        if (const auto id = getSamplerOverride(sampler.binding))
+        {
+            const auto key = (static_cast<uint64_t>(sampler.binding) << 32) | id.value;
+            _batchId       = XXH64(&key, sizeof(key), _batchId);
+        }
+    }
+}
+
 void ProgramState::updateBatchId()
 {
-    _batchId     = XXH64(_uniformBuffer.data(), _uniformBuffer.size(), _program->getProgramId());
-    _isBatchable = true;
+    _batchMode = BatchMode::UniformAware;
+    rebuildBatchId();
 }
 
 void ProgramState::remapTextureRuntimeLocations()
@@ -262,7 +284,7 @@ ProgramState* ProgramState::clone() const
 
     cp->_uniformBuffer = _uniformBuffer;
     cp->_batchId       = this->_batchId;
-    cp->_isBatchable   = this->_isBatchable;
+    cp->_batchMode     = _batchMode;
     return cp;
 }
 
@@ -403,8 +425,25 @@ void ProgramState::setSampler(const rhi::SamplerLocation& samplerLocation, const
     if (it == samplers.end() || it->presetIndex >= 0)
         return;
 
-    auto samplerId                             = SamplerRegistry::getInstance()->registerSampler(desc);
-    _samplerOverrides[samplerLocation.binding] = SamplerId{static_cast<uint16_t>(samplerId)};
+    auto* registry = SamplerRegistry::getInstance();
+    // An explicit default can have a different registry ID; keep it out of the override map.
+    if (it->samplerId &&
+        std::bit_cast<uint32_t>(desc) == std::bit_cast<uint32_t>(registry->getSamplerDesc(it->samplerId)))
+    {
+        if (!_samplerOverrides.erase(samplerLocation.binding))
+            return;
+    }
+    else
+    {
+        const SamplerId id = registry->registerSampler(desc);
+        auto& current      = _samplerOverrides[samplerLocation.binding];
+        if (current == id)
+            return;
+        current = id;
+    }
+
+    if (isBatchable())
+        rebuildBatchId();
 }
 
 void ProgramState::setSampler(std::string_view name, const SamplerDesc& desc)

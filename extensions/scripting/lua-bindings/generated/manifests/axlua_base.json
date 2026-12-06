@@ -31704,6 +31704,17 @@
           "isVariadic": false
         },
         {
+          "nativeName": "getSamplerId",
+          "luaName": "getSamplerId",
+          "declaringType": "ax::Texture2D",
+          "returnType": "rhi::SamplerId",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
           "nativeName": "getWidth",
           "luaName": "getWidth",
           "declaringType": "ax::Texture2D",

@@ -1706,6 +1706,31 @@
       ]
     },
     {
+      "nativeName": "BatchMode",
+      "qualifiedName": "ax::rhi::ProgramState::BatchMode",
+      "ownerQualifiedName": "ax::rhi::ProgramState",
+      "values": [
+        {
+          "name": "Disabled",
+          "signedValue": 0,
+          "unsignedValue": 0,
+          "isUnsigned": false
+        },
+        {
+          "name": "ProgramOnly",
+          "signedValue": 1,
+          "unsignedValue": 1,
+          "isUnsigned": false
+        },
+        {
+          "name": "UniformAware",
+          "signedValue": 2,
+          "unsignedValue": 2,
+          "isUnsigned": false
+        }
+      ]
+    },
+    {
       "nativeName": "SamplerAddressMode",
       "qualifiedName": "ax::rhi::SamplerAddressMode",
       "ownerQualifiedName": null,

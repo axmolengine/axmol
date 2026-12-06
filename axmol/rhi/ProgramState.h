@@ -314,16 +314,15 @@ public:
     /*
      * Gets batch id of current program state, part of batch draw materialID
      */
-    uint64_t getBatchId() const { return _batchId; };
+    uint64_t getBatchId() const { return _batchId; }
 
     /*
      * Gets the state of the batch ID. If true, then batch ID is valid
      */
-    bool isBatchable() const { return _isBatchable; };
+    bool isBatchable() const { return _batchMode != BatchMode::Disabled; }
 
-    /*
-     * Update batchID of current program state, by default, custom program was traits with mutable uniforms
-     * so batch ID was set to -1 indicate batch was disabled
+    /** Enable uniform-aware batching using the current uniform buffer and sampler overrides.
+     * Uniform writes alone do not refresh the ID; changing an effective sampler also refreshes it.
      */
     void updateBatchId();
 
@@ -363,7 +362,15 @@ protected:
     CustomEventListener* _backToForegroundListener{nullptr};
 #endif
 
-    bool _isBatchable = false;
+private:
+    enum class BatchMode : uint8_t
+    {
+        Disabled,
+        ProgramOnly,
+        UniformAware
+    };
+    BatchMode _batchMode = BatchMode::Disabled;
+    void rebuildBatchId();
 };
 
 // end of _rhi group
