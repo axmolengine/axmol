@@ -308,18 +308,29 @@ void PhysicsWorld3D::flushPersistedContacts()
         contacts.swap(_persistedContacts);
     }
 
+    auto& bodyInterface = _physicsSystem.GetBodyInterface();
+    auto isAwake        = [&](PhysicsActor* actor) {
+        return actor->getActorType() == PhysicsActor::kRigidbody &&
+               bodyInterface.IsActive(static_cast<Rigidbody3D*>(actor)->internalHandle());
+    };
+
     // Clear stale contacts for bodies that stopped colliding in this step
     for (auto it = _activePersistedBodies.begin(); it != _activePersistedBodies.end();)
     {
-        // Sleeping bodies stop getting OnContactPersisted even while still touching —
-        // only clear when the body is genuinely active and separated.
-        if (contacts.find(*it) == contacts.end() && _physicsSystem.GetBodyInterface().IsActive((*it)->internalHandle()))
+        if (contacts.find(*it) == contacts.end())
         {
-            (*it)->_persistedContacts.clear();
-            it = _activePersistedBodies.erase(it);
+            // Sleeping bodies stop getting OnContactPersisted even while still touching, and a static body
+            // is never awake. A contact has ended only if one of its bodies is awake, otherwise keep it.
+            auto& kept = (*it)->_persistedContacts;
+            std::erase_if(kept,
+                          [&](const ContactInfo3D& info) { return isAwake(info.actorA) || isAwake(info.actorB); });
+            if (kept.empty())
+            {
+                it = _activePersistedBodies.erase(it);
+                continue;
+            }
         }
-        else
-            ++it;
+        ++it;
     }
 
     for (auto& [body, bodyContacts] : contacts)
