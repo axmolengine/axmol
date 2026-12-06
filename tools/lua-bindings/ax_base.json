@@ -25,7 +25,7 @@
     "Layer.*",
     "Menu.*",
     "Touch",
-    ".*Action.*",
+    "(?!ActionHandle$).*Action.*",
     "Move.*",
     "Rotate.*",
     "Blink.*",
