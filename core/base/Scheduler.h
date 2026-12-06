@@ -29,12 +29,17 @@ THE SOFTWARE.
 
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <mutex>
 #include <set>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 #include "base/axstd.h"
 #include "base/Object.h"
 #include "base/Vector.h"
+#include "tsl/robin_map.h"
 
 namespace ax
 {
@@ -171,10 +176,66 @@ struct SchedHandle
 
 struct TimerHandle
 {
+    static constexpr uint32_t kInvalidIndex = ~0u;
+
+    void* target = nullptr;
     Vector<Timer*> timers;
-    int timerIndex;
-    Timer* currentTimer;
-    bool paused;
+    axstd::pod_vector<uint32_t> timerWaves;
+    Timer* currentTimer = nullptr;
+    int timerIndex      = 0;
+    uint32_t prev       = kInvalidIndex;
+    uint32_t next       = kInvalidIndex;
+    bool paused         = false;
+    bool wavePending    = false;
+
+    TimerHandle()                              = default;
+    TimerHandle(const TimerHandle&)            = delete;
+    TimerHandle& operator=(const TimerHandle&) = delete;
+
+    TimerHandle(TimerHandle&& other) noexcept
+        : target(other.target)
+        , timers(std::move(other.timers))
+        , timerWaves(std::move(other.timerWaves))
+        , currentTimer(other.currentTimer)
+        , timerIndex(other.timerIndex)
+        , prev(other.prev)
+        , next(other.next)
+        , paused(other.paused)
+        , wavePending(other.wavePending)
+    {
+        other.target       = nullptr;
+        other.currentTimer = nullptr;
+        other.timerIndex   = 0;
+        other.prev         = kInvalidIndex;
+        other.next         = kInvalidIndex;
+        other.paused       = false;
+        other.wavePending  = false;
+    }
+
+    TimerHandle& operator=(TimerHandle&& other) noexcept
+    {
+        if (this != &other)
+        {
+            target             = other.target;
+            timers             = std::move(other.timers);
+            timerWaves         = std::move(other.timerWaves);
+            currentTimer       = other.currentTimer;
+            timerIndex         = other.timerIndex;
+            prev               = other.prev;
+            next               = other.next;
+            paused             = other.paused;
+            wavePending        = other.wavePending;
+            other.target       = nullptr;
+            other.timerWaves.clear();
+            other.currentTimer = nullptr;
+            other.timerIndex   = 0;
+            other.prev         = kInvalidIndex;
+            other.next         = kInvalidIndex;
+            other.paused       = false;
+            other.wavePending  = false;
+        }
+        return *this;
+    }
 };
 
 #if AX_ENABLE_SCRIPT_BINDING
@@ -502,7 +563,15 @@ protected:
 
     void activeWaitList();
 
-    void unscheduleAllForTarget(std::unordered_map<void*, TimerHandle>::iterator& timerIt);
+    static constexpr uint32_t kInvalidIndex      = TimerHandle::kInvalidIndex;
+    static constexpr uint32_t kMaxSameFrameWaves = 8;
+
+    uint32_t allocateTimerSlot(void* target, bool paused);
+    void unlinkAndFreeTimerSlot(uint32_t slotIdx);
+    void retireTimerSlot(uint32_t slotIdx);
+    void unscheduleAllForSlot(uint32_t slotIdx);
+    void stepTimerSlot(uint32_t slotIdx, float dt, uint32_t execWave, bool exactWave);
+    void flushDeadTimerSlots();
 
     float _timeScale;
 
@@ -521,9 +590,15 @@ protected:
     axstd::pod_vector<SchedHandle*> _updateDeleteVector;
 
     // Used for "selectors with interval"
-    std::unordered_map<void*, TimerHandle> _timersMap;
-    struct TimerHandle* _currentTarget;
-    bool _currentTargetSalvaged;
+    std::vector<TimerHandle> _timerPool;
+    tsl::robin_map<const void*, uint32_t> _timerTargetMap;
+    axstd::pod_vector<uint32_t> _pendingTimerSlots;
+    axstd::pod_vector<uint32_t> _deadTimerSlots;
+    uint32_t _timerHead        = kInvalidIndex;
+    uint32_t _timerTail        = kInvalidIndex;
+    uint32_t _timerFreeHead    = kInvalidIndex;
+    uint32_t _nextTimerWave    = 1;
+    uint32_t _timerUpdateDepth = 0;
     // If true unschedule will not remove anything from a hash. Elements will only be marked for deletion.
     bool _indexMapLocked;
 
