@@ -375,8 +375,8 @@ void Sprite::setProgramState(uint32_t type)
 {
     setProgramStateWithRegistry(type, _texture);
     _lastSamplerId = _programState->getProgram()->getSamplerLocation(kSpriteSamplerName)
-                           ? rhi::SamplerId{rhi::SamplerPreset::LinearClamp}
-                           : rhi::SamplerId{};
+                         ? rhi::SamplerId{rhi::SamplerPreset::LinearClamp}
+                         : rhi::SamplerId{};
 }
 
 bool Sprite::setProgramState(rhi::ProgramState* programState, bool ownPS /* = false*/)
@@ -385,7 +385,7 @@ bool Sprite::setProgramState(rhi::ProgramState* programState, bool ownPS /* = fa
     if (Node::setProgramState(programState, ownPS))
     {
         _mvpMatrixLocation = _programState->getUniformLocation(rhi::Uniform::MVP_MATRIX);
-        _lastSamplerId   = {};
+        _lastSamplerId     = {};
 
         setVertexLayout();
 
