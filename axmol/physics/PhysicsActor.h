@@ -53,7 +53,7 @@ public:
 protected:
     SyncFlag _syncFlag{SyncFlag::NODE_AND_PHYSICS};
     int _actorType{kCollider};
-    ContactEventBits _eventBits{ContactEventBits::AllBits};
+    ContactEventBits _eventBits{ContactEventBits::DefaultBits};
     unsigned int _tag{0u};
 };
 

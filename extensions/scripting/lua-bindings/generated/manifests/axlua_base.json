@@ -35561,6 +35561,12 @@
         },
         {
           "name": "AllBits",
+          "signedValue": 31,
+          "unsignedValue": 31,
+          "isUnsigned": false
+        },
+        {
+          "name": "DefaultBits",
           "signedValue": 15,
           "unsignedValue": 15,
           "isUnsigned": false
