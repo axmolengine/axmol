@@ -25,6 +25,7 @@
 #include <doctest.h>
 #include <array>
 #include <functional>
+#include <memory>
 #include <vector>
 
 #include "base/Scheduler.h"
@@ -33,7 +34,31 @@ using namespace ax;
 
 TEST_SUITE("base/Scheduler")
 {
-    TEST_CASE("batch_schedule_from_timer_callback_stays_synchronized")
+    TEST_CASE("destructor_reschedule")
+    {
+        struct TestScheduler : Scheduler
+        {
+            using Scheduler::schedulePerFrame;
+        };
+        auto* scheduler = new TestScheduler();
+        int target = 0, calls = 0;
+        auto lifetime = std::shared_ptr<int>(nullptr, [&](int*) {
+            scheduler->schedulePerFrame([&](float) { ++calls; }, &target, 0, false);
+        });
+        scheduler->schedulePerFrame([lifetime](float) {}, &target, 0, false);
+        lifetime.reset();
+
+        scheduler->unscheduleUpdate(&target);
+        scheduler->update(0.25f);
+        CHECK_EQ(calls, 1);
+
+        scheduler->unscheduleUpdate(&target);
+        scheduler->update(0.25f);
+        CHECK_EQ(calls, 1);
+        scheduler->release();
+    }
+
+    TEST_CASE("batch_timer_sync")
     {
         auto* scheduler = new Scheduler();
         std::array<int, 3> targets{0, 1, 2};
@@ -71,7 +96,7 @@ TEST_SUITE("base/Scheduler")
         scheduler->release();
     }
 
-    TEST_CASE("cancelled_timer_does_not_cancel_its_same_key_replacement")
+    TEST_CASE("same_key_replacement")
     {
         auto* scheduler = new Scheduler();
         int target = 0, oldCalls = 0, newCalls = 0;
@@ -97,7 +122,7 @@ TEST_SUITE("base/Scheduler")
         scheduler->release();
     }
 
-    TEST_CASE("resetting_current_and_peer_timers_keeps_delay_interval_and_repeat_in_sync")
+    TEST_CASE("timer_reset_sync")
     {
         struct Target : Object
         {
@@ -107,8 +132,8 @@ TEST_SUITE("base/Scheduler")
 
         constexpr float dt = 0.25f;
         float delay = 0.0f;
-        SUBCASE("reset from interval callback") { delay = 0.0f; }
-        SUBCASE("reset from delay callback") { delay = dt; }
+        SUBCASE("interval callback") { delay = 0.0f; }
+        SUBCASE("delay callback") { delay = dt; }
 
         for (bool useSelector : {false, true})
         {
@@ -152,7 +177,7 @@ TEST_SUITE("base/Scheduler")
         }
     }
 
-    TEST_CASE("rehash_and_unschedule_inside_timer_callback_is_safe")
+    TEST_CASE("unschedule_and_rehash")
     {
         auto* scheduler   = new Scheduler();
         int triggerTarget = 0;

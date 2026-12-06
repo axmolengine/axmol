@@ -583,7 +583,9 @@ void Scheduler::unscheduleUpdate(void* target)
     auto updateIt = _schedIndexMap.find(target);
     if (updateIt != _schedIndexMap.end())
     {
-        auto& sched = updateIt->second;
+        auto* sched = updateIt->second;
+        // Destroying the callback may schedule another update for the same target.
+        _schedIndexMap.erase(updateIt);
 
         if (!_indexMapLocked)
         {
@@ -595,8 +597,6 @@ void Scheduler::unscheduleUpdate(void* target)
             sched->markedForDeletion = true;
             _updateDeleteVector.emplace_back(sched);
         }
-
-        _schedIndexMap.erase(updateIt);
     }
 }
 

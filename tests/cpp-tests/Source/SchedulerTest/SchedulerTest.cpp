@@ -58,7 +58,7 @@ SchedulerTests::SchedulerTests()
     ADD_TEST_CASE(ScheduleCallbackTest);
     ADD_TEST_CASE(ScheduleUpdatePriority);
     ADD_TEST_CASE(SchedulerIssue10232);
-    ADD_TEST_CASE(SchedulerRemoveAllFunctionsToBePerformedInCocosThread)
+    ADD_TEST_CASE(SchedulerClearPendingTasks)
     ADD_TEST_CASE(SchedulerIssue17149);
     ADD_TEST_CASE(SchedulerRemoveEntryWhileUpdate);
     ADD_TEST_CASE(SchedulerRemoveSelectorDuringCall);
@@ -1216,7 +1216,7 @@ std::string SchedulerIssue10232::subtitle() const
     return "Should not crash";
 }
 
-void SchedulerRemoveAllFunctionsToBePerformedInCocosThread::onEnter()
+void SchedulerClearPendingTasks::onEnter()
 {
     SchedulerTestLayer::onEnter();
 
@@ -1226,13 +1226,13 @@ void SchedulerRemoveAllFunctionsToBePerformedInCocosThread::onEnter()
     this->scheduleUpdate();
 }
 
-void SchedulerRemoveAllFunctionsToBePerformedInCocosThread::onExit()
+void SchedulerClearPendingTasks::onExit()
 {
     SchedulerTestLayer::onExit();
     this->unscheduleUpdate();
 }
 
-void SchedulerRemoveAllFunctionsToBePerformedInCocosThread::update(float dt)
+void SchedulerClearPendingTasks::update(float dt)
 {
     Director::getInstance()->getScheduler()->runOnAxmolThread([this]() { _sprite->setVisible(false); });
     Director::getInstance()->getScheduler()->runOnAxmolThread([this]() { _sprite->setVisible(false); });
@@ -1243,12 +1243,12 @@ void SchedulerRemoveAllFunctionsToBePerformedInCocosThread::update(float dt)
         Director::getInstance()->getScheduler()->removeAllPendingActions();
 }
 
-std::string SchedulerRemoveAllFunctionsToBePerformedInCocosThread::title() const
+std::string SchedulerClearPendingTasks::title() const
 {
     return "Removing pending main thread tasks";
 }
 
-std::string SchedulerRemoveAllFunctionsToBePerformedInCocosThread::subtitle() const
+std::string SchedulerClearPendingTasks::subtitle() const
 {
     return "Sprite should be visible";
 }
