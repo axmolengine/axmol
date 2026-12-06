@@ -374,14 +374,12 @@ void Scheduler::schedule(const SchedulerFunc& callback,
                 AXLOGD("Scheduler#schedule. Reiniting timer with interval {:.4f}, repeat {}, delay {:.4f}", interval,
                        repeat, delay);
                 timer->setupTimerWithInterval(interval, repeat, delay);
-                if (timer != slot.currentTimer)
+                // A reset, including a self-reset, gets the same initialization tick as a new timer.
+                slot.timerWaves[i] = _nextTimerWave;
+                if (_timerUpdateDepth > 0 && !slot.wavePending)
                 {
-                    slot.timerWaves[i] = _nextTimerWave;
-                    if (_timerUpdateDepth > 0 && !slot.wavePending)
-                    {
-                        slot.wavePending = true;
-                        _pendingTimerSlots.push_back(slotIdx);
-                    }
+                    slot.wavePending = true;
+                    _pendingTimerSlots.push_back(slotIdx);
                 }
                 return;
             }
@@ -1071,14 +1069,12 @@ void Scheduler::schedule(SEL_SCHEDULE selector,
                 AXLOGD("Scheduler#schedule. Reiniting timer with interval {:.4}, repeat {}, delay {:.4f}", interval,
                        repeat, delay);
                 timer->setupTimerWithInterval(interval, repeat, delay);
-                if (timer != slot.currentTimer)
+                // A reset, including a self-reset, gets the same initialization tick as a new timer.
+                slot.timerWaves[i] = _nextTimerWave;
+                if (_timerUpdateDepth > 0 && !slot.wavePending)
                 {
-                    slot.timerWaves[i] = _nextTimerWave;
-                    if (_timerUpdateDepth > 0 && !slot.wavePending)
-                    {
-                        slot.wavePending = true;
-                        _pendingTimerSlots.push_back(slotIdx);
-                    }
+                    slot.wavePending = true;
+                    _pendingTimerSlots.push_back(slotIdx);
                 }
                 return;
             }
