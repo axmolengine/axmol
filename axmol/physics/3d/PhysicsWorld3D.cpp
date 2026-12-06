@@ -34,6 +34,7 @@
 #    include <Jolt/RegisterTypes.h>
 
 #    include <stdarg.h>
+#    include <algorithm>
 #    include <iterator>
 #    include <mutex>
 #    include <utility>
@@ -335,6 +336,22 @@ void PhysicsWorld3D::flushPersistedContacts()
 
     for (auto& [body, bodyContacts] : contacts)
     {
+        // Jolt does not report pairs whose bodies are both inactive (sleeping or static), yet they are still
+        // touching: carry them over so they are not lost when the body gets fresh contacts from other pairs.
+        for (const auto& old : body->_persistedContacts)
+        {
+            if (isAwake(old.actorA) || isAwake(old.actorB))
+                continue;
+
+            const bool refreshed =
+                std::any_of(bodyContacts.begin(), bodyContacts.end(), [&](const ContactInfo3D& info) {
+                return (info.actorA == old.actorA && info.actorB == old.actorB) ||
+                       (info.actorA == old.actorB && info.actorB == old.actorA);
+            });
+            if (!refreshed)
+                bodyContacts.push_back(old);
+        }
+
         body->_persistedContacts = std::move(bodyContacts);
         _activePersistedBodies.insert(body);
     }
