@@ -34,6 +34,7 @@
 #    include <Jolt/RegisterTypes.h>
 
 #    include <stdarg.h>
+#    include <algorithm>
 #    include <iterator>
 #    include <mutex>
 #    include <utility>
@@ -298,6 +299,98 @@ void PhysicsWorld3D::dispatchQueuedEvents()
     }
 }
 
+void PhysicsWorld3D::flushPersistedContacts()
+{
+    std::unordered_map<Rigidbody3D*, std::vector<ContactInfo3D>> contacts;
+    {
+        std::scoped_lock lock(_persistedMutex);
+        if (_persistedContacts.empty() && _activePersistedBodies.empty())
+            return;
+        contacts.swap(_persistedContacts);
+    }
+
+    auto& bodyInterface = _physicsSystem.GetBodyInterface();
+    auto isAwake        = [&](PhysicsActor* actor) {
+        return actor->getActorType() == PhysicsActor::kRigidbody &&
+               bodyInterface.IsActive(static_cast<Rigidbody3D*>(actor)->internalHandle());
+    };
+
+    // Clear stale contacts for bodies that stopped colliding in this step
+    for (auto it = _activePersistedBodies.begin(); it != _activePersistedBodies.end();)
+    {
+        if (contacts.find(*it) == contacts.end())
+        {
+            // Sleeping bodies stop getting OnContactPersisted even while still touching, and a static body
+            // is never awake. A contact has ended only if one of its bodies is awake, otherwise keep it.
+            auto& kept = (*it)->_persistedContacts;
+            std::erase_if(kept,
+                          [&](const ContactInfo3D& info) { return isAwake(info.actorA) || isAwake(info.actorB); });
+            if (kept.empty())
+            {
+                it = _activePersistedBodies.erase(it);
+                continue;
+            }
+        }
+        ++it;
+    }
+
+    for (auto& [body, bodyContacts] : contacts)
+    {
+        // Jolt does not report pairs whose bodies are both inactive (sleeping or static), yet they are still
+        // touching: carry them over so they are not lost when the body gets fresh contacts from other pairs.
+        for (const auto& old : body->_persistedContacts)
+        {
+            if (isAwake(old.actorA) || isAwake(old.actorB))
+                continue;
+
+            const bool refreshed =
+                std::any_of(bodyContacts.begin(), bodyContacts.end(), [&](const ContactInfo3D& info) {
+                return (info.actorA == old.actorA && info.actorB == old.actorB) ||
+                       (info.actorA == old.actorB && info.actorB == old.actorA);
+            });
+            if (!refreshed)
+                bodyContacts.push_back(old);
+        }
+
+        body->_persistedContacts = std::move(bodyContacts);
+        _activePersistedBodies.insert(body);
+    }
+}
+
+void PhysicsWorld3D::prunePersistedContacts(PhysicsActor* removed)
+{
+    auto removedBody =
+        removed->getActorType() == PhysicsActor::kRigidbody ? static_cast<Rigidbody3D*>(removed) : nullptr;
+
+    // Own data of the removed body (only rigidbodies own persisted contact lists)
+    if (removedBody)
+    {
+        _activePersistedBodies.erase(removedBody);
+        removedBody->_persistedContacts.clear();
+    }
+
+    auto refersToRemoved = [removed](const ContactInfo3D& info) {
+        return info.actorA == removed || info.actorB == removed;
+    };
+
+    // Contacts collected in the last step and not flushed yet (also written by Jolt worker threads)
+    {
+        std::scoped_lock lock(_persistedMutex);
+        if (removedBody)
+            _persistedContacts.erase(removedBody);
+
+        for (auto it = _persistedContacts.begin(); it != _persistedContacts.end();)
+        {
+            std::erase_if(it->second, refersToRemoved);
+            it = it->second.empty() ? _persistedContacts.erase(it) : std::next(it);
+        }
+    }
+
+    // Contacts already published to other bodies (rigidbodies or colliders may be referenced there)
+    for (auto body : _activePersistedBodies)
+        std::erase_if(body->_persistedContacts, refersToRemoved);
+}
+
 void PhysicsWorld3D::setPreSolveCallback(PreSolveCallback cb)
 {
     _preSolveCallback = std::move(cb);
@@ -364,6 +457,7 @@ void PhysicsWorld3D::stepSimulation(float dt)
     _physicsSystem.Update(dt, 1, &_tempAllocator, &_jobSystem);
 
     dispatchQueuedEvents();
+    flushPersistedContacts();
 
     for (auto* actor : _physicsActors)
         actor->postSimulate();
@@ -514,6 +608,8 @@ void PhysicsWorld3D::removePhysicsActorInternal(PhysicsActor* actor)
             collider->invalidate();
         }
     }
+
+    prunePersistedContacts(actor);
 }
 
 JPH::ValidateResult PhysicsWorld3D::OnContactValidate(const JPH::Body& body1,
@@ -596,11 +692,45 @@ void PhysicsWorld3D::OnContactAdded(const JPH::Body& body1,
         queueContactEvent(std::move(info), ContactEvent3D::EventCode::ContactBegin);
 }
 
-void PhysicsWorld3D::OnContactPersisted(const JPH::Body& /*body1*/,
-                                        const JPH::Body& /*body2*/,
-                                        const JPH::ContactManifold& /*manifold*/,
+void PhysicsWorld3D::OnContactPersisted(const JPH::Body& body1,
+                                        const JPH::Body& body2,
+                                        const JPH::ContactManifold& manifold,
                                         JPH::ContactSettings&)
-{}
+{
+    if (!isGlobalEventEnabled(ContactEventBits::Persisted))
+        return;
+
+    if (body1.IsSensor() || body2.IsSensor())
+        return;
+
+    PhysicsActor* actorA = asActor(body1);
+    PhysicsActor* actorB = asActor(body2);
+    if (!actorA || !actorB)
+        return;
+
+    const bool pushA =
+        actorA->getActorType() == PhysicsActor::kRigidbody && actorA->isEventEnabled(ContactEventBits::Persisted);
+    const bool pushB =
+        actorB->getActorType() == PhysicsActor::kRigidbody && actorB->isEventEnabled(ContactEventBits::Persisted);
+    if (!pushA && !pushB)
+        return;
+
+    ContactInfo3D info{.actorA = actorA, .actorB = actorB};
+    fillContactPoints(info, body1, body2, manifold, /*includeVelocity=*/true);
+
+    // Hot path (every step, per persisted pair); single-side subscription is the
+    // common case — branch to avoid an unnecessary allocation+copy.
+    std::scoped_lock lock(_persistedMutex);
+    if (pushA && pushB)
+    {
+        _persistedContacts[static_cast<Rigidbody3D*>(actorA)].push_back(info);
+        _persistedContacts[static_cast<Rigidbody3D*>(actorB)].push_back(std::move(info));
+    }
+    else if (pushA)
+        _persistedContacts[static_cast<Rigidbody3D*>(actorA)].push_back(std::move(info));
+    else if (pushB)
+        _persistedContacts[static_cast<Rigidbody3D*>(actorB)].push_back(std::move(info));
+}
 
 void PhysicsWorld3D::OnContactRemoved(const JPH::SubShapeIDPair& subShapePair)
 {
