@@ -1844,10 +1844,10 @@ void TextureSamplerBatch::onEnter()
 {
     TextureDemo::onEnter();
     const rhi::SamplerDesc clamp{};
-    auto wrap = clamp;
+    auto wrap         = clamp;
     wrap.sAddressMode = wrap.tAddressMode = rhi::SamplerAddressMode::REPEAT;
-    auto* texture = Director::getInstance()->getTextureCache()->addImage("Images/pattern1.png");
-    const auto size = getContentSize();
+    auto* texture                         = Director::getInstance()->getTextureCache()->addImage("Images/pattern1.png");
+    const auto size                       = getContentSize();
     const Rect rect(0, 0, texture->getContentSize().width * 3, texture->getContentSize().height * 3);
     auto makeSprite = [&](float x) {
         auto sprite = Sprite::createWithTexture(texture, rect);
@@ -1856,11 +1856,11 @@ void TextureSamplerBatch::onEnter()
         addChild(sprite);
         return sprite->getProgramState();
     };
-    auto* left  = makeSprite(.25f);
-    auto* right = makeSprite(.75f);
+    auto* left           = makeSprite(.25f);
+    auto* right          = makeSprite(.75f);
     const auto programId = left->getProgram()->getProgramId();
-    _result = "OK";
-    auto check = [&](bool ok, const char* message) {
+    _result              = "OK";
+    auto check           = [&](bool ok, const char* message) {
         if (!ok && _result == "OK")
             _result = message;
     };
@@ -1883,7 +1883,8 @@ void TextureSamplerBatch::onEnter()
     auto* registry = rhi::SamplerRegistry::getInstance();
     registry->registerSampler("myClampSampler", clamp);
     registry->registerSampler("myWrapSampler", wrap);
-    auto* program = axpm->loadProgram(positionTexture_vs, "custom/test_MultiCustomSampler_fs", VertexLayoutKind::Sprite);
+    auto* program =
+        axpm->loadProgram(positionTexture_vs, "custom/test_MultiCustomSampler_fs", VertexLayoutKind::Sprite);
     if (program)
     {
         rhi::ProgramState a(program), b(program);
@@ -1910,11 +1911,11 @@ void TextureSamplerBatch::onEnter()
     setSubtitleLabel(_result);
     AXLOGI("TextureSamplerBatch: {}", _result);
     auto label = Label::createWithTTF("Toggle right: Clamp / Repeat", "fonts/arial.ttf", 14);
-    auto item = MenuItemLabel::create(label, [right, clamp, wrap, repeat = false](Object*) mutable {
+    auto item  = MenuItemLabel::create(label, [right, clamp, wrap, repeat = false](Object*) mutable {
         repeat = !repeat;
         right->setSampler(kSpriteSamplerName, repeat ? wrap : clamp);
     });
-    auto menu = Menu::create(item, nullptr);
+    auto menu  = Menu::create(item, nullptr);
     menu->setPosition(size.width * .5f, size.height * .23f);
     addChild(menu);
 }

@@ -363,7 +363,12 @@ protected:
 #endif
 
 private:
-    enum class BatchMode : uint8_t { Disabled, ProgramOnly, UniformAware };
+    enum class BatchMode : uint8_t
+    {
+        Disabled,
+        ProgramOnly,
+        UniformAware
+    };
     BatchMode _batchMode = BatchMode::Disabled;
     void rebuildBatchId();
 };

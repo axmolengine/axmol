@@ -436,7 +436,7 @@ void ProgramState::setSampler(const rhi::SamplerLocation& samplerLocation, const
     else
     {
         const SamplerId id = registry->registerSampler(desc);
-        auto& current = _samplerOverrides[samplerLocation.binding];
+        auto& current      = _samplerOverrides[samplerLocation.binding];
         if (current == id)
             return;
         current = id;
