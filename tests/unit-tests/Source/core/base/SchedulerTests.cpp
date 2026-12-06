@@ -97,30 +97,59 @@ TEST_SUITE("base/Scheduler")
         scheduler->release();
     }
 
-    TEST_CASE("reinitializing_current_timer_preserves_new_delay_interval_and_repeat")
+    TEST_CASE("resetting_current_and_peer_timers_keeps_delay_interval_and_repeat_in_sync")
     {
-        auto* scheduler = new Scheduler();
-        int target = 0, frame = 0;
+        struct Target : Object
+        {
+            std::function<void()> onTick;
+            void tick(float) { onTick(); }
+        };
+
         constexpr float dt = 0.25f;
         float delay = 0.0f;
         SUBCASE("reset from interval callback") { delay = 0.0f; }
         SUBCASE("reset from delay callback") { delay = dt; }
 
-        std::vector<int> frames;
-        std::function<void(float)> callback = [&](float) {
-            frames.push_back(frame);
-            if (frames.size() == 1)
-                scheduler->schedule(callback, &target, 2 * dt, 1, 3 * dt, false, "key");
-        };
-        scheduler->schedule(callback, &target, dt, AX_REPEAT_FOREVER, delay, false, "key");
-        for (frame = 1; frame <= 10; ++frame)
-            scheduler->update(dt);
+        for (bool useSelector : {false, true})
+        {
+            CAPTURE(useSelector);
+            Target self, peer;
+            Scheduler scheduler;
+            const auto selector = AX_SCHEDULE_SELECTOR(Target::tick);
+            auto schedule = [&](Target* target, float interval, unsigned int repeat, float firstDelay) {
+                if (useSelector)
+                    scheduler.schedule(selector, target, interval, repeat, firstDelay, false);
+                else
+                    scheduler.schedule([target](float elapsed) { target->tick(elapsed); }, target, interval, repeat,
+                                       firstDelay, false, "key");
+            };
 
-        // Frame 3 initializes the reset timer; frames 6 and 8 consume its delay and interval.
-        const std::vector<int> expected{2, 6, 8};
-        CHECK(frames == expected);
-        CHECK_FALSE(scheduler->isScheduled("key", &target));
-        scheduler->release();
+            int frame = 0;
+            std::vector<int> selfFrames, peerFrames;
+            peer.onTick = [&] { peerFrames.push_back(frame); };
+            self.onTick = [&] {
+                selfFrames.push_back(frame);
+                if (selfFrames.size() == 1)
+                {
+                    schedule(&self, 2 * dt, 1, 3 * dt);
+                    schedule(&peer, 2 * dt, 1, 3 * dt);
+                }
+            };
+            schedule(&peer, 16 * dt, AX_REPEAT_FOREVER, 0.0f);  // visited before self; active but not yet due
+            schedule(&self, dt, AX_REPEAT_FOREVER, delay);
+            for (frame = 1; frame <= 10; ++frame)
+                scheduler.update(dt);
+
+            // Both reset timers initialize (without firing) in frame 2, then fire together in frames 5 and 7.
+            const std::vector<int> expectedSelf{2, 5, 7}, expectedPeer{5, 7};
+            CHECK(selfFrames == expectedSelf);
+            CHECK(peerFrames == expectedPeer);
+            for (Target* target : {&self, &peer})
+            {
+                const bool active = useSelector ? scheduler.isScheduled(selector, target) : scheduler.isScheduled("key", target);
+                CHECK_FALSE(active);
+            }
+        }
     }
 
     TEST_CASE("rehash_and_unschedule_inside_timer_callback_is_safe")
