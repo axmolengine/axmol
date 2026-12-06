@@ -509,7 +509,7 @@ if ($cmdName -eq '--version' -or $cmdName -eq '-V') {
     $version_msg = @"
 axmol version {0}
 
-Axmol Engine maintained and supported by axmol community (axmol.dev)
+Axmol maintained and supported by Axmol community (axmol.dev)
 "@ -f $axmolVersion
     Write-Host $version_msg
     return
