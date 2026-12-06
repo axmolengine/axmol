@@ -374,7 +374,7 @@ void Sprite::setVertexLayout()
 void Sprite::setProgramState(uint32_t type)
 {
     setProgramStateWithRegistry(type, _texture);
-    _syncedSamplerId = _programState->getProgram()->getSamplerLocation(kSpriteSamplerName)
+    _lastSamplerId = _programState->getProgram()->getSamplerLocation(kSpriteSamplerName)
                            ? rhi::SamplerId{rhi::SamplerPreset::LinearClamp}
                            : rhi::SamplerId{};
 }
@@ -385,7 +385,7 @@ bool Sprite::setProgramState(rhi::ProgramState* programState, bool ownPS /* = fa
     if (Node::setProgramState(programState, ownPS))
     {
         _mvpMatrixLocation = _programState->getUniformLocation(rhi::Uniform::MVP_MATRIX);
-        _syncedSamplerId   = {};
+        _lastSamplerId   = {};
 
         setVertexLayout();
 
@@ -1079,14 +1079,14 @@ void Sprite::draw(const SceneRenderState& state, const Mat4& transform, uint32_t
     if (_insideBounds)
 #endif
     {
-        if (_autoUpdatePS && _syncedSamplerId)
+        if (_autoUpdatePS && _lastSamplerId)
         {
             const auto samplerId = _texture->getSamplerId();
-            if (_syncedSamplerId != samplerId)
+            if (_lastSamplerId != samplerId)
             {
                 const auto& desc = rhi::SamplerRegistry::getInstance()->getSamplerDesc(samplerId);
                 _programState->setSampler(kSpriteSamplerName, desc);
-                _syncedSamplerId = samplerId;
+                _lastSamplerId = samplerId;
             }
         }
         _trianglesCommand.init(_globalZOrder, _texture, _blendFunc, _polyInfo.triangles, transform, flags,

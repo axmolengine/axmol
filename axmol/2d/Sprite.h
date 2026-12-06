@@ -684,7 +684,7 @@ protected:
     bool _rectRotated = false;  /// Whether the texture is rotated
     // Last texture sampler ID synced to u_spriteSampler; INVALID disables auto-sync.
     // Placed in the alignment padding before _centerRectNormalized.
-    rhi::SamplerId _syncedSamplerId;
+    rhi::SamplerId _lastSamplerId;
 
     Rect _centerRectNormalized = {0, 0, 1, 1};  /// Rectangle to implement "slice 9"
     RenderMode _renderMode =
