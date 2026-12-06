@@ -53,7 +53,6 @@ void register_ax_base_types_6(lua_State* L)
     module.class_<ax::Technique>("Technique");
     module.class_<ax::Texture2D>("Texture2D");
     module.class_<ax::TextureCache>("TextureCache");
-    module.class_<ax::TiledGrid3D>("TiledGrid3D");
 }
 
 void register_ax_base_members_6(lua_State* L)
@@ -374,6 +373,7 @@ void register_ax_base_members_6(lua_State* L)
     class_30_Texture2D.method("getPixelSize", static_cast<ax::Vec2 (ax::Texture2D::*)() const>(&ax::Texture2D::getPixelSize));
     class_30_Texture2D.method("getRHITexture", static_cast<rhi::Texture * (ax::Texture2D::*)() const>(&ax::Texture2D::getRHITexture));
     class_30_Texture2D.method("getSamplerFlags", static_cast<int (ax::Texture2D::*)() const>(&ax::Texture2D::getSamplerFlags));
+    class_30_Texture2D.method("getSamplerId", static_cast<rhi::SamplerId (ax::Texture2D::*)() const>(&ax::Texture2D::getSamplerId));
     class_30_Texture2D.method("getWidth", static_cast<int (ax::Texture2D::*)() const>(&ax::Texture2D::getWidth));
     class_30_Texture2D.method("hasMipmaps", static_cast<bool (ax::Texture2D::*)() const>(&ax::Texture2D::hasMipmaps));
     class_30_Texture2D.method("hasPremultipliedAlpha", static_cast<bool (ax::Texture2D::*)() const>(&ax::Texture2D::hasPremultipliedAlpha));
@@ -408,9 +408,6 @@ void register_ax_base_members_6(lua_State* L)
     class_31_TextureCache.method("unbindAllImageAsync", static_cast<void (ax::TextureCache::*)()>(&ax::TextureCache::unbindAllImageAsync));
     class_31_TextureCache.method("unbindImageAsync", static_cast<void (ax::TextureCache::*)(std::string_view)>(&ax::TextureCache::unbindImageAsync));
     class_31_TextureCache.method("waitForQuit", static_cast<void (ax::TextureCache::*)()>(&ax::TextureCache::waitForQuit));
-    auto class_32_TiledGrid3D = module.class_<ax::TiledGrid3D>("TiledGrid3D");
-    class_32_TiledGrid3D.bases<ax::GridBase, ax::Object>();
-    class_32_TiledGrid3D.static_method("create", axlua::overload(axlua::overload_candidate<const ax::Vec2 &>(static_cast<ax::TiledGrid3D * (*)(const ax::Vec2 &)>(&ax::TiledGrid3D::create)), axlua::overload_candidate<const ax::Vec2 &, const ax::Rect &>(static_cast<ax::TiledGrid3D * (*)(const ax::Vec2 &, const ax::Rect &)>(&ax::TiledGrid3D::create)), axlua::overload_candidate<const ax::Vec2 &, ax::Texture2D *, bool>(static_cast<ax::TiledGrid3D * (*)(const ax::Vec2 &, ax::Texture2D *, bool)>(&ax::TiledGrid3D::create)), axlua::overload_candidate<const ax::Vec2 &, ax::Texture2D *, bool, const ax::Rect &>(static_cast<ax::TiledGrid3D * (*)(const ax::Vec2 &, ax::Texture2D *, bool, const ax::Rect &)>(&ax::TiledGrid3D::create))));
 }
 
 void register_ax_base_enums_6(lua_State* L)
