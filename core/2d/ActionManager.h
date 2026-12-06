@@ -30,21 +30,92 @@ THE SOFTWARE.
 
 #pragma once
 
+#include <cstdint>
+#include <utility>
+#include <vector>
 #include "2d/Action.h"
+#include "base/axstd.h"
 #include "base/Vector.h"
 #include "base/Object.h"
+#include "tsl/robin_map.h"
 
 namespace ax
 {
 
+/**
+ * @cond
+ */
 struct ActionHandle
 {
+    static constexpr uint32_t kInvalidIndex = ~0u;
+
+    Node* target = nullptr;
     Vector<Action*> actions;
-    int actionIndex;
-    Action* currentAction;
-    bool currentActionSalvaged;
-    bool paused;
+    axstd::pod_vector<uint32_t> actionWaves;
+    Action* currentAction      = nullptr;
+    int actionIndex            = 0;
+    uint32_t prev              = kInvalidIndex;
+    uint32_t next              = kInvalidIndex;
+    bool currentActionSalvaged = false;
+    bool paused                = false;
+    bool wavePending           = false;
+
+    ActionHandle()                               = default;
+    ActionHandle(const ActionHandle&)            = delete;
+    ActionHandle& operator=(const ActionHandle&) = delete;
+
+    ActionHandle(ActionHandle&& other) noexcept
+        : target(other.target)
+        , actions(std::move(other.actions))
+        , actionWaves(std::move(other.actionWaves))
+        , currentAction(other.currentAction)
+        , actionIndex(other.actionIndex)
+        , prev(other.prev)
+        , next(other.next)
+        , currentActionSalvaged(other.currentActionSalvaged)
+        , paused(other.paused)
+        , wavePending(other.wavePending)
+    {
+        other.target                = nullptr;
+        other.currentAction         = nullptr;
+        other.actionIndex           = 0;
+        other.prev                  = kInvalidIndex;
+        other.next                  = kInvalidIndex;
+        other.currentActionSalvaged = false;
+        other.paused                = false;
+        other.wavePending           = false;
+    }
+
+    ActionHandle& operator=(ActionHandle&& other) noexcept
+    {
+        if (this != &other)
+        {
+            target                      = other.target;
+            actions                     = std::move(other.actions);
+            actionWaves                 = std::move(other.actionWaves);
+            currentAction               = other.currentAction;
+            actionIndex                 = other.actionIndex;
+            prev                        = other.prev;
+            next                        = other.next;
+            currentActionSalvaged       = other.currentActionSalvaged;
+            paused                      = other.paused;
+            wavePending                 = other.wavePending;
+            other.target                = nullptr;
+            other.actionWaves.clear();
+            other.currentAction         = nullptr;
+            other.actionIndex           = 0;
+            other.prev                  = kInvalidIndex;
+            other.next                  = kInvalidIndex;
+            other.currentActionSalvaged = false;
+            other.paused                = false;
+            other.wavePending           = false;
+        }
+        return *this;
+    }
 };
+/**
+ * @endcond
+ */
 
 /**
  * @addtogroup actions
@@ -193,21 +264,29 @@ public:
     virtual void update(float dt);
 
 protected:
-    // declared in ActionManager.m
-    void removeTargetActionHandle(std::unordered_map<Node*, ActionHandle>::iterator& actionIt);
+    static constexpr uint32_t kInvalidIndex      = ActionHandle::kInvalidIndex;
+    static constexpr uint32_t kMaxSameFrameWaves = 8;
 
-    void removeActionAtIndex(ssize_t index,
-                             ActionHandle& element,
-                             std::unordered_map<Node*, ActionHandle>::iterator actionIt);
-
+    uint32_t allocateTargetSlot(Node* target, bool paused);
+    void unlinkAndFreeSlot(uint32_t slotIdx);
+    void retireTargetSlot(uint32_t slotIdx);
+    void removeTargetSlot(uint32_t slotIdx);
+    bool removeActionAtIndex(ssize_t index, uint32_t slotIdx);
     void reserveActionCapacity(ActionHandle& element);
-
-    void eraseTargetActionHandle(std::unordered_map<Node*, ActionHandle>::iterator& actionIt);
+    void stepTargetSlot(uint32_t slotIdx, float dt, uint32_t execWave, bool exactWave);
+    void flushDeadSlots();
 
 protected:
-    std::unordered_map<Node*, ActionHandle> _targets;
-    ActionHandle* _currentTarget;
-    bool _currentTargetSalvaged;
+    std::vector<ActionHandle> _pool;
+    tsl::robin_map<const Node*, uint32_t> _targetMap;
+    axstd::pod_vector<uint32_t> _pendingTargets;
+    axstd::pod_vector<uint32_t> _deadSlots;
+    axstd::pod_vector<Node*> _deferredReleaseNodes;
+    uint32_t _head        = kInvalidIndex;
+    uint32_t _tail        = kInvalidIndex;
+    uint32_t _freeHead    = kInvalidIndex;
+    uint32_t _nextWave    = 1;
+    uint32_t _updateDepth = 0;
 };
 
 // end of actions group

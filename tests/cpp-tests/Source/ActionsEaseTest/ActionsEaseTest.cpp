@@ -27,6 +27,10 @@
 #include "ActionsEaseTest.h"
 #include "../testResource.h"
 
+#include <algorithm>
+#include <array>
+#include <cmath>
+
 using namespace ax;
 
 enum
@@ -941,6 +945,123 @@ std::string SpeedTest::subtitle() const
     return "Speed action";
 }
 
+namespace
+{
+class SynchronizedQuadraticFall : public TestCase
+{
+public:
+    CREATE_FUNC(SynchronizedQuadraticFall);
+
+    std::string title() const override { return "Synchronized Quadratic Fall"; }
+    std::string subtitle() const override { return "Three blocks should stay level and finish on the same frame"; }
+    Type getTestType() const override { return Type::UNIT; }
+    float getDuration() const override { return 3.0f; }
+    std::string getExpectedOutput() const override { return "PASS"; }
+
+    std::string getActualOutput() const override
+    {
+        if (_callbackCount != _blocks.size() || _callbacksSplit || _maxYGap > kPositionTolerance)
+            return "FAIL";
+
+        for (const auto* block : _blocks)
+        {
+            if (std::abs(block->getPositionY() - _landingY) > kPositionTolerance)
+                return "FAIL";
+        }
+        return "PASS";
+    }
+
+    void onEnter() override
+    {
+        TestCase::onEnter();
+
+        const auto bounds    = VisibleRect::getVisibleRect();
+        const float halfSide = std::min(24.0f, bounds.size.height * 0.06f);
+        const float spacing  = 2.0f * halfSide + 4.0f;
+        const float startY   = bounds.origin.y + bounds.size.height * 0.72f;
+        _landingY            = bounds.origin.y + bounds.size.height * 0.28f;
+
+        float x = bounds.getMidX();
+        for (auto*& block : _blocks)
+        {
+            block = DrawNode::create();
+            block->drawSolidRect(Vec2(-halfSide, -halfSide), Vec2(halfSide, halfSide), Color4F(0.3f, 0.6f, 1.0f, 1.0f));
+            block->setPosition(x, startY);
+            addChild(block);
+            x += spacing;
+        }
+
+        scheduleOnce(
+            [this, spacing](float) {
+                for (auto* block : _blocks)
+                {
+                    auto slideDone = CallFunc::create([this] {
+                        // Start from the last target visited by ActionManager.
+                        if (++_slidesFinished != _blocks.size())
+                            return;
+                        if (startsFromCallFunc())
+                            startFall();
+                        else
+                            scheduleOnce([this](float) { startFall(); }, 0.0f, "startFall");
+                    });
+                    block->runAction(Sequence::create(MoveBy::create(0.35f, Vec2(-spacing, 0)), slideDone, nullptr));
+                }
+            },
+            0.4f, "startSlide");
+    }
+
+    void update(float) override
+    {
+        // The action manager has already stepped all targets for this frame.
+        const auto [minY, maxY] =
+            std::minmax({_blocks[0]->getPositionY(), _blocks[1]->getPositionY(), _blocks[2]->getPositionY()});
+        _maxYGap            = std::max(_maxYGap, maxY - minY);
+        const bool finished = _callbackCount >= _blocks.size();
+        if (_callbackCount != 0 && !finished)
+            _callbacksSplit = true;
+
+        setSubtitleLabel(fmt::format("{} | Max Y gap: {:.3f} pt | Callbacks: {}/{}",
+                                     finished ? getActualOutput() : "Falling", _maxYGap, _callbackCount, _blocks.size()));
+        if (finished)
+            unscheduleUpdate();
+    }
+
+protected:
+    virtual bool startsFromCallFunc() const { return false; }
+
+private:
+    void startFall()
+    {
+        for (auto* block : _blocks)
+        {
+            const Vec2 end(block->getPositionX(), _landingY);
+            block->runAction(Sequence::create(EaseQuadraticActionIn::create(MoveTo::create(1.25f, end)),
+                                              CallFunc::create([this] { ++_callbackCount; }), nullptr));
+        }
+        scheduleUpdate();
+    }
+
+    static constexpr float kPositionTolerance = 0.01f;
+    std::array<DrawNode*, 3> _blocks{};
+    std::size_t _slidesFinished = 0;
+    float _landingY             = 0.0f;
+    float _maxYGap              = 0.0f;
+    std::size_t _callbackCount  = 0;
+    bool _callbacksSplit        = false;
+};
+
+class QuadraticFallFromCallFunc : public SynchronizedQuadraticFall
+{
+public:
+    CREATE_FUNC(QuadraticFallFromCallFunc);
+
+    std::string title() const override { return "Quadratic Fall from CallFunc"; }
+
+protected:
+    bool startsFromCallFunc() const override { return true; }
+};
+}  // namespace
+
 //------------------------------------------------------------------
 //
 // EaseSpriteDemo
@@ -973,6 +1094,8 @@ ActionsEaseTests::ActionsEaseTests()
     ADD_TEST_CASE(SpriteEaseCubic);
     ADD_TEST_CASE(SpriteEaseCubicInOut);
     ADD_TEST_CASE(SpeedTest);
+    ADD_TEST_CASE(SynchronizedQuadraticFall);
+    ADD_TEST_CASE(QuadraticFallFromCallFunc);
 }
 
 EaseSpriteDemo::EaseSpriteDemo() {}

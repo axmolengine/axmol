@@ -34,6 +34,7 @@ set(GAME_SOURCE
     Source/AppDelegate.cpp
     Source/TestUtils.cpp
 
+    Source/core/2d/ActionManagerTests.cpp
     Source/core/2d/NodeTests.cpp
 
     Source/core/base/MapTests.cpp
