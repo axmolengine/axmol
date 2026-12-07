@@ -404,36 +404,32 @@ TEST_SUITE("base/EventDispatcher")
         listener->onPointerDown = [&](PointerEvent*) {
             if (++downs == 1)
                 input->handlePointerDown(Vec2::zero, touch);
-            else
-                CHECK_EQ(cancels, 1);
             return true;
         };
         listener->onPointerUp = [&](PointerEvent*) { ++ups; };
         input->handlePointerDown(Vec2::zero, touch);
         input->handlePointerUp(Vec2::zero, touch);
-        CHECK_EQ(downs, 2);
-        CHECK_EQ(ups, 1);
+        CHECK_EQ(downs, 1);
+        CHECK_EQ(cancels, 1);
+        CHECK_EQ(ups, 0);
     }
 
-    TEST_CASE_FIXTURE(MouseResetTest, "TouchEndsDuringReset")
+    TEST_CASE_FIXTURE(MouseResetTest, "DuplicateTouchDown")
     {
         const PointerInputState touch{.id = 1, .type = PointerType::Touch};
-        for (auto endTouch : {&InputSystem::handlePointerUp, &InputSystem::handlePointerCancel})
-        {
-            int downs = 0;
-            cancels   = 0;
-            listener->onPointerDown = [&](PointerEvent*) {
-                if (++downs == 1)
-                {
-                    input->handlePointerDown(Vec2::zero, touch);
-                    (input->*endTouch)(Vec2::zero, touch);
-                }
-                return true;
-            };
-            input->handlePointerDown(Vec2::zero, touch);
-            CHECK_EQ(downs, 1);
-            CHECK_EQ(cancels, 1);
-        }
+        int downs = 0, ups = 0;
+        listener->onPointerDown = [&](PointerEvent*) {
+            CHECK_EQ(cancels, downs);
+            ++downs;
+            return true;
+        };
+        listener->onPointerUp = [&](PointerEvent*) { ++ups; };
+        input->handlePointerDown(Vec2::zero, touch);
+        input->handlePointerDown(Vec2::zero, touch);
+        input->handlePointerUp(Vec2::zero, touch);
+        CHECK_EQ(downs, 2);
+        CHECK_EQ(cancels, 1);
+        CHECK_EQ(ups, 1);
     }
 
     TEST_CASE_FIXTURE(MouseResetTest, "ResetWithTwoButtons")

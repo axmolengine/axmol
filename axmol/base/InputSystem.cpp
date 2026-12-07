@@ -517,14 +517,9 @@ PointerHitResult InputSystem::dispatchTrackedPointerEvent(PointerEvent* event)
 
 void InputSystem::dispatchPointerEvent(InputPhase phase, Vec2 point, const PointerInputState& state)
 {
-    // Ignore stale native input, but don't replay a recovery down if that touch has already ended.
+    // Ignore stale native input (e.g. GLFW's synthetic releases) until the reset completes.
     if (_resetPending)
-    {
-        if (_recoveryDown && state.type == PointerType::Touch && state.id == _recoveryDown->second.id &&
-            (phase == InputPhase::PointerUp || phase == InputPhase::PointerCancel))
-            _recoveryDown.reset();
         return;
-    }
 
     _lastPointerPosition = point;
 
@@ -548,9 +543,10 @@ void InputSystem::dispatchPointerEvent(InputPhase phase, Vec2 point, const Point
             {
                 AXLOGW("[InputSystem] Touch mismatch: Tear pointer down caught for ID={}. Self-healing triggered.",
                        state.id);
-                _recoveryDown.emplace(point, state);
-                requestPointerReset();
-                return;
+                resetInput();
+                // If reset was deferred, drop this duplicate down instead of replaying it.
+                if (_resetPending || !_interactive)
+                    return;
             }
         }
 
@@ -680,13 +676,6 @@ PointerHitResult InputSystem::dispatchVRPointerScroll(Vec2 point,
 
 void InputSystem::resetInput()
 {
-    // Focus loss or disabling input supersedes a pending touch recovery.
-    _recoveryDown.reset();
-    requestPointerReset();
-}
-
-void InputSystem::requestPointerReset()
-{
     if (_resetPending || (_pointerEvents.empty() && _pointerDispatchDepth == 0))
         return;
 
@@ -706,9 +695,6 @@ void InputSystem::flushPointerEvents()
         event->release();
     }
     _resetPending = false;
-
-    if (auto down = std::exchange(_recoveryDown, std::nullopt))
-        handlePointerDown(down->first, down->second);
 }
 
 //////////////////////////////////////////////////////////////////////////
