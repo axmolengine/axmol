@@ -245,7 +245,8 @@ protected:
 
     PointerEvent* findPointerEvent(intptr_t pointerId) const;
     PointerEvent* fetchPointerEvent(intptr_t pointerId);
-    void removePointerEvent(intptr_t pointerId);
+    PointerHitResult dispatchTrackedPointerEvent(PointerEvent* event);
+    void flushPointerEvents();
     void dispatchPointerEvent(InputPhase phase, Vec2 point, const PointerInputState& state);
     PointerHitResult dispatchVRPointerEvent(InputPhase phase,
                                             Vec2 point,
@@ -261,6 +262,8 @@ protected:
     // cached mouse position with inputScale applied
     Vec2 _lastPointerPosition;  // the original pointer position
     std::vector<PointerEvent*> _pointerEvents;
+    unsigned int _pointerDispatchDepth{0};
+    bool _resetPending{false};
 
     PointerEvent _isolatedMoveEvent{};
     PointerEvent _scrollEvent{};
