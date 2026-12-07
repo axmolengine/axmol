@@ -163,63 +163,35 @@ struct TimerHandle
 {
     static constexpr uint32_t kInvalidIndex = ~0u;
 
-    void* target = nullptr;
+    void* target;
     Vector<Timer*> timers;
     tlx::pod_vector<uint32_t> timerWaves;
-    Timer* currentTimer = nullptr;
-    int timerIndex      = 0;
-    uint32_t prev       = kInvalidIndex;
-    uint32_t next       = kInvalidIndex;
-    bool paused         = false;
-    bool wavePending    = false;
+    Timer* currentTimer;
+    int timerIndex;
+    uint32_t prev;
+    uint32_t next;
+    bool paused;
+    bool wavePending;
 
-    TimerHandle()                              = default;
+    TimerHandle() { reset(); }
     TimerHandle(const TimerHandle&)            = delete;
     TimerHandle& operator=(const TimerHandle&) = delete;
 
-    TimerHandle(TimerHandle&& other) noexcept
-        : target(other.target)
-        , timers(std::move(other.timers))
-        , timerWaves(std::move(other.timerWaves))
-        , currentTimer(other.currentTimer)
-        , timerIndex(other.timerIndex)
-        , prev(other.prev)
-        , next(other.next)
-        , paused(other.paused)
-        , wavePending(other.wavePending)
-    {
-        other.target       = nullptr;
-        other.currentTimer = nullptr;
-        other.timerIndex   = 0;
-        other.prev         = kInvalidIndex;
-        other.next         = kInvalidIndex;
-        other.paused       = false;
-        other.wavePending  = false;
-    }
+    // The pool relocates slots only when growing; moved-from slots are destroyed.
+    TimerHandle(TimerHandle&&) noexcept = default;
 
-    TimerHandle& operator=(TimerHandle&& other) noexcept
+    // Retire the target and move out its timers before resetting a live slot.
+    void reset()
     {
-        if (this != &other)
-        {
-            target       = other.target;
-            timers       = std::move(other.timers);
-            timerWaves   = std::move(other.timerWaves);
-            currentTimer = other.currentTimer;
-            timerIndex   = other.timerIndex;
-            prev         = other.prev;
-            next         = other.next;
-            paused       = other.paused;
-            wavePending  = other.wavePending;
-            other.target = nullptr;
-            other.timerWaves.clear();
-            other.currentTimer = nullptr;
-            other.timerIndex   = 0;
-            other.prev         = kInvalidIndex;
-            other.next         = kInvalidIndex;
-            other.paused       = false;
-            other.wavePending  = false;
-        }
-        return *this;
+        target       = nullptr;
+        currentTimer = nullptr;
+        timerIndex   = 0;
+        prev         = kInvalidIndex;
+        next         = kInvalidIndex;
+        paused       = false;
+        wavePending  = false;
+        timers.clear();
+        timerWaves.clear();
     }
 };
 
@@ -569,6 +541,10 @@ protected:
 #if AX_ENABLE_SCRIPT_BINDING
     Vector<SchedulerScriptHandlerEntry*> _scriptHandlerEntries;
 #endif
+
+private:
+    void queueTimerSlot(uint32_t slotIdx);
+    void removeTimerAt(uint32_t slotIdx, ssize_t index);
 };
 
 // end of base group

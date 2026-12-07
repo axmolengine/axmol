@@ -49,15 +49,11 @@ uint32_t ActionManager::allocateTargetSlot(Node* target, bool paused)
         _pool.emplace_back();
     }
 
-    auto& slot                 = _pool[slotIdx];
-    slot.target                = target;
-    slot.currentAction         = nullptr;
-    slot.actionIndex           = 0;
-    slot.currentActionSalvaged = false;
-    slot.paused                = paused;
-    slot.wavePending           = false;
-    slot.prev                  = _tail;
-    slot.next                  = kInvalidIndex;
+    auto& slot  = _pool[slotIdx];
+    slot.target = target;
+    slot.paused = paused;
+    slot.prev   = _tail;
+    slot.next   = kInvalidIndex;
 
     if (_tail != kInvalidIndex)
         _pool[_tail].next = slotIdx;
@@ -84,15 +80,7 @@ void ActionManager::unlinkAndFreeSlot(uint32_t slotIdx)
     else
         _tail = slot.prev;
 
-    slot.target                = nullptr;
-    slot.currentAction         = nullptr;
-    slot.actionIndex           = 0;
-    slot.currentActionSalvaged = false;
-    slot.paused                = false;
-    slot.wavePending           = false;
-    slot.actions.clear();
-    slot.actionWaves.clear();
-    slot.prev = kInvalidIndex;
+    slot.reset();
     slot.next = _freeHead;
     _freeHead = slotIdx;
 }
