@@ -354,7 +354,7 @@ TEST_SUITE("base/EventDispatcher")
     // #3461: opening a Win32 EditBox can reset input from the PointerUp listener.
     TEST_CASE_FIXTURE(MouseResetTest, "ResetOnUp")
     {
-        int ups = 0;
+        int ups               = 0;
         listener->onPointerUp = [&](PointerEvent* event) {
             if (++ups == 1)
                 resetPointers();
@@ -385,7 +385,7 @@ TEST_SUITE("base/EventDispatcher")
 
     TEST_CASE_FIXTURE(MouseResetTest, "DownDuringUp")
     {
-        int ups = 0;
+        int ups               = 0;
         listener->onPointerUp = [&](PointerEvent* event) {
             if (++ups == 1)
                 down(InputButton::Left);
@@ -434,7 +434,7 @@ TEST_SUITE("base/EventDispatcher")
 
     TEST_CASE_FIXTURE(MouseResetTest, "ResetWithTwoButtons")
     {
-        int ups = 0;
+        int ups               = 0;
         listener->onPointerUp = [&](PointerEvent* event) {
             ++ups;
             REQUIRE_EQ(event->getButton(), InputButton::Left);
