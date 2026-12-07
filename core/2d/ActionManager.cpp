@@ -34,6 +34,8 @@ THE SOFTWARE.
 #include "base/Scheduler.h"
 #include "base/Macros.h"
 
+#include <utility>
+
 namespace ax
 {
 //
@@ -362,95 +364,50 @@ void ActionManager::removeAction(Action* action)
     }
 }
 
+template <class Match>
+void ActionManager::removeActionsMatching(Node* target, const Match& matches, bool onlyFirst)
+{
+    AXASSERT(target != nullptr, "target can't be nullptr!");
+    if (target == nullptr)
+        return;
+
+    auto it = _targetMap.find(target);
+    if (it == _targetMap.end())
+        return;
+
+    const auto slotIdx = it->second;
+    // Removing an action can invoke its destructor, so re-read the slot by index.
+    for (ssize_t i = 0; _pool[slotIdx].target == target && i < _pool[slotIdx].actions.size();)
+    {
+        auto action = _pool[slotIdx].actions[i];
+        if (matches(action) && action->getOriginalTarget() == target)
+        {
+            if (removeActionAtIndex(i, slotIdx) || onlyFirst)
+                break;
+        }
+        else
+        {
+            ++i;
+        }
+    }
+}
+
 void ActionManager::removeActionByTag(int tag, Node* target)
 {
     AXASSERT(tag != Action::INVALID_TAG, "Invalid tag value!");
-    AXASSERT(target != nullptr, "target can't be nullptr!");
-    if (target == nullptr)
-    {
-        return;
-    }
-
-    auto it = _targetMap.find(target);
-    if (it != _targetMap.end())
-    {
-        const uint32_t slotIdx = it->second;
-        auto& element          = _pool[slotIdx];
-        auto limit             = element.actions.size();
-        for (ssize_t i = 0; i < limit; ++i)
-        {
-            Action* action = element.actions[i];
-
-            if (action->getTag() == tag && action->getOriginalTarget() == target)
-            {
-                removeActionAtIndex(i, slotIdx);
-                break;
-            }
-        }
-    }
+    removeActionsMatching(target, [tag](const Action* action) { return action->getTag() == tag; }, true);
 }
 
 void ActionManager::removeAllActionsByTag(int tag, Node* target)
 {
     AXASSERT(tag != Action::INVALID_TAG, "Invalid tag value!");
-    AXASSERT(target != nullptr, "target can't be nullptr!");
-    if (target == nullptr)
-    {
-        return;
-    }
-
-    auto it = _targetMap.find(target);
-    if (it != _targetMap.end())
-    {
-        const uint32_t slotIdx = it->second;
-        for (ssize_t i = 0; _pool[slotIdx].target == target && i < _pool[slotIdx].actions.size();)
-        {
-            Action* action = _pool[slotIdx].actions[i];
-
-            if (action->getTag() == tag && action->getOriginalTarget() == target)
-            {
-                if (removeActionAtIndex(i, slotIdx))
-                    break;
-            }
-            else
-            {
-                ++i;
-            }
-        }
-    }
+    removeActionsMatching(target, [tag](const Action* action) { return action->getTag() == tag; });
 }
 
 void ActionManager::removeActionsByFlags(unsigned int flags, Node* target)
 {
-    if (flags == 0)
-    {
-        return;
-    }
-    AXASSERT(target != nullptr, "target can't be nullptr!");
-    if (target == nullptr)
-    {
-        return;
-    }
-
-    auto it = _targetMap.find(target);
-    if (it != _targetMap.end())
-    {
-        const uint32_t slotIdx = it->second;
-        for (ssize_t i = 0; _pool[slotIdx].target == target && i < _pool[slotIdx].actions.size();)
-        {
-            Action* action = _pool[slotIdx].actions[i];
-
-            if ((action->getFlags() & flags) != 0 && action->getOriginalTarget() == target)
-            {
-                if (removeActionAtIndex(i, slotIdx))
-                    break;
-            }
-            else
-            {
-                ++i;
-            }
-        }
-    }
+    if (flags != 0)
+        removeActionsMatching(target, [flags](const Action* action) { return (action->getFlags() & flags) != 0; });
 }
 
 // get
@@ -533,11 +490,7 @@ void ActionManager::stepTargetSlot(uint32_t slotIdx, float dt, uint32_t execWave
             continue;
         }
 
-        Action* action = slot.actions[slot.actionIndex];
-        if (action == nullptr)
-        {
-            continue;
-        }
+        auto action = slot.actions[slot.actionIndex];
 
         slot.currentAction         = action;
         slot.currentActionSalvaged = false;
@@ -575,6 +528,10 @@ void ActionManager::stepTargetSlot(uint32_t slotIdx, float dt, uint32_t execWave
 
         _pool[slotIdx].currentAction = nullptr;
     }
+
+    // Retire targets no longer owned outside the manager (issue #14050).
+    if (auto target = _pool[slotIdx].target; target != nullptr && target->getReferenceCount() == 1)
+        retireTargetSlot(slotIdx);
 }
 
 void ActionManager::update(float dt)
@@ -598,16 +555,7 @@ void ActionManager::update(float dt)
     {
         const bool atWave0Tail = (idx == wave0Tail);
         if (_pool[idx].target != nullptr)
-        {
             stepTargetSlot(idx, dt, wave0, false);
-
-            // only delete target if no actions remain or no external owner references it (issues #481, #14050)
-            if (_pool[idx].target != nullptr &&
-                (_pool[idx].actions.empty() || _pool[idx].target->getReferenceCount() == 1))
-            {
-                retireTargetSlot(idx);
-            }
-        }
         if (atWave0Tail)
             break;
         idx = _pool[idx].next;
@@ -631,14 +579,7 @@ void ActionManager::update(float dt)
         for (uint32_t idx : waveTargets)
         {
             if (_pool[idx].target != nullptr)
-            {
                 stepTargetSlot(idx, dt, execWave, true);
-                if (_pool[idx].target != nullptr &&
-                    (_pool[idx].actions.empty() || _pool[idx].target->getReferenceCount() == 1))
-                {
-                    retireTargetSlot(idx);
-                }
-            }
         }
     }
 

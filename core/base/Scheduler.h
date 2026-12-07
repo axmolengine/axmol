@@ -180,13 +180,14 @@ struct TimerHandle
 
     void* target;
     Vector<Timer*> timers;
+    // Each entry records the first batch that can tick the corresponding new or reset timer.
     axstd::pod_vector<uint32_t> timerWaves;
     Timer* currentTimer;
     int timerIndex;
     uint32_t prev;
     uint32_t next;
     bool paused;
-    bool wavePending;
+    bool wavePending;  // This slot is already queued for the next batch.
 
     TimerHandle() { reset(); }
     TimerHandle(const TimerHandle&)            = delete;
@@ -535,7 +536,8 @@ protected:
 
     void activeWaitList();
 
-    static constexpr uint32_t kInvalidIndex      = TimerHandle::kInvalidIndex;
+    static constexpr uint32_t kInvalidIndex = TimerHandle::kInvalidIndex;
+    // Limit extra batches so callbacks cannot keep the current frame running indefinitely.
     static constexpr uint32_t kMaxSameFrameWaves = 8;
 
     uint32_t allocateTimerSlot(void* target, bool paused);
@@ -569,7 +571,7 @@ protected:
     uint32_t _timerHead        = kInvalidIndex;
     uint32_t _timerTail        = kInvalidIndex;
     uint32_t _timerFreeHead    = kInvalidIndex;
-    uint32_t _nextTimerWave    = 1;
+    uint32_t _nextTimerWave    = 1;  // Batch ID assigned to new or reset timers.
     uint32_t _timerUpdateDepth = 0;
     // If true unschedule will not remove anything from a hash. Elements will only be marked for deletion.
     bool _indexMapLocked;
@@ -583,6 +585,19 @@ protected:
     std::mutex _performMutex;
 
 private:
+    template <class Match, class Create>
+    void scheduleTimer(void* target,
+                       float interval,
+                       unsigned int repeat,
+                       float delay,
+                       bool paused,
+                       const Match& matches,
+                       const Create& create);
+    template <class Match>
+    void unscheduleTimer(const void* target, const Match& matches);
+    template <class Match>
+    bool isTimerScheduled(const void* target, const Match& matches) const;
+
     void queueTimerSlot(uint32_t slotIdx);
     void removeTimerAt(uint32_t slotIdx, ssize_t index);
 };
