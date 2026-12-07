@@ -139,6 +139,8 @@ public:
     /**
      */
     ActionManager();
+    ActionManager(const ActionManager&)            = delete;
+    ActionManager& operator=(const ActionManager&) = delete;
 
     /**
      * @lua NA
