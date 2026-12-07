@@ -34,6 +34,7 @@ struct ActionHandle
 
     Node* target;
     Vector<Action*> actions;
+    // Each entry records the first batch in which the corresponding action can run.
     tlx::pod_vector<uint32_t> actionWaves;
     Action* currentAction;
     int actionIndex;
@@ -41,7 +42,7 @@ struct ActionHandle
     uint32_t next;
     bool currentActionSalvaged;
     bool paused;
-    bool wavePending;
+    bool wavePending;  // This slot is already queued for the next batch.
 
     ActionHandle() { reset(); }
     ActionHandle(const ActionHandle&)            = delete;
@@ -216,7 +217,8 @@ public:
     virtual void update(float dt);
 
 protected:
-    static constexpr uint32_t kInvalidIndex      = ActionHandle::kInvalidIndex;
+    static constexpr uint32_t kInvalidIndex = ActionHandle::kInvalidIndex;
+    // Limit extra batches so callbacks cannot keep the current frame running indefinitely.
     static constexpr uint32_t kMaxSameFrameWaves = 8;
 
     uint32_t allocateTargetSlot(Node* target, bool paused);
@@ -237,7 +239,7 @@ protected:
     uint32_t _head        = kInvalidIndex;
     uint32_t _tail        = kInvalidIndex;
     uint32_t _freeHead    = kInvalidIndex;
-    uint32_t _nextWave    = 1;
+    uint32_t _nextWave    = 1;  // Batch ID assigned to newly registered actions.
     uint32_t _updateDepth = 0;
 
 private:
