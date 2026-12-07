@@ -991,23 +991,21 @@ public:
             x += spacing;
         }
 
-        scheduleOnce(
-            [this, spacing](float) {
-                for (auto* block : _blocks)
-                {
-                    auto slideDone = CallFunc::create([this] {
-                        // Start from the last target visited by ActionManager.
-                        if (++_slidesFinished != _blocks.size())
-                            return;
-                        if (startsFromCallFunc())
-                            startFall();
-                        else
-                            scheduleOnce([this](float) { startFall(); }, 0.0f, "startFall");
-                    });
-                    block->runAction(Sequence::create(MoveBy::create(0.35f, Vec2(-spacing, 0)), slideDone, nullptr));
-                }
-            },
-            0.4f, "startSlide");
+        scheduleOnce([this, spacing](float) {
+            for (auto* block : _blocks)
+            {
+                auto slideDone = CallFunc::create([this] {
+                    // Start from the last target visited by ActionManager.
+                    if (++_slidesFinished != _blocks.size())
+                        return;
+                    if (startsFromCallFunc())
+                        startFall();
+                    else
+                        scheduleOnce([this](float) { startFall(); }, 0.0f, "startFall");
+                });
+                block->runAction(Sequence::create(MoveBy::create(0.35f, Vec2(-spacing, 0)), slideDone, nullptr));
+            }
+        }, 0.4f, "startSlide");
     }
 
     void update(float) override
@@ -1021,7 +1019,8 @@ public:
             _callbacksSplit = true;
 
         setSubtitleLabel(fmt::format("{} | Max Y gap: {:.3f} pt | Callbacks: {}/{}",
-                                     finished ? getActualOutput() : "Falling", _maxYGap, _callbackCount, _blocks.size()));
+                                     finished ? getActualOutput() : "Falling", _maxYGap, _callbackCount,
+                                     _blocks.size()));
         if (finished)
             unscheduleUpdate();
     }

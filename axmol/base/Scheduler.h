@@ -201,16 +201,16 @@ struct TimerHandle
     {
         if (this != &other)
         {
-            target             = other.target;
-            timers             = std::move(other.timers);
-            timerWaves         = std::move(other.timerWaves);
-            currentTimer       = other.currentTimer;
-            timerIndex         = other.timerIndex;
-            prev               = other.prev;
-            next               = other.next;
-            paused             = other.paused;
-            wavePending        = other.wavePending;
-            other.target       = nullptr;
+            target       = other.target;
+            timers       = std::move(other.timers);
+            timerWaves   = std::move(other.timerWaves);
+            currentTimer = other.currentTimer;
+            timerIndex   = other.timerIndex;
+            prev         = other.prev;
+            next         = other.next;
+            paused       = other.paused;
+            wavePending  = other.wavePending;
+            other.target = nullptr;
             other.timerWaves.clear();
             other.currentTimer = nullptr;
             other.timerIndex   = 0;

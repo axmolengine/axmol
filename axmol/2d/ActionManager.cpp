@@ -642,9 +642,10 @@ void ActionManager::update(float dt)
 
     if (!_pendingTargets.empty())
     {
-        AXLOGW("ActionManager::update reached max same-frame wave limit ({}); remaining newly added actions "
-               "will start on the next frame.",
-               kMaxSameFrameWaves);
+        AXLOGW(
+            "ActionManager::update reached max same-frame wave limit ({}); remaining newly added actions "
+            "will start on the next frame.",
+            kMaxSameFrameWaves);
         for (uint32_t idx : _pendingTargets)
         {
             _pool[idx].wavePending = false;

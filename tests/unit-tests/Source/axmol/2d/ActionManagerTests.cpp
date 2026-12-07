@@ -96,9 +96,9 @@ TEST_SUITE("2d/ActionManager")
                 const Vec2 end(blocks[i]->getPositionX(), 100.0f);
                 auto* fall = Sequence::create(EaseQuadraticActionIn::create(MoveTo::create(0.5f, end)),
                                               CallFunc::create([&, i]() {
-                                                  callbackFrames[i] = currentFrame;
-                                                  callbackOrder.push_back(i);
-                                              }),
+                    callbackFrames[i] = currentFrame;
+                    callbackOrder.push_back(i);
+                }),
                                               nullptr);
                 blocks[i]->runAction(fall);
             }
@@ -107,9 +107,9 @@ TEST_SUITE("2d/ActionManager")
         for (int i = 0; i < 3; ++i)
         {
             auto* slide = Sequence::create(MoveBy::create(0.1f, Vec2(-20.0f, 0.0f)), CallFunc::create([&]() {
-                                               if (++slidesFinished == 3)
-                                                   startFall();
-                                           }),
+                if (++slidesFinished == 3)
+                    startFall();
+            }),
                                            nullptr);
             blocks[i]->runAction(slide);
         }
@@ -152,8 +152,8 @@ TEST_SUITE("2d/ActionManager")
         }
 
         // Keep blocks[0] permanently in ActionManager even after its slide ends.
-        int bgSteps   = 0;
-        auto* bgAct   = new CountingAction(&bgSteps);
+        int bgSteps = 0;
+        auto* bgAct = new CountingAction(&bgSteps);
         blocks[0]->runAction(bgAct);
         bgAct->release();
 
@@ -164,24 +164,23 @@ TEST_SUITE("2d/ActionManager")
         for (int i = 0; i < 3; ++i)
         {
             auto* slide = Sequence::create(MoveBy::create(0.1f, Vec2(-20.0f, 0.0f)), CallFunc::create([&]() {
-                                               if (++slidesFinished == 3)
-                                               {
-                                                   for (int j = 0; j < 3; ++j)
-                                                   {
-                                                       const Vec2 end(blocks[j]->getPositionX(), 100.0f);
-                                                       blocks[j]->runAction(Sequence::create(
-                                                           EaseQuadraticActionIn::create(MoveTo::create(0.5f, end)),
-                                                           CallFunc::create([&, j]() { callbackFrames[j] = currentFrame; }),
-                                                           nullptr));
-                                                   }
-                                               }
-                                           }),
+                if (++slidesFinished == 3)
+                {
+                    for (int j = 0; j < 3; ++j)
+                    {
+                        const Vec2 end(blocks[j]->getPositionX(), 100.0f);
+                        blocks[j]->runAction(Sequence::create(
+                            EaseQuadraticActionIn::create(MoveTo::create(0.5f, end)),
+                            CallFunc::create([&, j]() { callbackFrames[j] = currentFrame; }), nullptr));
+                    }
+                }
+            }),
                                            nullptr);
             blocks[i]->runAction(slide);
         }
 
-        constexpr float kDt = 1.0f / 60.0f;
-        float maxYGap       = 0.0f;
+        constexpr float kDt   = 1.0f / 60.0f;
+        float maxYGap         = 0.0f;
         constexpr int kFrames = 80;
         for (currentFrame = 1; currentFrame <= kFrames; ++currentFrame)
         {
@@ -211,13 +210,11 @@ TEST_SUITE("2d/ActionManager")
         node->setPosition(0.0f, 0.0f);
 
         constexpr float kDt = 0.1f;
-        node->runAction(Sequence::create(
-            MoveBy::create(kDt, Vec2(10.0f, 0.0f)),
-            CallFunc::create([node, kDt]() {
-                node->runAction(MoveBy::create(2.0f * kDt, Vec2(20.0f, 0.0f)));
-                node->runAction(Hide::create());
-            }),
-            nullptr));
+        node->runAction(Sequence::create(MoveBy::create(kDt, Vec2(10.0f, 0.0f)), CallFunc::create([node, kDt]() {
+            node->runAction(MoveBy::create(2.0f * kDt, Vec2(20.0f, 0.0f)));
+            node->runAction(Hide::create());
+        }),
+                                         nullptr));
 
         // Frame 1: consumes _firstTick of outer Sequence (x = 0)
         manager->update(kDt);
@@ -251,29 +248,27 @@ TEST_SUITE("2d/ActionManager")
 
         std::vector<Node*> spawned;
         spawned.reserve(512);
-        int spawnedDoneCount  = 0;
-        bool triggerReplaced  = false;
+        int spawnedDoneCount = 0;
+        bool triggerReplaced = false;
 
         victim->runAction(MoveBy::create(1.0f, Vec2(100.0f, 0.0f)));
-        trigger->runAction(Sequence::create(
-            DelayTime::create(0.05f),
-            CallFunc::create([&]() {
-                victim->stopAllActions();
-                // LogicTest pattern: stopAllActions + immediately runAction on self
-                trigger->stopAllActions();
-                trigger->runAction(Sequence::create(
-                    DelayTime::create(0.05f), CallFunc::create([&]() { triggerReplaced = true; }), nullptr));
+        trigger->runAction(Sequence::create(DelayTime::create(0.05f), CallFunc::create([&]() {
+            victim->stopAllActions();
+            // LogicTest pattern: stopAllActions + immediately runAction on self
+            trigger->stopAllActions();
+            trigger->runAction(Sequence::create(DelayTime::create(0.05f),
+                                                CallFunc::create([&]() { triggerReplaced = true; }), nullptr));
 
-                // Insert many new targets to force multiple robin_map rehashes and pool reallocations
-                for (int i = 0; i < 512; ++i)
-                {
-                    auto* n = makeManagedNode(manager);
-                    spawned.push_back(n);
-                    n->runAction(Sequence::create(
-                        DelayTime::create(0.05f), CallFunc::create([&]() { ++spawnedDoneCount; }), nullptr));
-                }
-            }),
-            nullptr));
+            // Insert many new targets to force multiple robin_map rehashes and pool reallocations
+            for (int i = 0; i < 512; ++i)
+            {
+                auto* n = makeManagedNode(manager);
+                spawned.push_back(n);
+                n->runAction(Sequence::create(DelayTime::create(0.05f), CallFunc::create([&]() { ++spawnedDoneCount; }),
+                                              nullptr));
+            }
+        }),
+                                            nullptr));
 
         for (int f = 0; f < 10; ++f)
             manager->update(0.05f);
@@ -306,7 +301,7 @@ TEST_SUITE("2d/ActionManager")
         auto* sibling = new CountingAction(&steps);
         target->runAction(sibling);
         sibling->release();
-        auto* removed = new OnDestroy();
+        auto* removed     = new OnDestroy();
         removed->callback = [&] {
             CHECK_EQ(manager->getNumberOfRunningActionsInTarget(target), 1);
             for (int i = 0; i < 64; ++i)

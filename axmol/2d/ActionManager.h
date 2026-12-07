@@ -74,17 +74,17 @@ struct ActionHandle
     {
         if (this != &other)
         {
-            target                      = other.target;
-            actions                     = std::move(other.actions);
-            actionWaves                 = std::move(other.actionWaves);
-            currentAction               = other.currentAction;
-            actionIndex                 = other.actionIndex;
-            prev                        = other.prev;
-            next                        = other.next;
-            currentActionSalvaged       = other.currentActionSalvaged;
-            paused                      = other.paused;
-            wavePending                 = other.wavePending;
-            other.target                = nullptr;
+            target                = other.target;
+            actions               = std::move(other.actions);
+            actionWaves           = std::move(other.actionWaves);
+            currentAction         = other.currentAction;
+            actionIndex           = other.actionIndex;
+            prev                  = other.prev;
+            next                  = other.next;
+            currentActionSalvaged = other.currentActionSalvaged;
+            paused                = other.paused;
+            wavePending           = other.wavePending;
+            other.target          = nullptr;
             other.actionWaves.clear();
             other.currentAction         = nullptr;
             other.actionIndex           = 0;

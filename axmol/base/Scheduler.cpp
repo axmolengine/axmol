@@ -947,9 +947,10 @@ void Scheduler::update(float dt)
 
     if (!_pendingTimerSlots.empty())
     {
-        AXLOGW("Scheduler::update reached max same-frame wave limit ({}); remaining newly scheduled timers "
-               "will initialize on the next frame.",
-               kMaxSameFrameWaves);
+        AXLOGW(
+            "Scheduler::update reached max same-frame wave limit ({}); remaining newly scheduled timers "
+            "will initialize on the next frame.",
+            kMaxSameFrameWaves);
         for (uint32_t idx : _pendingTimerSlots)
         {
             _timerPool[idx].wavePending = false;

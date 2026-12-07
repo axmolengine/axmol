@@ -26,9 +26,8 @@ TEST_SUITE("base/Scheduler")
         };
         auto* scheduler = new TestScheduler();
         int target = 0, calls = 0;
-        auto lifetime = std::shared_ptr<int>(nullptr, [&](int*) {
-            scheduler->schedulePerFrame([&](float) { ++calls; }, &target, 0, false);
-        });
+        auto lifetime = std::shared_ptr<int>(
+            nullptr, [&](int*) { scheduler->schedulePerFrame([&](float) { ++calls; }, &target, 0, false); });
         scheduler->schedulePerFrame([lifetime](float) {}, &target, 0, false);
         lifetime.reset();
 
@@ -54,15 +53,13 @@ TEST_SUITE("base/Scheduler")
         scheduler->schedule([&](float) { ++bgTicks; }, &targets[0], 0.0f, AX_REPEAT_FOREVER, 0.0f, false, "bg");
 
         // Trigger batch scheduling from a timer callback on targets[2].
-        scheduler->schedule(
-            [&](float) {
-                for (int i = 0; i < 3; ++i)
-                {
-                    scheduler->schedule([&, i](float) { firedFrame[i] = currentFrame; }, &targets[i], 0.0f, 0, 0.05f,
-                                        false, "batch");
-                }
-            },
-            &targets[2], 0.0f, 0, 0.0f, false, "trigger");
+        scheduler->schedule([&](float) {
+            for (int i = 0; i < 3; ++i)
+            {
+                scheduler->schedule([&, i](float) { firedFrame[i] = currentFrame; }, &targets[i], 0.0f, 0, 0.05f, false,
+                                    "batch");
+            }
+        }, &targets[2], 0.0f, 0, 0.0f, false, "trigger");
 
         constexpr float kDt = 1.0f / 60.0f;
         for (currentFrame = 1; currentFrame <= 20; ++currentFrame)
@@ -85,9 +82,15 @@ TEST_SUITE("base/Scheduler")
         auto* scheduler = new Scheduler();
         int target = 0, oldCalls = 0, newCalls = 0;
         constexpr float dt = 0.25f;
-        float delay = 0.0f;
-        SUBCASE("interval callback") { delay = 0.0f; }
-        SUBCASE("delay callback") { delay = dt; }
+        float delay        = 0.0f;
+        SUBCASE("interval callback")
+        {
+            delay = 0.0f;
+        }
+        SUBCASE("delay callback")
+        {
+            delay = dt;
+        }
 
         scheduler->schedule([&](float) {
             ++oldCalls;
@@ -115,9 +118,15 @@ TEST_SUITE("base/Scheduler")
         };
 
         constexpr float dt = 0.25f;
-        float delay = 0.0f;
-        SUBCASE("interval callback") { delay = 0.0f; }
-        SUBCASE("delay callback") { delay = dt; }
+        float delay        = 0.0f;
+        SUBCASE("interval callback")
+        {
+            delay = 0.0f;
+        }
+        SUBCASE("delay callback")
+        {
+            delay = dt;
+        }
 
         for (bool useSelector : {false, true})
         {
@@ -125,7 +134,7 @@ TEST_SUITE("base/Scheduler")
             Target self, peer;
             Scheduler scheduler;
             const auto selector = AX_SCHEDULE_SELECTOR(Target::tick);
-            auto schedule = [&](Target* target, float interval, unsigned int repeat, float firstDelay) {
+            auto schedule       = [&](Target* target, float interval, unsigned int repeat, float firstDelay) {
                 if (useSelector)
                     scheduler.schedule(selector, target, interval, repeat, firstDelay, false);
                 else
@@ -155,7 +164,8 @@ TEST_SUITE("base/Scheduler")
             CHECK(peerFrames == expectedPeer);
             for (Target* target : {&self, &peer})
             {
-                const bool active = useSelector ? scheduler.isScheduled(selector, target) : scheduler.isScheduled("key", target);
+                const bool active =
+                    useSelector ? scheduler.isScheduled(selector, target) : scheduler.isScheduled("key", target);
                 CHECK_FALSE(active);
             }
         }
@@ -163,7 +173,7 @@ TEST_SUITE("base/Scheduler")
 
     TEST_CASE("unschedule_and_rehash")
     {
-        auto* scheduler = new Scheduler();
+        auto* scheduler   = new Scheduler();
         int triggerTarget = 0;
         int victimTarget  = 1;
         std::vector<int> spawnedTargets(512, 0);
@@ -171,17 +181,15 @@ TEST_SUITE("base/Scheduler")
         int victimFired  = 0;
 
         scheduler->schedule([&](float) { ++victimFired; }, &victimTarget, 0.0f, 0, 0.05f, false, "victim");
-        scheduler->schedule(
-            [&](float) {
-                scheduler->unscheduleAllForTarget(&victimTarget);
-                scheduler->unschedule("trigger", &triggerTarget);
-                for (size_t i = 0; i < spawnedTargets.size(); ++i)
-                {
-                    scheduler->schedule([&](float) { ++spawnedFired; }, &spawnedTargets[i], 0.0f, 0, 0.0f, false,
-                                        "spawned");
-                }
-            },
-            &triggerTarget, 0.0f, 0, 0.0f, false, "trigger");
+        scheduler->schedule([&](float) {
+            scheduler->unscheduleAllForTarget(&victimTarget);
+            scheduler->unschedule("trigger", &triggerTarget);
+            for (size_t i = 0; i < spawnedTargets.size(); ++i)
+            {
+                scheduler->schedule([&](float) { ++spawnedFired; }, &spawnedTargets[i], 0.0f, 0, 0.0f, false,
+                                    "spawned");
+            }
+        }, &triggerTarget, 0.0f, 0, 0.0f, false, "trigger");
 
         for (int f = 0; f < 10; ++f)
         {
