@@ -253,7 +253,7 @@ $channels = @{}
 # refer to: https://developer.android.com/studio#command-line-tools-only
 $cmdlinetools_revs = @{
     '21.0' = '15641748'
-    '22.0' = '15859902'
+    '22.0' = '15859902' # macOS packages are architecture-specific starting with 22.0
     '23.0' = '16111833'
 }
 
@@ -1383,16 +1383,17 @@ function setup_android_sdk() {
     $sdkmanager_prog, $sdkmanager_ver = (find_prog -name 'cmdlinetools' -cmd 'sdkmanager' -path $cmdlinetools_bin -params "--version", "--sdk_root=$sdk_root")
     if (!$sdkmanager_prog) {
         $suffix = @('win', 'linux', 'mac')[$HOST_OS_INT]
-        if (!$sdkmanager_prog) {
-            $1k.println("Installing cmdlinetools version: $sdkmanager_ver ...")
+        if ($HOST_OS_INT -eq $HOST_MAC -and [version]$cmdlinetools_ver -ge [version]'22.0') {
+            $suffix = if ($HOST_CPU -eq 'arm64') { 'mac_arm64' } else { 'mac_x86_64' }
+        }
+        $1k.println("Installing cmdlinetools version: $cmdlinetools_ver ...")
 
-            $cmdlinetools_pkg_name = "commandlinetools-$suffix-$($cmdlinetools_rev)_latest.zip"
-            $cmdlinetools_url = "https://dl.google.com/android/repository/$cmdlinetools_pkg_name"
-            fetch_pkg $cmdlinetools_url -o $cmdlinetools_pkg_name -exrep "cmdline-tools=$cmdlinetools_ver" -prefix $cmdlinetools_prefix
-            $sdkmanager_prog, $_ = (find_prog -name 'cmdlinetools' -cmd 'sdkmanager' -path $cmdlinetools_bin -params "--version", "--sdk_root=$sdk_root" -silent $True)
-            if (!$sdkmanager_prog) {
-                throw "Install cmdlinetools version: $sdkmanager_ver fail"
-            }
+        $cmdlinetools_pkg_name = "commandlinetools-$suffix-$($cmdlinetools_rev)_latest.zip"
+        $cmdlinetools_url = "https://dl.google.com/android/repository/$cmdlinetools_pkg_name"
+        fetch_pkg $cmdlinetools_url -o $cmdlinetools_pkg_name -exrep "cmdline-tools=$cmdlinetools_ver" -prefix $cmdlinetools_prefix
+        $sdkmanager_prog, $_ = (find_prog -name 'cmdlinetools' -cmd 'sdkmanager' -path $cmdlinetools_bin -params "--version", "--sdk_root=$sdk_root" -silent $True)
+        if (!$sdkmanager_prog) {
+            throw "Install cmdlinetools version: $cmdlinetools_ver fail"
         }
     }
 
