@@ -16,14 +16,18 @@
 
 using namespace ax;
 
+namespace
+{
+struct TestScheduler : Scheduler
+{
+    using Scheduler::schedulePerFrame;
+};
+}  // namespace
+
 TEST_SUITE("base/Scheduler")
 {
     TEST_CASE("destructor_reschedule")
     {
-        struct TestScheduler : Scheduler
-        {
-            using Scheduler::schedulePerFrame;
-        };
         auto* scheduler = new TestScheduler();
         int target = 0, calls = 0;
         auto lifetime = std::shared_ptr<int>(
@@ -39,6 +43,32 @@ TEST_SUITE("base/Scheduler")
         scheduler->update(0.25f);
         CHECK_EQ(calls, 1);
         scheduler->release();
+    }
+
+    TEST_CASE("deferred_destructor_unschedule")
+    {
+        int first = 0, second = 0;
+        int firstDestroyed = 0, secondDestroyed = 0;
+        TestScheduler scheduler;
+        auto firstLifetime  = std::shared_ptr<int>(nullptr, [&](int*) {
+            ++firstDestroyed;
+            scheduler.unscheduleUpdate(&second);
+        });
+        auto secondLifetime = std::shared_ptr<int>(nullptr, [&](int*) { ++secondDestroyed; });
+        scheduler.schedulePerFrame([&, firstLifetime](float) {
+            scheduler.unscheduleUpdate(&first);
+            CHECK_EQ(firstDestroyed, 0);
+        }, &first, 0, false);
+        scheduler.schedulePerFrame([secondLifetime](float) {}, &second, 0, false);
+        firstLifetime.reset();
+        secondLifetime.reset();
+
+        scheduler.update(0.25f);
+        CHECK_EQ(firstDestroyed, 1);
+        CHECK_EQ(secondDestroyed, 1);
+        scheduler.update(0.25f);
+        CHECK_EQ(firstDestroyed, 1);
+        CHECK_EQ(secondDestroyed, 1);
     }
 
     TEST_CASE("batch_timer_sync")

@@ -15,13 +15,12 @@ SPDX-License-Identifier: MIT
 #pragma once
 
 #include <stdint.h>
-#include <utility>
 #include <vector>
 #include "axmol/2d/Action.h"
 #include "axmol/base/Vector.h"
 #include "axmol/base/Object.h"
 #include "axmol/tlx/vector.hpp"
-#include "tsl/robin_map.h"
+#include "axmol/tlx/hlookup.hpp"
 
 namespace ax
 {
@@ -231,7 +230,7 @@ protected:
 
 protected:
     std::vector<ActionHandle> _pool;
-    tsl::robin_map<const Node*, uint32_t> _targetMap;
+    tlx::hash_map<const Node*, uint32_t> _targetMap;
     tlx::pod_vector<uint32_t> _pendingTargets;
     tlx::pod_vector<uint32_t> _deadSlots;
     tlx::pod_vector<Node*> _deferredReleaseNodes;
@@ -240,6 +239,10 @@ protected:
     uint32_t _freeHead    = kInvalidIndex;
     uint32_t _nextWave    = 1;
     uint32_t _updateDepth = 0;
+
+private:
+    template <class Match>
+    void removeActionsMatching(Node* target, const Match& matches, bool onlyFirst = false);
 };
 
 // end of actions group

@@ -17,7 +17,6 @@ SPDX-License-Identifier: MIT
 #include <functional>
 #include <mutex>
 #include <set>
-#include <utility>
 #include <vector>
 #include "axmol/tlx/hlookup.hpp"
 #include "axmol/tlx/vector.hpp"
@@ -527,7 +526,7 @@ protected:
 
     // Used for "selectors with interval"
     std::vector<TimerHandle> _timerPool;
-    tsl::robin_map<const void*, uint32_t> _timerTargetMap;
+    tlx::hash_map<const void*, uint32_t> _timerTargetMap;
     tlx::pod_vector<uint32_t> _pendingTimerSlots;
     tlx::pod_vector<uint32_t> _deadTimerSlots;
     uint32_t _timerHead        = kInvalidIndex;
@@ -543,6 +542,19 @@ protected:
 #endif
 
 private:
+    template <class Match, class Create>
+    void scheduleTimer(void* target,
+                       float interval,
+                       unsigned int repeat,
+                       float delay,
+                       bool paused,
+                       const Match& matches,
+                       const Create& create);
+    template <class Match>
+    void unscheduleTimer(const void* target, const Match& matches);
+    template <class Match>
+    bool isTimerScheduled(const void* target, const Match& matches) const;
+
     void queueTimerSlot(uint32_t slotIdx);
     void removeTimerAt(uint32_t slotIdx, ssize_t index);
 };

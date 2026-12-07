@@ -85,6 +85,18 @@ TEST_SUITE("2d/ActionManager")
             blocks[i]->setPosition(static_cast<float>(i * 50), 300.0f);
         }
 
+        bool hasBackground = false;
+        int bgSteps        = 0;
+        SUBCASE("no background action") {}
+        SUBCASE("persistent background action")
+        {
+            // Keep blocks[0] registered after its slide ends.
+            hasBackground = true;
+            auto* action  = new CountingAction(&bgSteps);
+            blocks[0]->runAction(action);
+            action->release();
+        }
+
         int slidesFinished = 0;
         int currentFrame   = 0;
         std::array<int, 3> callbackFrames{-1, -1, -1};
@@ -114,74 +126,9 @@ TEST_SUITE("2d/ActionManager")
             blocks[i]->runAction(slide);
         }
 
-        constexpr float kDt = 1.0f / 60.0f;
-        float maxYGap       = 0.0f;
-        for (currentFrame = 1; currentFrame <= 80; ++currentFrame)
-        {
-            manager->update(kDt);
-            const auto [minY, maxY] =
-                std::minmax({blocks[0]->getPositionY(), blocks[1]->getPositionY(), blocks[2]->getPositionY()});
-            maxYGap = std::max(maxYGap, maxY - minY);
-        }
-
-        CHECK(maxYGap <= 1e-4f);
-        CHECK_EQ(callbackFrames[0], callbackFrames[1]);
-        CHECK_EQ(callbackFrames[1], callbackFrames[2]);
-        CHECK(callbackFrames[0] > 0);
-        // blocks[0] and blocks[1] retired when their slides ended and were re-registered after blocks[2],
-        // so FIFO target traversal order (matching Cocos2d-x 4.0 uthash) finishes in [2, 0, 1] order.
-        const std::vector<int> expectedOrder{2, 0, 1};
-        CHECK(callbackOrder == expectedOrder);
-
-        for (auto* block : blocks)
-        {
-            CHECK(std::abs(block->getPositionY() - 100.0f) <= 1e-3f);
-            releaseManagedNode(block);
-        }
-        manager->release();
-    }
-
-    TEST_CASE("batch_run_action_from_callfunc_with_persistent_background_action")
-    {
-        auto* manager = new ActionManager();
-        std::array<Node*, 3> blocks{};
-        for (int i = 0; i < 3; ++i)
-        {
-            blocks[i] = makeManagedNode(manager);
-            blocks[i]->setPosition(static_cast<float>(i * 50), 300.0f);
-        }
-
-        // Keep blocks[0] permanently in ActionManager even after its slide ends.
-        int bgSteps = 0;
-        auto* bgAct = new CountingAction(&bgSteps);
-        blocks[0]->runAction(bgAct);
-        bgAct->release();
-
-        int slidesFinished = 0;
-        int currentFrame   = 0;
-        std::array<int, 3> callbackFrames{-1, -1, -1};
-
-        for (int i = 0; i < 3; ++i)
-        {
-            auto* slide = Sequence::create(MoveBy::create(0.1f, Vec2(-20.0f, 0.0f)), CallFunc::create([&]() {
-                if (++slidesFinished == 3)
-                {
-                    for (int j = 0; j < 3; ++j)
-                    {
-                        const Vec2 end(blocks[j]->getPositionX(), 100.0f);
-                        blocks[j]->runAction(Sequence::create(
-                            EaseQuadraticActionIn::create(MoveTo::create(0.5f, end)),
-                            CallFunc::create([&, j]() { callbackFrames[j] = currentFrame; }), nullptr));
-                    }
-                }
-            }),
-                                           nullptr);
-            blocks[i]->runAction(slide);
-        }
-
         constexpr float kDt   = 1.0f / 60.0f;
-        float maxYGap         = 0.0f;
         constexpr int kFrames = 80;
+        float maxYGap         = 0.0f;
         for (currentFrame = 1; currentFrame <= kFrames; ++currentFrame)
         {
             manager->update(kDt);
@@ -194,12 +141,24 @@ TEST_SUITE("2d/ActionManager")
         CHECK_EQ(callbackFrames[0], callbackFrames[1]);
         CHECK_EQ(callbackFrames[1], callbackFrames[2]);
         CHECK(callbackFrames[0] > 0);
-        // Background action must step exactly once per update() frame, never double-stepped by Wave 1.
-        CHECK_EQ(bgSteps, kFrames);
+        if (hasBackground)
+        {
+            // The background action must not step again in the same-frame wave.
+            CHECK_EQ(bgSteps, kFrames);
+        }
+        else
+        {
+            // The first two blocks retired and re-registered after the third.
+            const std::vector<int> expectedOrder{2, 0, 1};
+            CHECK(callbackOrder == expectedOrder);
+        }
 
         manager->removeAllActions();
         for (auto* block : blocks)
+        {
+            CHECK(std::abs(block->getPositionY() - 100.0f) <= 1e-3f);
             releaseManagedNode(block);
+        }
         manager->release();
     }
 
