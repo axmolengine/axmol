@@ -49,68 +49,37 @@ struct ActionHandle
 {
     static constexpr uint32_t kInvalidIndex = ~0u;
 
-    Node* target = nullptr;
+    Node* target;
     Vector<Action*> actions;
     axstd::pod_vector<uint32_t> actionWaves;
-    Action* currentAction      = nullptr;
-    int actionIndex            = 0;
-    uint32_t prev              = kInvalidIndex;
-    uint32_t next              = kInvalidIndex;
-    bool currentActionSalvaged = false;
-    bool paused                = false;
-    bool wavePending           = false;
+    Action* currentAction;
+    int actionIndex;
+    uint32_t prev;
+    uint32_t next;
+    bool currentActionSalvaged;
+    bool paused;
+    bool wavePending;
 
-    ActionHandle()                               = default;
+    ActionHandle() { reset(); }
     ActionHandle(const ActionHandle&)            = delete;
     ActionHandle& operator=(const ActionHandle&) = delete;
 
-    ActionHandle(ActionHandle&& other) noexcept
-        : target(other.target)
-        , actions(std::move(other.actions))
-        , actionWaves(std::move(other.actionWaves))
-        , currentAction(other.currentAction)
-        , actionIndex(other.actionIndex)
-        , prev(other.prev)
-        , next(other.next)
-        , currentActionSalvaged(other.currentActionSalvaged)
-        , paused(other.paused)
-        , wavePending(other.wavePending)
-    {
-        other.target                = nullptr;
-        other.currentAction         = nullptr;
-        other.actionIndex           = 0;
-        other.prev                  = kInvalidIndex;
-        other.next                  = kInvalidIndex;
-        other.currentActionSalvaged = false;
-        other.paused                = false;
-        other.wavePending           = false;
-    }
+    // The pool relocates slots only when growing; moved-from slots are destroyed.
+    ActionHandle(ActionHandle&&) noexcept = default;
 
-    ActionHandle& operator=(ActionHandle&& other) noexcept
+    // Retire the target and move out its actions before resetting a live slot.
+    void reset()
     {
-        if (this != &other)
-        {
-            target                      = other.target;
-            actions                     = std::move(other.actions);
-            actionWaves                 = std::move(other.actionWaves);
-            currentAction               = other.currentAction;
-            actionIndex                 = other.actionIndex;
-            prev                        = other.prev;
-            next                        = other.next;
-            currentActionSalvaged       = other.currentActionSalvaged;
-            paused                      = other.paused;
-            wavePending                 = other.wavePending;
-            other.target                = nullptr;
-            other.actionWaves.clear();
-            other.currentAction         = nullptr;
-            other.actionIndex           = 0;
-            other.prev                  = kInvalidIndex;
-            other.next                  = kInvalidIndex;
-            other.currentActionSalvaged = false;
-            other.paused                = false;
-            other.wavePending           = false;
-        }
-        return *this;
+        target                = nullptr;
+        currentAction         = nullptr;
+        actionIndex           = 0;
+        prev                  = kInvalidIndex;
+        next                  = kInvalidIndex;
+        currentActionSalvaged = false;
+        paused                = false;
+        wavePending           = false;
+        actions.clear();
+        actionWaves.clear();
     }
 };
 /**

@@ -253,14 +253,11 @@ uint32_t Scheduler::allocateTimerSlot(void* target, bool paused)
         _timerPool.emplace_back();
     }
 
-    auto& slot        = _timerPool[slotIdx];
-    slot.target       = target;
-    slot.currentTimer = nullptr;
-    slot.timerIndex   = 0;
-    slot.paused       = paused;
-    slot.wavePending  = false;
-    slot.prev         = _timerTail;
-    slot.next         = kInvalidIndex;
+    auto& slot  = _timerPool[slotIdx];
+    slot.target = target;
+    slot.paused = paused;
+    slot.prev   = _timerTail;
+    slot.next   = kInvalidIndex;
 
     if (_timerTail != kInvalidIndex)
         _timerPool[_timerTail].next = slotIdx;
@@ -285,14 +282,7 @@ void Scheduler::unlinkAndFreeTimerSlot(uint32_t slotIdx)
     else
         _timerTail = slot.prev;
 
-    slot.target       = nullptr;
-    slot.currentTimer = nullptr;
-    slot.timerIndex   = 0;
-    slot.paused       = false;
-    slot.wavePending  = false;
-    slot.timers.clear();
-    slot.timerWaves.clear();
-    slot.prev      = kInvalidIndex;
+    slot.reset();
     slot.next      = _timerFreeHead;
     _timerFreeHead = slotIdx;
 }
@@ -319,6 +309,38 @@ void Scheduler::retireTimerSlot(uint32_t slotIdx)
     {
         unlinkAndFreeTimerSlot(slotIdx);
     }
+}
+
+void Scheduler::queueTimerSlot(uint32_t slotIdx)
+{
+    auto& slot = _timerPool[slotIdx];
+    if (_timerUpdateDepth > 0 && !slot.wavePending)
+    {
+        slot.wavePending = true;
+        _pendingTimerSlots.push_back(slotIdx);
+    }
+}
+
+void Scheduler::removeTimerAt(uint32_t slotIdx, ssize_t index)
+{
+    auto& slot = _timerPool[slotIdx];
+    auto timer = slot.timers[index];
+    if (timer == slot.currentTimer && !timer->isAborted())
+    {
+        timer->retain();  // stepTimerSlot releases it after the active callback returns.
+        timer->setAborted();
+    }
+
+    if (slot.timerIndex >= index)
+        --slot.timerIndex;
+
+    // Keep destruction from reentering the scheduler until both arrays and the slot are consistent.
+    timer->retain();
+    slot.timerWaves.erase(slot.timerWaves.begin() + index);
+    slot.timers.erase(index);
+    if (slot.timers.empty())
+        retireTimerSlot(slotIdx);
+    timer->release();
 }
 
 void Scheduler::flushDeadTimerSlots()
@@ -385,11 +407,7 @@ void Scheduler::schedule(const ccSchedulerFunc& callback,
                 timer->setupTimerWithInterval(interval, repeat, delay);
                 // A reset, including a self-reset, gets the same initialization tick as a new timer.
                 slot.timerWaves[i] = _nextTimerWave;
-                if (_timerUpdateDepth > 0 && !slot.wavePending)
-                {
-                    slot.wavePending = true;
-                    _pendingTimerSlots.push_back(slotIdx);
-                }
+                queueTimerSlot(slotIdx);
                 return;
             }
         }
@@ -399,11 +417,7 @@ void Scheduler::schedule(const ccSchedulerFunc& callback,
     timer->initWithCallback(this, callback, target, key, interval, repeat, delay);
     timers.pushBack(timer);
     slot.timerWaves.push_back(_nextTimerWave);
-    if (_timerUpdateDepth > 0 && !slot.wavePending)
-    {
-        slot.wavePending = true;
-        _pendingTimerSlots.push_back(slotIdx);
-    }
+    queueTimerSlot(slotIdx);
     timer->release();
 }
 
@@ -426,30 +440,7 @@ void Scheduler::unschedule(std::string_view key, void* target)
 
             if (timer && key == timer->getKey())
             {
-                if (timer == timerHandle.currentTimer && (!timer->isAborted()))
-                {
-                    timer->retain();
-                    timer->setAborted();
-                }
-
-                // update timerIndex in case we are in tick:, looping over the timers
-                if (timerHandle.timerIndex >= i)
-                {
-                    timerHandle.timerIndex--;
-                }
-
-                // Hold a reference across Vector::erase(i), which calls release() before _data.erase(),
-                // so a Timer/lambda destructor cannot observe mismatched timers/timerWaves or re-enter mid-erase.
-                timer->retain();
-                timerHandle.timerWaves.erase(timerHandle.timerWaves.begin() + i);
-                timerHandle.timers.erase(i);
-
-                if (_timerPool[slotIdx].target != nullptr && _timerPool[slotIdx].timers.empty())
-                {
-                    retireTimerSlot(slotIdx);
-                }
-
-                timer->release();
+                removeTimerAt(slotIdx, i);
                 return;
             }
         }
@@ -1105,11 +1096,7 @@ void Scheduler::schedule(SEL_SCHEDULE selector,
                 timer->setupTimerWithInterval(interval, repeat, delay);
                 // A reset, including a self-reset, gets the same initialization tick as a new timer.
                 slot.timerWaves[i] = _nextTimerWave;
-                if (_timerUpdateDepth > 0 && !slot.wavePending)
-                {
-                    slot.wavePending = true;
-                    _pendingTimerSlots.push_back(slotIdx);
-                }
+                queueTimerSlot(slotIdx);
                 return;
             }
         }
@@ -1119,11 +1106,7 @@ void Scheduler::schedule(SEL_SCHEDULE selector,
     timer->initWithSelector(this, selector, target, interval, repeat, delay);
     timers.pushBack(timer);
     slot.timerWaves.push_back(_nextTimerWave);
-    if (_timerUpdateDepth > 0 && !slot.wavePending)
-    {
-        slot.wavePending = true;
-        _pendingTimerSlots.push_back(slotIdx);
-    }
+    queueTimerSlot(slotIdx);
     timer->release();
 }
 
@@ -1173,30 +1156,7 @@ void Scheduler::unschedule(SEL_SCHEDULE selector, Object* target)
 
             if (timer && selector == timer->getSelector())
             {
-                if (timer == timerHandle.currentTimer && !timer->isAborted())
-                {
-                    timer->retain();
-                    timer->setAborted();
-                }
-
-                // update timerIndex in case we are in tick:, looping over the timers
-                if (timerHandle.timerIndex >= i)
-                {
-                    timerHandle.timerIndex--;
-                }
-
-                // Hold a reference across Vector::erase(i), which calls release() before _data.erase(),
-                // so a Timer destructor cannot observe mismatched timers/timerWaves or re-enter mid-erase.
-                timer->retain();
-                timerHandle.timerWaves.erase(timerHandle.timerWaves.begin() + i);
-                timers.erase(i);
-
-                if (_timerPool[slotIdx].target != nullptr && _timerPool[slotIdx].timers.empty())
-                {
-                    retireTimerSlot(slotIdx);
-                }
-
-                timer->release();
+                removeTimerAt(slotIdx, i);
                 return;
             }
         }
