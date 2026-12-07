@@ -60,12 +60,24 @@ public:
     }
 };
 
+void resetPointers()
+{
+    auto input = InputSystem::getInstance();
+    if (input->isInteractive())
+    {
+        input->setInteractive(false);
+        input->setInteractive(true);
+    }
+}
+
 struct EventDispatcherTestGuard
 {
     DirectorTestAccess* director{static_cast<DirectorTestAccess*>(Director::getInstance())};
     EventDispatcher* dispatcher{director->getEventDispatcher()};
+    InputSystem* input{InputSystem::getInstance()};
     Vec2 prevCanvasSize{director->getCanvasSize()};
     bool prevEnabled{dispatcher->isEnabled()};
+    bool prevInteractive{input->isInteractive()};
 
     EventDispatcherTestGuard()
     {
@@ -73,11 +85,13 @@ struct EventDispatcherTestGuard
             director->setCanvasSizeForTest(Vec2(800.0f, 600.0f));
         director->clearRunningSceneForTest();
         dispatcher->setEnabled(true);
+        input->setInteractive(true);
     }
 
     ~EventDispatcherTestGuard()
     {
-        InputSystem::getInstance()->resetInput();
+        input->resetInput();
+        input->setInteractive(prevInteractive);
         director->clearRunningSceneForTest();
         dispatcher->removeEventListenersForType(EventListener::Type::POINTER);
         dispatcher->setEnabled(prevEnabled);
@@ -302,5 +316,139 @@ TEST_SUITE("base/EventDispatcher")
             InputPhase::PointerUp, hitPos, Ray(Vec3(hitPos.x, hitPos.y, 100.0f), Vec3(0.0f, 0.0f, -1.0f)), upState);
         CHECK_EQ(downCount, 2);
         CHECK_EQ(upCount, 1);
+    }
+
+    struct MouseResetTest
+    {
+        InputSystem* input{InputSystem::getInstance()};
+        PointerEventListener* listener{PointerEventListener::create()};
+        PointerInputState mouse{.id = 0, .type = PointerType::Mouse};
+        int cancels{0};
+        EventDispatcherTestGuard guard;
+
+        MouseResetTest()
+        {
+            listener->onPointerDown   = [](PointerEvent*) { return true; };
+            listener->onPointerCancel = [&](PointerEvent* event) {
+                CHECK_FALSE(event->isStopped());
+                ++cancels;
+            };
+            guard.dispatcher->addEventListenerWithFixedPriority(listener, 1);
+        }
+
+        void down(int button)
+        {
+            mouse.button = button;
+            mouse.pressedButtons |= 1u << button;
+            input->handlePointerDown(Vec2::zero, mouse);
+        }
+
+        void up(int button)
+        {
+            mouse.button = button;
+            mouse.pressedButtons &= ~(1u << button);
+            input->handlePointerUp(Vec2::zero, mouse);
+        }
+    };
+
+    // #3461: opening a Win32 EditBox can reset input from the PointerUp listener.
+    TEST_CASE_FIXTURE(MouseResetTest, "ResetOnUp")
+    {
+        int ups = 0;
+        listener->onPointerUp = [&](PointerEvent* event) {
+            if (++ups == 1)
+                resetPointers();
+            CHECK_EQ(event->getPhase(), InputPhase::PointerUp);
+        };
+        down(InputButton::Left);
+        up(InputButton::Left);
+        CHECK_EQ(ups, 1);
+        CHECK_EQ(cancels, 0);
+
+        down(InputButton::Left);
+        up(InputButton::Left);
+        CHECK_EQ(ups, 2);
+        CHECK_EQ(cancels, 0);
+    }
+
+    TEST_CASE_FIXTURE(MouseResetTest, "ResetOnDown")
+    {
+        listener->onPointerDown = [&](PointerEvent* event) {
+            event->stopPropagation();
+            resetPointers();
+            CHECK_EQ(event->getPhase(), InputPhase::PointerDown);
+            return true;
+        };
+        down(InputButton::Left);
+        CHECK_EQ(cancels, 1);
+    }
+
+    TEST_CASE_FIXTURE(MouseResetTest, "DownDuringUp")
+    {
+        int ups = 0;
+        listener->onPointerUp = [&](PointerEvent* event) {
+            if (++ups == 1)
+                down(InputButton::Left);
+            CHECK_EQ(event->getPhase(), InputPhase::PointerUp);
+        };
+        down(InputButton::Left);
+        up(InputButton::Left);
+        up(InputButton::Left);
+        CHECK_EQ(ups, 2);
+    }
+
+    TEST_CASE_FIXTURE(MouseResetTest, "NestedTouchDown")
+    {
+        const PointerInputState touch{.id = 1, .type = PointerType::Touch};
+        int downs = 0, ups = 0;
+        listener->onPointerDown = [&](PointerEvent*) {
+            if (++downs == 1)
+                input->handlePointerDown(Vec2::zero, touch);
+            else
+                CHECK_EQ(cancels, 1);
+            return true;
+        };
+        listener->onPointerUp = [&](PointerEvent*) { ++ups; };
+        input->handlePointerDown(Vec2::zero, touch);
+        input->handlePointerUp(Vec2::zero, touch);
+        CHECK_EQ(downs, 2);
+        CHECK_EQ(ups, 1);
+    }
+
+    TEST_CASE_FIXTURE(MouseResetTest, "TouchEndsDuringReset")
+    {
+        const PointerInputState touch{.id = 1, .type = PointerType::Touch};
+        for (auto endTouch : {&InputSystem::handlePointerUp, &InputSystem::handlePointerCancel})
+        {
+            int downs = 0;
+            cancels   = 0;
+            listener->onPointerDown = [&](PointerEvent*) {
+                if (++downs == 1)
+                {
+                    input->handlePointerDown(Vec2::zero, touch);
+                    (input->*endTouch)(Vec2::zero, touch);
+                }
+                return true;
+            };
+            input->handlePointerDown(Vec2::zero, touch);
+            CHECK_EQ(downs, 1);
+            CHECK_EQ(cancels, 1);
+        }
+    }
+
+    TEST_CASE_FIXTURE(MouseResetTest, "ResetWithTwoButtons")
+    {
+        int ups = 0;
+        listener->onPointerUp = [&](PointerEvent* event) {
+            ++ups;
+            REQUIRE_EQ(event->getButton(), InputButton::Left);
+            resetPointers();
+            up(InputButton::Right);  // GLFW releases held buttons on focus loss.
+        };
+        down(InputButton::Left);
+        down(InputButton::Right);
+        up(InputButton::Left);
+        CHECK_EQ(ups, 1);
+        CHECK_EQ(cancels, 1);
     }
 }

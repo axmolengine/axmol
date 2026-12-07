@@ -14,11 +14,13 @@ SPDX-License-Identifier: MIT
 #include "axmol/base/EventDispatcher.h"
 
 #include "axmol/base/PointerEvent.h"
+#include "axmol/base/RefPtr.h"
 #include "axmol/scene/Camera.h"
 
 #include <list>
 #include <float.h>
 #include <map>
+#include <utility>
 
 // Touch bookkeeping was migrated into InputSystem private members.
 
@@ -66,7 +68,7 @@ InputSystem::InputSystem()
 
 InputSystem::~InputSystem()
 {
-    for (auto* event : _pointerEvents)
+    for (auto event : _pointerEvents)
     {
         AX_SAFE_RELEASE(event);
     }
@@ -418,12 +420,6 @@ void InputSystem::handlePointerUp(Vec2 point, const PointerInputState& state)
         return;
 
     dispatchPointerEvent(InputPhase::PointerUp, point, state);
-
-    auto remainingButtons = state.pressedButtons;
-    if (state.button >= 0)
-        remainingButtons &= ~(1u << state.button);
-    if (state.type == PointerType::Touch || remainingButtons == 0)
-        removePointerEvent(state.id);
 }
 
 void InputSystem::handlePointerCancel(Vec2 point, const PointerInputState& state)
@@ -432,7 +428,6 @@ void InputSystem::handlePointerCancel(Vec2 point, const PointerInputState& state
         return;
 
     dispatchPointerEvent(InputPhase::PointerCancel, point, state);
-    removePointerEvent(state.id);
 }
 
 void InputSystem::handlePointerScroll(Vec2 point, Vec2 scollDelat, const PointerInputState& state)
@@ -472,26 +467,8 @@ void InputSystem::setInteractive(bool interactive)
 
     _interactive = interactive;
 
-    if (_interactive)
-        return;
-
-    for (auto* event : _pointerEvents)
-    {
-        if (!event)
-            continue;
-
-        PointerInputState state;
-        state.id             = event->getPointerId();
-        state.pressure       = event->getPressure();
-        state.button         = event->getButton();
-        state.pressedButtons = event->getPressedButtons();
-        state.type           = event->getPointerType();
-
-        event->setPointerInfo(InputPhase::PointerCancel, event->getPoint(), state);
-        dispatchEvent(event);
-        AX_SAFE_RELEASE(event);
-    }
-    _pointerEvents.clear();
+    if (!_interactive)
+        resetInput();
 }
 
 PointerEvent* InputSystem::findPointerEvent(intptr_t pointerId) const
@@ -507,25 +484,48 @@ PointerEvent* InputSystem::fetchPointerEvent(intptr_t pointerId)
     if (auto event = findPointerEvent(pointerId))
         return event;
 
-    auto* event = new PointerEvent();
+    auto event = new PointerEvent();
     _pointerEvents.emplace_back(event);
     return event;
 }
 
-void InputSystem::removePointerEvent(intptr_t pointerId)
+PointerHitResult InputSystem::dispatchTrackedPointerEvent(PointerEvent* event)
 {
-    auto iter = std::find_if(_pointerEvents.begin(), _pointerEvents.end(), [pointerId](const PointerEvent* event) {
-        return event && event->getPointerId() == pointerId;
-    });
-    if (iter == _pointerEvents.end())
-        return;
+    const auto phase = event->getPhase();
+    bool finished    = phase == InputPhase::PointerCancel;
+    if (phase == InputPhase::PointerUp)
+    {
+        auto buttons = event->getPressedButtons();
+        if (event->getButton() >= 0 && event->getButton() < 32)
+            buttons &= ~(1u << event->getButton());
+        finished = event->getPointerType() == PointerType::Touch || buttons == 0;
+    }
 
-    AX_SAFE_RELEASE(*iter);
-    _pointerEvents.erase(iter);
+    // Retire the old stream before callbacks so a nested down with the same ID starts a new one.
+    const retain_ptr<PointerEvent> dispatchGuard(event);
+    if (finished && std::erase(_pointerEvents, event))
+        event->release();
+
+    ++_pointerDispatchDepth;
+    dispatchEvent(event);
+    auto result = event->getHitResult();
+
+    if (--_pointerDispatchDepth == 0 && _resetPending)
+        flushPointerEvents();
+    return result;
 }
 
 void InputSystem::dispatchPointerEvent(InputPhase phase, Vec2 point, const PointerInputState& state)
 {
+    // Ignore stale native input, but don't replay a recovery down if that touch has already ended.
+    if (_resetPending)
+    {
+        if (_recoveryDown && state.type == PointerType::Touch && state.id == _recoveryDown->second.id &&
+            (phase == InputPhase::PointerUp || phase == InputPhase::PointerCancel))
+            _recoveryDown.reset();
+        return;
+    }
+
     _lastPointerPosition = point;
 
     if (!_multiTouchEnabled && phase == InputPhase::PointerDown && state.type == PointerType::Touch &&
@@ -548,7 +548,9 @@ void InputSystem::dispatchPointerEvent(InputPhase phase, Vec2 point, const Point
             {
                 AXLOGW("[InputSystem] Touch mismatch: Tear pointer down caught for ID={}. Self-healing triggered.",
                        state.id);
-                resetInput();
+                _recoveryDown.emplace(point, state);
+                requestPointerReset();
+                return;
             }
         }
 
@@ -585,7 +587,7 @@ void InputSystem::dispatchPointerEvent(InputPhase phase, Vec2 point, const Point
     }
 
     event->setPointerInfo(phase, nativeToScreen(point), state);
-    dispatchEvent(event);
+    dispatchTrackedPointerEvent(event);
 }
 
 PointerHitResult InputSystem::handleVRPointerEvent(InputPhase phase,
@@ -623,6 +625,9 @@ PointerHitResult InputSystem::dispatchVRPointerEvent(InputPhase phase,
                                                      const PointerInputState& state,
                                                      const PointerRayContext* rayContext)
 {
+    if (_resetPending)
+        return {};
+
     _lastPointerPosition = point;
 
     PointerEvent* event = nullptr;
@@ -653,20 +658,7 @@ PointerHitResult InputSystem::dispatchVRPointerEvent(InputPhase phase,
     event->setPointerInfo(phase, nativeToScreen(point), state);
     event->setRay(ray);
     event->setRayContext(rayContext);
-    dispatchEvent(event);
-
-    auto result = event->getHitResult();
-
-    if (phase == InputPhase::PointerUp)
-    {
-        auto remainingButtons = state.pressedButtons;
-        if (state.button >= 0)
-            remainingButtons &= ~(1u << state.button);
-        if (remainingButtons == 0)
-            removePointerEvent(state.id);
-    }
-
-    return result;
+    return dispatchTrackedPointerEvent(event);
 }
 
 PointerHitResult InputSystem::dispatchVRPointerScroll(Vec2 point,
@@ -688,29 +680,35 @@ PointerHitResult InputSystem::dispatchVRPointerScroll(Vec2 point,
 
 void InputSystem::resetInput()
 {
-    if (_pointerEvents.empty())
+    // Focus loss or disabling input supersedes a pending touch recovery.
+    _recoveryDown.reset();
+    requestPointerReset();
+}
+
+void InputSystem::requestPointerReset()
+{
+    if (_resetPending || (_pointerEvents.empty() && _pointerDispatchDepth == 0))
         return;
 
-    AXLOGW("[InputSystem] Emergency flush: Purging {} stuck pointer events.", _pointerEvents.size());
+    // Let listeners finish claiming/releasing captures before cancelling what remains.
+    _resetPending = true;
+    if (_pointerDispatchDepth == 0)
+        flushPointerEvents();
+}
 
-    // Note: Make sure EventDispatcher has a corresponding reset/clear method if needed,
-    // or we synthesize cancel events here and dispatch them.
-    for (auto* event : _pointerEvents)
+void InputSystem::flushPointerEvents()
+{
+    auto events = std::exchange(_pointerEvents, {});
+    for (auto event : events)
     {
-        if (event && event->getPhase() != InputPhase::PointerUp && event->getPhase() != InputPhase::PointerCancel)
-        {
-            // Repurpose the event as a Cancel signal to release UI/Virtual Joysticks
-            event->setPhase(InputPhase::PointerCancel);
-            _eventDispatcher->dispatchEvent(event);
-        }
+        event->setPhase(InputPhase::PointerCancel);
+        dispatchEvent(event);
+        event->release();
     }
+    _resetPending = false;
 
-    // 2. Safely release memory and clear our local tracking cache
-    for (auto event : _pointerEvents)
-    {
-        delete event;
-    }
-    _pointerEvents.clear();
+    if (auto down = std::exchange(_recoveryDown, std::nullopt))
+        handlePointerDown(down->first, down->second);
 }
 
 //////////////////////////////////////////////////////////////////////////

@@ -258,7 +258,13 @@ public:
     const PointerHitResult& getHitResult() const { return _hitResult; }
 
 protected:
-    void setPhase(InputPhase phase) { _phase = phase; }
+    void setPhase(InputPhase phase)
+    {
+        _phase         = phase;
+        _isStopped     = false;
+        _currentTarget = nullptr;
+        _captureBits   = CAPTURE_NONE;
+    }
 
     void setPrimary(bool bval) { _primary = bval; }
     const Camera* _camera{nullptr};

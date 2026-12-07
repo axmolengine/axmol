@@ -13,6 +13,8 @@ SPDX-License-Identifier: MIT
 
 #include <list>
 #include <map>
+#include <optional>
+#include <utility>
 #include <vector>
 #include "axmol/base/InputDelegate.h"
 #include "axmol/base/PointerEvent.h"
@@ -245,7 +247,9 @@ protected:
 
     PointerEvent* findPointerEvent(intptr_t pointerId) const;
     PointerEvent* fetchPointerEvent(intptr_t pointerId);
-    void removePointerEvent(intptr_t pointerId);
+    PointerHitResult dispatchTrackedPointerEvent(PointerEvent* event);
+    void requestPointerReset();
+    void flushPointerEvents();
     void dispatchPointerEvent(InputPhase phase, Vec2 point, const PointerInputState& state);
     PointerHitResult dispatchVRPointerEvent(InputPhase phase,
                                             Vec2 point,
@@ -261,6 +265,9 @@ protected:
     // cached mouse position with inputScale applied
     Vec2 _lastPointerPosition;  // the original pointer position
     std::vector<PointerEvent*> _pointerEvents;
+    unsigned int _pointerDispatchDepth{0};
+    bool _resetPending{false};
+    std::optional<std::pair<Vec2, PointerInputState>> _recoveryDown;
 
     PointerEvent _isolatedMoveEvent{};
     PointerEvent _scrollEvent{};
