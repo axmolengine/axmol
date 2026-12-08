@@ -13,14 +13,12 @@ SPDX-License-Identifier: MIT
 
 #pragma once
 
-#include <stdint.h>
 #include <functional>
 #include <mutex>
 #include <set>
-#include <vector>
-#include "axmol/tlx/hlookup.hpp"
-#include "axmol/tlx/vector.hpp"
 #include "axmol/base/Object.h"
+#include "axmol/base/RefPtr.h"
+#include "axmol/base/TargetWavePool.h"
 #include "axmol/base/Vector.h"
 
 namespace ax
@@ -160,39 +158,28 @@ struct SchedHandle
 
 struct TimerHandle
 {
+    struct Entry
+    {
+        RefPtr<Timer> timer;
+        uint32_t wave = 0;  // First batch that can tick this new or reset timer.
+    };
+
     static constexpr uint32_t kInvalidIndex = ~0u;
 
-    void* target;
-    Vector<Timer*> timers;
-    // Each entry records the first batch that can tick the corresponding new or reset timer.
-    tlx::pod_vector<uint32_t> timerWaves;
-    Timer* currentTimer;
-    int timerIndex;
-    uint32_t prev;
-    uint32_t next;
-    bool paused;
-    bool wavePending;  // This slot is already queued for the next batch.
+    void* target = nullptr;
+    std::vector<Entry> timers;
+    Timer* currentTimer = nullptr;
+    int timerIndex      = 0;
+    uint32_t prev       = kInvalidIndex;
+    uint32_t next       = kInvalidIndex;
+    bool paused         = false;
+    bool wavePending    = false;  // This slot is already queued for the next batch.
 
-    TimerHandle() { reset(); }
-    TimerHandle(const TimerHandle&)            = delete;
-    TimerHandle& operator=(const TimerHandle&) = delete;
-
-    // The pool relocates slots only when growing; moved-from slots are destroyed.
-    TimerHandle(TimerHandle&&) noexcept = default;
-
-    // Retire the target and move out its timers before resetting a live slot.
-    void reset()
-    {
-        target       = nullptr;
-        currentTimer = nullptr;
-        timerIndex   = 0;
-        prev         = kInvalidIndex;
-        next         = kInvalidIndex;
-        paused       = false;
-        wavePending  = false;
-        timers.clear();
-        timerWaves.clear();
-    }
+    TimerHandle()                                  = default;
+    TimerHandle(const TimerHandle&)                = delete;
+    TimerHandle& operator=(const TimerHandle&)     = delete;
+    TimerHandle(TimerHandle&&) noexcept            = default;
+    TimerHandle& operator=(TimerHandle&&) noexcept = default;
 };
 
 #if AX_ENABLE_SCRIPT_BINDING
@@ -499,16 +486,11 @@ protected:
 
     void activeWaitList();
 
-    static constexpr uint32_t kInvalidIndex = TimerHandle::kInvalidIndex;
-    // Limit extra batches so callbacks cannot keep the current frame running indefinitely.
-    static constexpr uint32_t kMaxSameFrameWaves = 8;
+    using TimerPool                         = TargetWavePool<void, TimerHandle>;
+    static constexpr uint32_t kInvalidIndex = TimerPool::kInvalidIndex;
 
-    uint32_t allocateTimerSlot(void* target, bool paused);
-    void unlinkAndFreeTimerSlot(uint32_t slotIdx);
     void retireTimerSlot(uint32_t slotIdx);
-    void unscheduleAllForSlot(uint32_t slotIdx);
     void stepTimerSlot(uint32_t slotIdx, float dt, uint32_t execWave, bool exactWave);
-    void flushDeadTimerSlots();
 
     float _timeScale;
 
@@ -527,15 +509,7 @@ protected:
     tlx::pod_vector<SchedHandle*> _updateDeleteVector;
 
     // Used for "selectors with interval"
-    std::vector<TimerHandle> _timerPool;
-    tlx::hash_map<const void*, uint32_t> _timerTargetMap;
-    tlx::pod_vector<uint32_t> _pendingTimerSlots;
-    tlx::pod_vector<uint32_t> _deadTimerSlots;
-    uint32_t _timerHead        = kInvalidIndex;
-    uint32_t _timerTail        = kInvalidIndex;
-    uint32_t _timerFreeHead    = kInvalidIndex;
-    uint32_t _nextTimerWave    = 1;  // Batch ID assigned to new or reset timers.
-    uint32_t _timerUpdateDepth = 0;
+    TimerPool _timers;
     // If true unschedule will not remove anything from a hash. Elements will only be marked for deletion.
     bool _indexMapLocked;
 
@@ -544,21 +518,23 @@ protected:
 #endif
 
 private:
-    template <class Match, class Create>
+    template <class MatchFn, class CreateFn>
     void scheduleTimer(void* target,
                        float interval,
                        unsigned int repeat,
                        float delay,
                        bool paused,
-                       const Match& matches,
-                       const Create& create);
-    template <class Match>
-    void unscheduleTimer(const void* target, const Match& matches);
-    template <class Match>
-    bool isTimerScheduled(const void* target, const Match& matches) const;
+                       const MatchFn& matchFn,
+                       const CreateFn& createFn);
+    template <class MatchFn>
+    void unscheduleTimer(const void* target, const MatchFn& matchFn);
+    template <class MatchFn>
+    bool isTimerScheduled(const void* target, const MatchFn& matchFn) const;
 
-    void queueTimerSlot(uint32_t slotIdx);
     void removeTimerAt(uint32_t slotIdx, ssize_t index);
+
+    // Monotonic counter bumped before creating a timer so scheduleTimer() only re-checks on nested schedules.
+    uint64_t _timerScheduleEpoch = 0;
 };
 
 // end of base group

@@ -376,4 +376,45 @@ TEST_SUITE("2d/ActionManager")
         releaseManagedNode(node);
         manager->release();
     }
+
+    TEST_CASE("stop_all_fifo")
+    {
+        struct TrackedAction : Action
+        {
+            std::vector<int>* order;
+            int id;
+            TrackedAction(std::vector<int>* out, int value) : order(out), id(value) {}
+            bool isDone() const override { return false; }
+            ~TrackedAction() override { order->push_back(id); }
+        };
+
+        auto* manager = new ActionManager();
+        auto* target  = makeManagedNode(manager);
+        std::vector<int> releasedOrder;
+
+        for (int i = 0; i < 3; ++i)
+        {
+            auto* action = new TrackedAction(&releasedOrder, i);
+            target->runAction(action);
+            action->release();
+        }
+
+        SUBCASE("outside update")
+        {
+            target->stopAllActions();
+        }
+        SUBCASE("inside update callback")
+        {
+            auto* trigger = makeManagedNode(manager);
+            trigger->runAction(CallFunc::create([target]() { target->stopAllActions(); }));
+            manager->update(0.016f);
+            releaseManagedNode(trigger);
+        }
+
+        const std::vector<int> expected{0, 1, 2};
+        CHECK(releasedOrder == expected);
+
+        releaseManagedNode(target);
+        manager->release();
+    }
 }

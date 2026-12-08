@@ -14,13 +14,11 @@ SPDX-License-Identifier: MIT
 
 #pragma once
 
-#include <stdint.h>
-#include <vector>
 #include "axmol/2d/Action.h"
-#include "axmol/base/Vector.h"
 #include "axmol/base/Object.h"
-#include "axmol/tlx/vector.hpp"
-#include "axmol/tlx/hlookup.hpp"
+#include "axmol/base/RefPtr.h"
+#include "axmol/base/TargetWavePool.h"
+#include "axmol/base/Vector.h"
 
 namespace ax
 {
@@ -30,41 +28,29 @@ namespace ax
  */
 struct ActionHandle
 {
+    struct Entry
+    {
+        RefPtr<Action> action;
+        uint32_t wave = 0;  // First batch in which this action can run.
+    };
+
     static constexpr uint32_t kInvalidIndex = ~0u;
 
-    Node* target;
-    Vector<Action*> actions;
-    // Each entry records the first batch in which the corresponding action can run.
-    tlx::pod_vector<uint32_t> actionWaves;
-    Action* currentAction;
-    int actionIndex;
-    uint32_t prev;
-    uint32_t next;
-    bool currentActionSalvaged;
-    bool paused;
-    bool wavePending;  // This slot is already queued for the next batch.
+    Node* target = nullptr;
+    std::vector<Entry> actions;
+    Action* currentAction      = nullptr;
+    int actionIndex            = 0;
+    uint32_t prev              = kInvalidIndex;
+    uint32_t next              = kInvalidIndex;
+    bool currentActionSalvaged = false;
+    bool paused                = false;
+    bool wavePending           = false;  // This slot is already queued for the next batch.
 
-    ActionHandle() { reset(); }
-    ActionHandle(const ActionHandle&)            = delete;
-    ActionHandle& operator=(const ActionHandle&) = delete;
-
-    // The pool relocates slots only when growing; moved-from slots are destroyed.
-    ActionHandle(ActionHandle&&) noexcept = default;
-
-    // Retire the target and move out its actions before resetting a live slot.
-    void reset()
-    {
-        target                = nullptr;
-        currentAction         = nullptr;
-        actionIndex           = 0;
-        prev                  = kInvalidIndex;
-        next                  = kInvalidIndex;
-        currentActionSalvaged = false;
-        paused                = false;
-        wavePending           = false;
-        actions.clear();
-        actionWaves.clear();
-    }
+    ActionHandle()                                   = default;
+    ActionHandle(const ActionHandle&)                = delete;
+    ActionHandle& operator=(const ActionHandle&)     = delete;
+    ActionHandle(ActionHandle&&) noexcept            = default;
+    ActionHandle& operator=(ActionHandle&&) noexcept = default;
 };
 /**
  * @endcond
@@ -217,34 +203,22 @@ public:
     virtual void update(float dt);
 
 protected:
-    static constexpr uint32_t kInvalidIndex = ActionHandle::kInvalidIndex;
-    // Limit extra batches so callbacks cannot keep the current frame running indefinitely.
-    static constexpr uint32_t kMaxSameFrameWaves = 8;
+    using TargetPool                        = TargetWavePool<Node, ActionHandle>;
+    static constexpr uint32_t kInvalidIndex = TargetPool::kInvalidIndex;
 
-    uint32_t allocateTargetSlot(Node* target, bool paused);
-    void unlinkAndFreeSlot(uint32_t slotIdx);
     void retireTargetSlot(uint32_t slotIdx);
-    void removeTargetSlot(uint32_t slotIdx);
     bool removeActionAtIndex(ssize_t index, uint32_t slotIdx);
     void reserveActionCapacity(ActionHandle& element);
     void stepTargetSlot(uint32_t slotIdx, float dt, uint32_t execWave, bool exactWave);
-    void flushDeadSlots();
+    void releaseDeferredNodes();
 
 protected:
-    std::vector<ActionHandle> _pool;
-    tlx::hash_map<const Node*, uint32_t> _targetMap;
-    tlx::pod_vector<uint32_t> _pendingTargets;
-    tlx::pod_vector<uint32_t> _deadSlots;
+    TargetPool _targets;
     tlx::pod_vector<Node*> _deferredReleaseNodes;
-    uint32_t _head        = kInvalidIndex;
-    uint32_t _tail        = kInvalidIndex;
-    uint32_t _freeHead    = kInvalidIndex;
-    uint32_t _nextWave    = 1;  // Batch ID assigned to newly registered actions.
-    uint32_t _updateDepth = 0;
 
 private:
-    template <class Match>
-    void removeActionsMatching(Node* target, const Match& matches, bool onlyFirst = false);
+    template <class MatchFn>
+    void removeActionsMatching(Node* target, const MatchFn& matchFn, bool onlyFirst = false);
 };
 
 // end of actions group
