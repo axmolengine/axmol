@@ -47,6 +47,13 @@ THE SOFTWARE.
 #if defined(_WIN32)
 #    include "ntcvt/ntcvt.hpp"
 #    include "yasio/string_view.hpp"
+#else
+#    include <sys/types.h>
+#    include <errno.h>
+
+#    if (AX_TARGET_PLATFORM != AX_PLATFORM_ANDROID) && !defined(AX_TARGET_OS_TVOS)
+#        include <ftw.h>
+#    endif
 #endif
 
 #include "pugixml/pugixml.hpp"
@@ -1160,15 +1167,6 @@ int64_t FileUtils::getFileSize(std::string_view filepath) const
 
 #else
 // default implements for unix like os
-#    include <sys/types.h>
-#    include <errno.h>
-#    include <dirent.h>
-
-// android doesn't have ftw.h
-#    if (AX_TARGET_PLATFORM != AX_PLATFORM_ANDROID)
-#        include <ftw.h>
-#    endif
-
 bool FileUtils::isDirectoryExistInternal(std::string_view dirPath) const
 {
     struct stat st;
@@ -1205,9 +1203,9 @@ bool FileUtils::createDirectories(std::string_view path) const
     return !fail;
 }
 
+#    if (AX_TARGET_PLATFORM != AX_PLATFORM_ANDROID) && !defined(AX_TARGET_OS_TVOS)
 namespace
 {
-#    if (AX_TARGET_PLATFORM != AX_PLATFORM_ANDROID)
 int unlink_cb(const char* fpath, const struct stat* sb, int typeflag, struct FTW* ftwbuf)
 {
     int rv = remove(fpath);
@@ -1217,31 +1215,18 @@ int unlink_cb(const char* fpath, const struct stat* sb, int typeflag, struct FTW
 
     return rv;
 }
-#    endif
 }  // namespace
+#    endif
 
 bool FileUtils::removeDirectory(std::string_view path) const
 {
-#    if !defined(AX_TARGET_OS_TVOS)
-
-#        if (AX_TARGET_PLATFORM != AX_PLATFORM_ANDROID)
-    if (nftw(path.data(), unlink_cb, 64, FTW_DEPTH | FTW_PHYS) == -1)
-        return false;
-    else
-        return true;
-#        else
-    std::string command = "rm -r \""s;
-    // Path may include space.
-    command.append(path).append("\"", 1);
-    if (system(command.c_str()) >= 0)
-        return true;
-    else
-        return false;
-#        endif  // (AX_TARGET_PLATFORM != AX_PLATFORM_ANDROID)
-
+#    if (AX_TARGET_PLATFORM != AX_PLATFORM_ANDROID) && !defined(AX_TARGET_OS_TVOS)
+    return ::nftw(path.data(), unlink_cb, 64, FTW_DEPTH | FTW_PHYS) != -1;
 #    else
-    return false;
-#    endif  // !defined(AX_TARGET_OS_TVOS)
+    std::error_code ec;
+    auto n = stdfs::remove_all(path, ec);
+    return !ec && n > 0;
+#    endif
 }
 
 bool FileUtils::removeFile(std::string_view path) const
