@@ -41,7 +41,7 @@ $pwsh_ver = $PSVersionTable.PSVersion.ToString()
 
 # tool usage
 $tool_usage = @'
-axmol-{0} console: A command line tool for axmol engine.
+axmol-{0} console: A command line tool for Axmol.
 
 Using PowerShell {1}
 
@@ -52,9 +52,9 @@ Available commands:
         run          Compiles, deploy and run project on the target.
         source-lint  Lint axmol source files (UTF-8 BOM & cstd headers).
         clang-format Format source files using clang-format.
-        genbindings  Generate Lua bindings for axmol engine.
-        build-docs   Build axmol documentation.
-        publish      Publish axmol release.
+        genbindings  Generate Lua bindings for Axmol.
+        build-docs   Build Axmol documentation.
+        publish      Publish Axmol release.
 
 Available arguments:
         -h           Show this help information.

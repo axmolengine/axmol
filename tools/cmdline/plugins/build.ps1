@@ -85,7 +85,7 @@ if (Test-Path (Join-Path $AX_ROOT 'axmol/axmolver.h.in') -PathType Leaf) {
     $env:AX_ROOT = $AX_ROOT
 }
 else {
-    throw "The axmol engine incompleted"
+    throw "Axmol is incompleted"
 }
 
 # 1k/1kiss.ps1
@@ -166,8 +166,8 @@ if (!$proj_dir) { throw "The directory $source_proj_dir doesn't contains CMakeLi
 $proj_name = (Get-Item $proj_dir).BaseName
 
 # Auto-detect cmake target if not specified:
-# - Non-Axmol engine project: use project name as target
-# - Axmol engine project: use 'axmol-sdk' (engine + enabled extensions)
+# - Non-Axmol project: use project name as target
+# - Axmol project: use 'axmol-sdk' (engine + enabled extensions)
 # Store the inferred target in options.t for use by the main script (1kiss.ps1)
 if (!$cmake_target) {
     if (!$is_axmol_engine) {
