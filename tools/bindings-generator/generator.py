@@ -1214,7 +1214,8 @@ class NativeClass(object):
                 self.public_fields.append(NativeField(cursor))
         elif cursor.kind == cindex.CursorKind.CXX_ACCESS_SPEC_DECL:
             self._current_visibility = cursor.access_specifier
-        elif cursor.kind == cindex.CursorKind.CXX_METHOD and get_availability(cursor) != AvailabilityKind.DEPRECATED:
+        elif (cursor.kind == cindex.CursorKind.CXX_METHOD and not cursor.is_deleted_method()
+              and get_availability(cursor) != AvailabilityKind.DEPRECATED):
             # skip if variadic
             if self._current_visibility == cindex.AccessSpecifier.PUBLIC and not cursor.type.is_function_variadic():
                 m = NativeFunction(cursor)
