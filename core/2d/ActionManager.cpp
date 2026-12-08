@@ -34,83 +34,217 @@ THE SOFTWARE.
 #include "base/Scheduler.h"
 #include "base/Macros.h"
 
+#include <utility>
+
 namespace ax
 {
 //
 // singleton stuff
 //
 
-ActionManager::ActionManager() : _currentTarget(nullptr), _currentTargetSalvaged(false) {}
+ActionManager::ActionManager() = default;
 
 ActionManager::~ActionManager()
 {
     AXLOGV("deallocing ActionManager: {}", fmt::ptr(this));
 
     removeAllActions();
+    flushDeadSlots();
 }
 
 // private
+uint32_t ActionManager::allocateTargetSlot(Node* target, bool paused)
+{
+    uint32_t slotIdx;
+    if (_freeHead != kInvalidIndex)
+    {
+        slotIdx   = _freeHead;
+        _freeHead = _pool[slotIdx].next;
+    }
+    else
+    {
+        slotIdx = static_cast<uint32_t>(_pool.size());
+        _pool.emplace_back();
+    }
+
+    auto& slot  = _pool[slotIdx];
+    slot.target = target;
+    slot.paused = paused;
+    slot.prev   = _tail;
+    slot.next   = kInvalidIndex;
+
+    if (_tail != kInvalidIndex)
+        _pool[_tail].next = slotIdx;
+    else
+        _head = slotIdx;
+    _tail = slotIdx;
+
+    _targetMap.emplace(target, slotIdx);
+    target->retain();
+
+    return slotIdx;
+}
+
+void ActionManager::unlinkAndFreeSlot(uint32_t slotIdx)
+{
+    auto& slot = _pool[slotIdx];
+    if (slot.prev != kInvalidIndex)
+        _pool[slot.prev].next = slot.next;
+    else
+        _head = slot.next;
+
+    if (slot.next != kInvalidIndex)
+        _pool[slot.next].prev = slot.prev;
+    else
+        _tail = slot.prev;
+
+    slot.reset();
+    slot.next = _freeHead;
+    _freeHead = slotIdx;
+}
+
+void ActionManager::retireTargetSlot(uint32_t slotIdx)
+{
+    auto& slot   = _pool[slotIdx];
+    Node* target = slot.target;
+    if (target == nullptr)
+        return;
+
+    // Remove from lookup map first so re-entrant calls (e.g. ~Node() -> stopAllActions())
+    // immediately observe the target as absent.
+    _targetMap.erase(target);
+    slot.target      = nullptr;
+    slot.wavePending = false;
+
+    Vector<Action*> actionsToRelease = std::move(slot.actions);
+    slot.actionWaves.clear();
+
+    if (_updateDepth > 0)
+    {
+        // Keep the slot in the intrusive index list as a tombstone until outermost update() exits,
+        // and defer target->release() so active callbacks/cleanup on the stack keep target alive.
+        _deadSlots.push_back(slotIdx);
+        _deferredReleaseNodes.push_back(target);
+    }
+    else
+    {
+        unlinkAndFreeSlot(slotIdx);
+        actionsToRelease.clear();
+        target->release();
+    }
+}
+
+void ActionManager::removeTargetSlot(uint32_t slotIdx)
+{
+    auto& slot = _pool[slotIdx];
+    if (slot.currentAction != nullptr && !slot.currentActionSalvaged && slot.actions.contains(slot.currentAction))
+    {
+        slot.currentAction->retain();
+        slot.currentActionSalvaged = true;
+    }
+
+    retireTargetSlot(slotIdx);
+}
+
+void ActionManager::flushDeadSlots()
+{
+    if (!_deadSlots.empty())
+    {
+        for (uint32_t slotIdx : _deadSlots)
+        {
+            unlinkAndFreeSlot(slotIdx);
+        }
+        _deadSlots.clear();
+    }
+
+    if (!_deferredReleaseNodes.empty())
+    {
+        axstd::pod_vector<Node*> nodesToRelease;
+        nodesToRelease.swap(_deferredReleaseNodes);
+        for (Node* node : nodesToRelease)
+        {
+            node->release();
+        }
+    }
+}
+
 void ActionManager::reserveActionCapacity(ActionHandle& element)
 {
     // 4 actions per Node by default
     if (!element.actions.capacity())
     {
         element.actions.reserve(4);
+        element.actionWaves.reserve(4);
     }
     else if (element.actions.size() == element.actions.capacity())
     {
-        element.actions.reserve(element.actions.size() * 2);
+        const auto newCap = element.actions.size() * 2;
+        element.actions.reserve(newCap);
+        element.actionWaves.reserve(static_cast<size_t>(newCap));
     }
 }
-void ActionManager::removeActionAtIndex(ssize_t index,
-                                        ActionHandle& element,
-                                        std::unordered_map<Node*, ActionHandle>::iterator actionIt)
+
+bool ActionManager::removeActionAtIndex(ssize_t index, uint32_t slotIdx)
 {
-    Action* action = static_cast<Action*>(element.actions[index]);
+    auto& slot     = _pool[slotIdx];
+    Action* action = slot.actions[index];
 
-    if (action == element.currentAction && (!element.currentActionSalvaged))
+    if (action == slot.currentAction && (!slot.currentActionSalvaged))
     {
-        element.currentAction->retain();
-        element.currentActionSalvaged = true;
+        slot.currentAction->retain();
+        slot.currentActionSalvaged = true;
     }
-
-    element.actions.erase(index);
 
     // update actionIndex in case we are in tick. looping over the actions
-    if (element.actionIndex >= index)
+    if (slot.actionIndex >= index)
     {
-        element.actionIndex--;
+        slot.actionIndex--;
     }
 
-    if (element.actions.empty())
+    // Hold a reference across Vector::erase(index), which calls release() before _data.erase(),
+    // so ~Action() cannot observe mismatched actions/actionWaves or re-enter mid-erase.
+    action->retain();
+    slot.actionWaves.erase(slot.actionWaves.begin() + index);
+    slot.actions.erase(index);
+
+    bool retired          = false;
+    Node* targetToRelease = nullptr;
+    if (_pool[slotIdx].target != nullptr && _pool[slotIdx].actions.empty())
     {
-        if (_currentTarget == &element)
+        retired = true;
+        if (_updateDepth == 0)
         {
-            _currentTargetSalvaged = true;
+            targetToRelease = _pool[slotIdx].target;
+            targetToRelease->retain();
         }
-        else
-        {
-            eraseTargetActionHandle(actionIt);
-        }
+        retireTargetSlot(slotIdx);
     }
+
+    action->release();
+    if (targetToRelease != nullptr)
+    {
+        targetToRelease->release();
+    }
+    return retired;
 }
+
 // pause / resume
 
 void ActionManager::pauseTarget(Node* target)
 {
-    auto it = _targets.find(target);
-    if (it != _targets.end())
+    auto it = _targetMap.find(target);
+    if (it != _targetMap.end())
     {
-        it->second.paused = true;
+        _pool[it->second].paused = true;
     }
 }
 
 void ActionManager::resumeTarget(Node* target)
 {
-    auto it = _targets.find(target);
-    if (it != _targets.end())
+    auto it = _targetMap.find(target);
+    if (it != _targetMap.end())
     {
-        it->second.paused = false;
+        _pool[it->second].paused = false;
     }
 }
 
@@ -118,10 +252,14 @@ Vector<Node*> ActionManager::pauseAllRunningActions()
 {
     Vector<Node*> idsWithActions;
 
-    for (auto& [target, element] : _targets)
+    for (uint32_t idx = _head; idx != kInvalidIndex; idx = _pool[idx].next)
     {
-        element.paused = true;
-        idsWithActions.pushBack(const_cast<Node*>(target));
+        auto& slot = _pool[idx];
+        if (slot.target != nullptr && !slot.paused)
+        {
+            slot.paused = true;
+            idsWithActions.pushBack(slot.target);
+        }
     }
 
     return idsWithActions;
@@ -144,19 +282,29 @@ void ActionManager::addAction(Action* action, Node* target, bool paused)
     if (action == nullptr || target == nullptr)
         return;
 
-    auto actionIt = _targets.find(target);
-    if (actionIt == _targets.end())
+    uint32_t slotIdx;
+    auto it = _targetMap.find(target);
+    if (it == _targetMap.end())
     {
-        actionIt                = _targets.emplace(target, ActionHandle{}).first;
-        actionIt->second.paused = paused;
-        target->retain();
+        slotIdx = allocateTargetSlot(target, paused);
+    }
+    else
+    {
+        slotIdx = it->second;
     }
 
-    auto& actionHandle = actionIt->second;
+    auto& actionHandle = _pool[slotIdx];
     reserveActionCapacity(actionHandle);
 
     AXASSERT(!actionHandle.actions.contains(action), "action already be added!");
     actionHandle.actions.pushBack(action);
+    actionHandle.actionWaves.push_back(_nextWave);
+
+    if (_updateDepth > 0 && !actionHandle.wavePending)
+    {
+        actionHandle.wavePending = true;
+        _pendingTargets.push_back(slotIdx);
+    }
 
     action->startWithTarget(target);
 }
@@ -165,8 +313,21 @@ void ActionManager::addAction(Action* action, Node* target, bool paused)
 
 void ActionManager::removeAllActions()
 {
-    for (auto actionIt = _targets.begin(); actionIt != _targets.end();)
-        removeTargetActionHandle(actionIt);
+    if (_updateDepth == 0)
+    {
+        while (_head != kInvalidIndex)
+        {
+            removeTargetSlot(_head);
+        }
+    }
+    else
+    {
+        for (uint32_t idx = _head; idx != kInvalidIndex; idx = _pool[idx].next)
+        {
+            if (_pool[idx].target != nullptr)
+                removeTargetSlot(idx);
+        }
+    }
 }
 
 void ActionManager::removeAllActionsFromTarget(Node* target)
@@ -177,36 +338,9 @@ void ActionManager::removeAllActionsFromTarget(Node* target)
         return;
     }
 
-    auto actionIt = _targets.find(target);
-    if (actionIt != _targets.end())
-        removeTargetActionHandle(actionIt);
-}
-
-void ActionManager::removeTargetActionHandle(std::unordered_map<Node*, ActionHandle>::iterator& actionIt)
-{
-    auto& element = actionIt->second;
-    if (element.actions.contains(element.currentAction) && !element.currentActionSalvaged)
-    {
-        element.currentAction->retain();
-        element.currentActionSalvaged = true;
-    }
-
-    element.actions.clear();
-    if (_currentTarget == &element)
-    {
-        _currentTargetSalvaged = true;
-        ++actionIt;
-    }
-    else
-    {
-        eraseTargetActionHandle(actionIt);
-    }
-}
-
-void ActionManager::eraseTargetActionHandle(std::unordered_map<Node*, ActionHandle>::iterator& actionIt)
-{
-    actionIt->first->release();
-    actionIt = _targets.erase(actionIt);
+    auto it = _targetMap.find(target);
+    if (it != _targetMap.end())
+        removeTargetSlot(it->second);
 }
 
 void ActionManager::removeAction(Action* action)
@@ -217,14 +351,43 @@ void ActionManager::removeAction(Action* action)
         return;
     }
 
-    Object* target   = action->getOriginalTarget();
-    auto actionIt = _targets.find(static_cast<Node*>(target));
-    if (actionIt != _targets.end())
+    Object* target = action->getOriginalTarget();
+    auto it        = _targetMap.find(static_cast<Node*>(target));
+    if (it != _targetMap.end())
     {
-        auto i = actionIt->second.actions.getIndex(action);
+        const uint32_t slotIdx = it->second;
+        auto i                 = _pool[slotIdx].actions.getIndex(action);
         if (i != AX_INVALID_INDEX)
         {
-            removeActionAtIndex(i, actionIt->second, actionIt);
+            removeActionAtIndex(i, slotIdx);
+        }
+    }
+}
+
+template <class Match>
+void ActionManager::removeActionsMatching(Node* target, const Match& matches, bool onlyFirst)
+{
+    AXASSERT(target != nullptr, "target can't be nullptr!");
+    if (target == nullptr)
+        return;
+
+    auto it = _targetMap.find(target);
+    if (it == _targetMap.end())
+        return;
+
+    const auto slotIdx = it->second;
+    // Removing an action can invoke its destructor, so re-read the slot by index.
+    for (ssize_t i = 0; _pool[slotIdx].target == target && i < _pool[slotIdx].actions.size();)
+    {
+        auto action = _pool[slotIdx].actions[i];
+        if (matches(action) && action->getOriginalTarget() == target)
+        {
+            if (removeActionAtIndex(i, slotIdx) || onlyFirst)
+                break;
+        }
+        else
+        {
+            ++i;
         }
     }
 }
@@ -232,107 +395,31 @@ void ActionManager::removeAction(Action* action)
 void ActionManager::removeActionByTag(int tag, Node* target)
 {
     AXASSERT(tag != Action::INVALID_TAG, "Invalid tag value!");
-    AXASSERT(target != nullptr, "target can't be nullptr!");
-    if (target == nullptr)
-    {
-        return;
-    }
-
-    auto actionIt = _targets.find(target);
-    if (actionIt != _targets.end())
-    {
-        auto& element = actionIt->second;
-        auto limit    = element.actions.size();
-        for (int i = 0; i < limit; ++i)
-        {
-            Action* action = static_cast<Action*>(element.actions[i]);
-
-            if (action->getTag() == (int)tag && action->getOriginalTarget() == target)
-            {
-                removeActionAtIndex(i, element, actionIt);
-                break;
-            }
-        }
-    }
+    removeActionsMatching(target, [tag](const Action* action) { return action->getTag() == tag; }, true);
 }
 
 void ActionManager::removeAllActionsByTag(int tag, Node* target)
 {
     AXASSERT(tag != Action::INVALID_TAG, "Invalid tag value!");
-    AXASSERT(target != nullptr, "target can't be nullptr!");
-    if (target == nullptr)
-    {
-        return;
-    }
-
-    auto actionIt = _targets.find(target);
-    if (actionIt != _targets.end())
-    {
-        auto& element = actionIt->second;
-        auto limit    = element.actions.size();
-        for (int i = 0; i < limit;)
-        {
-            Action* action = static_cast<Action*>(element.actions[i]);
-
-            if (action->getTag() == (int)tag && action->getOriginalTarget() == target)
-            {
-                removeActionAtIndex(i, element, actionIt);
-                --limit;
-            }
-            else
-            {
-                ++i;
-            }
-        }
-    }
+    removeActionsMatching(target, [tag](const Action* action) { return action->getTag() == tag; });
 }
 
 void ActionManager::removeActionsByFlags(unsigned int flags, Node* target)
 {
-    if (flags == 0)
-    {
-        return;
-    }
-    AXASSERT(target != nullptr, "target can't be nullptr!");
-    if (target == nullptr)
-    {
-        return;
-    }
-
-    auto actionIt = _targets.find(target);
-    if (actionIt != _targets.end())
-    {
-        auto& element = actionIt->second;
-        auto limit    = element.actions.size();
-        for (int i = 0; i < limit;)
-        {
-            Action* action = static_cast<Action*>(element.actions[i]);
-
-            if ((action->getFlags() & flags) != 0 && action->getOriginalTarget() == target)
-            {
-                removeActionAtIndex(i, element, actionIt);
-                --limit;
-            }
-            else
-            {
-                ++i;
-            }
-        }
-    }
+    if (flags != 0)
+        removeActionsMatching(target, [flags](const Action* action) { return (action->getFlags() & flags) != 0; });
 }
 
 // get
 
-// FIXME: Passing "const O *" instead of "const O&" because HASH_FIND_IT requires the address of a pointer
-// and, it is not possible to get the address of a reference
 Action* ActionManager::getActionByTag(int tag, const Node* target) const
 {
     AXASSERT(tag != Action::INVALID_TAG, "Invalid tag value!");
 
-    auto it = _targets.find(const_cast<Node*>(target));
-    if (it != _targets.end())
+    auto it = _targetMap.find(target);
+    if (it != _targetMap.end())
     {
-        auto& actions = it->second.actions;
+        const auto& actions = _pool[it->second].actions;
         if (!actions.empty())
         {
             for (auto action : actions)
@@ -346,34 +433,28 @@ Action* ActionManager::getActionByTag(int tag, const Node* target) const
     return nullptr;
 }
 
-// FIXME: Passing "const O *" instead of "const O&" because HASH_FIND_IT requires the address of a pointer
-// and, it is not possible to get the address of a reference
 ssize_t ActionManager::getNumberOfRunningActionsInTarget(const Node* target) const
 {
-    auto it = _targets.find(const_cast<Node*>(target));
-    return (it != _targets.end()) ? it->second.actions.size() : 0;
+    auto it = _targetMap.find(target);
+    return (it != _targetMap.end()) ? _pool[it->second].actions.size() : 0;
 }
 
-// FIXME: Passing "const O *" instead of "const O&" because HASH_FIND_IT requires the address of a pointer
-// and, it is not possible to get the address of a reference
 size_t ActionManager::getNumberOfRunningActionsInTargetByTag(const Node* target, int tag)
 {
     AXASSERT(tag != Action::INVALID_TAG, "Invalid tag value!");
 
-    auto it = _targets.find(const_cast<Node*>(target));
-    if (it == _targets.end())
+    auto it = _targetMap.find(target);
+    if (it == _targetMap.end())
         return 0;
 
-    auto& actions = it->second.actions;
+    const auto& actions = _pool[it->second].actions;
 
     if (actions.empty())
         return 0;
 
-    int count  = 0;
-    auto limit = actions.size();
-    for (int i = 0; i < limit; ++i)
+    size_t count = 0;
+    for (auto action : actions)
     {
-        auto action = actions[i];
         if (action->getTag() == tag)
             ++count;
     }
@@ -384,74 +465,140 @@ size_t ActionManager::getNumberOfRunningActionsInTargetByTag(const Node* target,
 ssize_t ActionManager::getNumberOfRunningActions() const
 {
     ssize_t count = 0;
-    for (auto& [_, element] : _targets)
-        count += element.actions.size();
+    for (uint32_t idx = _head; idx != kInvalidIndex; idx = _pool[idx].next)
+    {
+        const auto& slot = _pool[idx];
+        if (slot.target != nullptr)
+            count += slot.actions.size();
+    }
     return count;
 }
 
 // main loop
-void ActionManager::update(float dt)
+
+void ActionManager::stepTargetSlot(uint32_t slotIdx, float dt, uint32_t execWave, bool exactWave)
 {
-    for (auto actionIt = _targets.begin(); actionIt != _targets.end();)
+    // The 'actions' array and '_pool' may change while inside this loop, so always re-index via slotIdx.
+    for (_pool[slotIdx].actionIndex = 0; _pool[slotIdx].target != nullptr && !_pool[slotIdx].paused &&
+                                         _pool[slotIdx].actionIndex < static_cast<int>(_pool[slotIdx].actions.size());
+         ++_pool[slotIdx].actionIndex)
     {
-        auto elt               = &actionIt->second;
-        _currentTarget         = elt;
-        _currentTargetSalvaged = false;
-
-        if (!_currentTarget->paused)
+        auto& slot       = _pool[slotIdx];
+        const uint32_t w = slot.actionWaves[slot.actionIndex];
+        if (exactWave ? (w != execWave) : (w > execWave))
         {
-            // The 'actions' MutableArray may change while inside this loop.
-            for (_currentTarget->actionIndex = 0; _currentTarget->actionIndex < _currentTarget->actions.size();
-                 _currentTarget->actionIndex++)
+            continue;
+        }
+
+        auto action = slot.actions[slot.actionIndex];
+
+        slot.currentAction         = action;
+        slot.currentActionSalvaged = false;
+
+        action->step(dt);
+
+        auto& slotAfter = _pool[slotIdx];
+        if (slotAfter.currentActionSalvaged)
+        {
+            // The currentAction told the node to remove it. To prevent the action from
+            // accidentally deallocating itself before finishing its step, we retained
+            // it. Now that step is done, it's safe to release it.
+            slotAfter.currentAction->release();
+        }
+        else if (slotAfter.target != nullptr && action->isDone())
+        {
+            action->stop();
+
+            auto& slotPostStop = _pool[slotIdx];
+            if (slotPostStop.currentActionSalvaged)
             {
-                _currentTarget->currentAction =
-                    static_cast<Action*>(_currentTarget->actions[_currentTarget->actionIndex]);
-                if (_currentTarget->currentAction == nullptr)
+                slotPostStop.currentAction->release();
+            }
+            else if (slotPostStop.target != nullptr)
+            {
+                // Make currentAction nullptr to prevent removeActionAtIndex from salvaging it.
+                slotPostStop.currentAction = nullptr;
+                const auto idxToRemove     = slotPostStop.actions.getIndex(action);
+                if (idxToRemove != AX_INVALID_INDEX)
                 {
-                    continue;
+                    removeActionAtIndex(idxToRemove, slotIdx);
                 }
-
-                _currentTarget->currentActionSalvaged = false;
-
-                _currentTarget->currentAction->step(dt);
-
-                if (_currentTarget->currentActionSalvaged)
-                {
-                    // The currentAction told the node to remove it. To prevent the action from
-                    // accidentally deallocating itself before finishing its step, we retained
-                    // it. Now that step is done, it's safe to release it.
-                    _currentTarget->currentAction->release();
-                }
-                else if (_currentTarget->currentAction->isDone())
-                {
-                    _currentTarget->currentAction->stop();
-
-                    Action* action = _currentTarget->currentAction;
-                    // Make currentAction nil to prevent removeAction from salvaging it.
-                    _currentTarget->currentAction = nullptr;
-                    removeAction(action);
-                }
-
-                _currentTarget->currentAction = nullptr;
             }
         }
 
-        // elt, at this moment, is still valid
-        // so it is safe to ask this here (issue #490)
-        // elt = (tHashElement*)(elt->hh.next);
-
-        // only delete currentTarget if no actions were scheduled during the cycle (issue #481)
-        // if some node reference 'target', it's reference count >= 2 (issues #14050)
-        if ((_currentTargetSalvaged && _currentTarget->actions.empty()) || actionIt->first->getReferenceCount() == 1)
-        {
-            eraseTargetActionHandle(actionIt);
-        }
-        else
-            ++actionIt;
+        _pool[slotIdx].currentAction = nullptr;
     }
 
-    // issue #635
-    _currentTarget = nullptr;
+    // Retire targets no longer owned outside the manager (issue #14050).
+    if (auto target = _pool[slotIdx].target; target != nullptr && target->getReferenceCount() == 1)
+        retireTargetSlot(slotIdx);
 }
 
+void ActionManager::update(float dt)
+{
+    if (_updateDepth == 0 && _nextWave >= 0xFFFFFF00u)
+    {
+        for (auto& slot : _pool)
+        {
+            for (auto& w : slot.actionWaves)
+                w = 0;
+        }
+        _nextWave = 1;
+    }
+
+    ++_updateDepth;
+
+    // Wave 0: step all actions registered before this update()
+    const uint32_t wave0     = _nextWave++;
+    const uint32_t wave0Tail = _tail;
+    for (uint32_t idx = _head; idx != kInvalidIndex;)
+    {
+        const bool atWave0Tail = (idx == wave0Tail);
+        if (_pool[idx].target != nullptr)
+            stepTargetSlot(idx, dt, wave0, false);
+        if (atWave0Tail)
+            break;
+        idx = _pool[idx].next;
+    }
+
+    // Wave 1..K: drain actions added during update() within the same frame so batches synchronize
+    // regardless of target traversal order, without delaying _firstTick or ActionInstant to next frame.
+    uint32_t extraWaves = 0;
+    while (!_pendingTargets.empty() && extraWaves < kMaxSameFrameWaves)
+    {
+        ++extraWaves;
+        axstd::pod_vector<uint32_t> waveTargets;
+        waveTargets.swap(_pendingTargets);
+
+        for (uint32_t idx : waveTargets)
+        {
+            _pool[idx].wavePending = false;
+        }
+
+        const uint32_t execWave = _nextWave++;
+        for (uint32_t idx : waveTargets)
+        {
+            if (_pool[idx].target != nullptr)
+                stepTargetSlot(idx, dt, execWave, true);
+        }
+    }
+
+    if (!_pendingTargets.empty())
+    {
+        AXLOGW("ActionManager::update reached max same-frame wave limit ({}); remaining newly added actions "
+               "will start on the next frame.",
+               kMaxSameFrameWaves);
+        for (uint32_t idx : _pendingTargets)
+        {
+            _pool[idx].wavePending = false;
+        }
+        _pendingTargets.clear();
+    }
+
+    if (--_updateDepth == 0)
+    {
+        flushDeadSlots();
+    }
 }
+
+}  // namespace ax

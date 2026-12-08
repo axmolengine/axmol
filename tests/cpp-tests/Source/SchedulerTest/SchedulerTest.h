@@ -364,10 +364,10 @@ public:
     void update(float dt) override;
 };
 
-class SchedulerRemoveAllFunctionsToBePerformedInCocosThread : public SchedulerTestLayer
+class SchedulerClearPendingTasks : public SchedulerTestLayer
 {
 public:
-    CREATE_FUNC(SchedulerRemoveAllFunctionsToBePerformedInCocosThread);
+    CREATE_FUNC(SchedulerClearPendingTasks);
 
     virtual std::string title() const override;
     virtual std::string subtitle() const override;

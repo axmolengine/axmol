@@ -81,6 +81,10 @@ void Timer::update(float dt)
         }
         _timesExecuted += 1;  // important to increment before call trigger
         trigger(_delay);
+        // A callback may cancel this timer or reinitialize it (_elapsed == -1).
+        // Do not advance the new schedule or cancel its same-key replacement.
+        if (_aborted || _elapsed == -1)
+            return;
         _elapsed  = _elapsed - _delay;
         _useDelay = false;
         // after delay, the rest time should compare with interval
@@ -97,6 +101,8 @@ void Timer::update(float dt)
     {
         _timesExecuted += 1;  // important to increment before call trigger
         trigger(interval);
+        if (_aborted || _elapsed == -1)
+            return;
         _elapsed -= interval;
 
         if (isExhausted())
@@ -218,8 +224,6 @@ const int Scheduler::PRIORITY_NON_SYSTEM_MIN = PRIORITY_SYSTEM + 1;
 
 Scheduler::Scheduler()
     : _timeScale(1.0f)
-    , _currentTarget(nullptr)
-    , _currentTargetSalvaged(false)
     , _indexMapLocked(false)
 #if AX_ENABLE_SCRIPT_BINDING
     , _scriptHandlerEntries(20)
@@ -232,6 +236,123 @@ Scheduler::Scheduler()
 Scheduler::~Scheduler()
 {
     unscheduleAll();
+    flushDeadTimerSlots();
+}
+
+uint32_t Scheduler::allocateTimerSlot(void* target, bool paused)
+{
+    uint32_t slotIdx;
+    if (_timerFreeHead != kInvalidIndex)
+    {
+        slotIdx        = _timerFreeHead;
+        _timerFreeHead = _timerPool[slotIdx].next;
+    }
+    else
+    {
+        slotIdx = static_cast<uint32_t>(_timerPool.size());
+        _timerPool.emplace_back();
+    }
+
+    auto& slot  = _timerPool[slotIdx];
+    slot.target = target;
+    slot.paused = paused;
+    slot.prev   = _timerTail;
+    slot.next   = kInvalidIndex;
+
+    if (_timerTail != kInvalidIndex)
+        _timerPool[_timerTail].next = slotIdx;
+    else
+        _timerHead = slotIdx;
+    _timerTail = slotIdx;
+
+    _timerTargetMap.emplace(target, slotIdx);
+    return slotIdx;
+}
+
+void Scheduler::unlinkAndFreeTimerSlot(uint32_t slotIdx)
+{
+    auto& slot = _timerPool[slotIdx];
+    if (slot.prev != kInvalidIndex)
+        _timerPool[slot.prev].next = slot.next;
+    else
+        _timerHead = slot.next;
+
+    if (slot.next != kInvalidIndex)
+        _timerPool[slot.next].prev = slot.prev;
+    else
+        _timerTail = slot.prev;
+
+    slot.reset();
+    slot.next      = _timerFreeHead;
+    _timerFreeHead = slotIdx;
+}
+
+void Scheduler::retireTimerSlot(uint32_t slotIdx)
+{
+    auto& slot   = _timerPool[slotIdx];
+    void* target = slot.target;
+    if (target == nullptr)
+        return;
+
+    _timerTargetMap.erase(target);
+    slot.target      = nullptr;
+    slot.wavePending = false;
+
+    Vector<Timer*> timersToRelease = std::move(slot.timers);
+    slot.timerWaves.clear();
+
+    if (_timerUpdateDepth > 0)
+    {
+        _deadTimerSlots.push_back(slotIdx);
+    }
+    else
+    {
+        unlinkAndFreeTimerSlot(slotIdx);
+    }
+}
+
+void Scheduler::queueTimerSlot(uint32_t slotIdx)
+{
+    auto& slot = _timerPool[slotIdx];
+    if (_timerUpdateDepth > 0 && !slot.wavePending)
+    {
+        slot.wavePending = true;
+        _pendingTimerSlots.push_back(slotIdx);
+    }
+}
+
+void Scheduler::removeTimerAt(uint32_t slotIdx, ssize_t index)
+{
+    auto& slot = _timerPool[slotIdx];
+    auto timer = slot.timers[index];
+    if (timer == slot.currentTimer && !timer->isAborted())
+    {
+        timer->retain();  // stepTimerSlot releases it after the active callback returns.
+        timer->setAborted();
+    }
+
+    if (slot.timerIndex >= index)
+        --slot.timerIndex;
+
+    // Keep destruction from reentering the scheduler until both arrays and the slot are consistent.
+    timer->retain();
+    slot.timerWaves.erase(slot.timerWaves.begin() + index);
+    slot.timers.erase(index);
+    if (slot.timers.empty())
+        retireTimerSlot(slotIdx);
+    timer->release();
+}
+
+void Scheduler::flushDeadTimerSlots()
+{
+    if (!_deadTimerSlots.empty())
+    {
+        for (uint32_t slotIdx : _deadTimerSlots)
+        {
+            unlinkAndFreeTimerSlot(slotIdx);
+        }
+        _deadTimerSlots.clear();
+    }
 }
 
 void Scheduler::schedule(const ccSchedulerFunc& callback,
@@ -243,6 +364,96 @@ void Scheduler::schedule(const ccSchedulerFunc& callback,
     this->schedule(callback, target, interval, AX_REPEAT_FOREVER, 0.0f, paused, key);
 }
 
+namespace
+{
+template <class Match>
+ssize_t findTimer(const TimerHandle& slot, const Match& matches, bool skipExhausted)
+{
+    for (ssize_t i = 0; i < slot.timers.size(); ++i)
+    {
+        auto timer = slot.timers[i];
+        if ((!skipExhausted || !timer->isExhausted()) && matches(timer))
+            return i;
+    }
+    return -1;
+}
+
+auto matchTimer(std::string_view key)
+{
+    return [key](const Timer* timer) {
+        auto callback = dynamic_cast<const TimerTargetCallback*>(timer);
+        return callback && key == callback->getKey();
+    };
+}
+
+auto matchTimer(SEL_SCHEDULE selector)
+{
+    return [selector](const Timer* timer) {
+        auto entry = dynamic_cast<const TimerTargetSelector*>(timer);
+        return entry && selector == entry->getSelector();
+    };
+}
+}  // namespace
+
+template <class Match, class Create>
+void Scheduler::scheduleTimer(void* target,
+                              float interval,
+                              unsigned int repeat,
+                              float delay,
+                              bool paused,
+                              const Match& matches,
+                              const Create& create)
+{
+    AXASSERT(target, "Argument target must be non-nullptr");
+
+    auto it            = _timerTargetMap.find(target);
+    const auto slotIdx = it == _timerTargetMap.end() ? allocateTimerSlot(target, paused) : it->second;
+    auto& slot         = _timerPool[slotIdx];
+    AXASSERT(slot.paused == paused, "Timer target already has a different pause state");
+
+    if (slot.timers.empty())
+    {
+        slot.timers.reserve(10);
+        slot.timerWaves.reserve(10);
+    }
+    else if (auto index = findTimer(slot, matches, true); index >= 0)
+    {
+        AXLOGD("Scheduler#schedule. Reiniting timer with interval {:.4f}, repeat {}, delay {:.4f}", interval, repeat,
+               delay);
+        slot.timers[index]->setupTimerWithInterval(interval, repeat, delay);
+        // A reset, including a self-reset, gets the same initialization tick as a new timer.
+        slot.timerWaves[index] = _nextTimerWave;
+        queueTimerSlot(slotIdx);
+        return;
+    }
+
+    auto timer = create();
+    slot.timers.pushBack(timer);
+    slot.timerWaves.push_back(_nextTimerWave);
+    queueTimerSlot(slotIdx);
+    timer->release();
+}
+
+template <class Match>
+void Scheduler::unscheduleTimer(const void* target, const Match& matches)
+{
+    auto it = _timerTargetMap.find(target);
+    if (it != _timerTargetMap.end())
+    {
+        const auto slotIdx = it->second;
+        // A timer can cancel itself after its last callback, when it is already exhausted.
+        if (auto index = findTimer(_timerPool[slotIdx], matches, false); index >= 0)
+            removeTimerAt(slotIdx, index);
+    }
+}
+
+template <class Match>
+bool Scheduler::isTimerScheduled(const void* target, const Match& matches) const
+{
+    auto it = _timerTargetMap.find(target);
+    return it != _timerTargetMap.end() && findTimer(_timerPool[it->second], matches, true) >= 0;
+}
+
 void Scheduler::schedule(const ccSchedulerFunc& callback,
                          void* target,
                          float interval,
@@ -251,96 +462,18 @@ void Scheduler::schedule(const ccSchedulerFunc& callback,
                          bool paused,
                          std::string_view key)
 {
-    AXASSERT(target, "Argument target must be non-nullptr");
     AXASSERT(!key.empty(), "key should not be empty!");
-
-    auto timerIt = _timersMap.find(target);
-    if (timerIt == _timersMap.end())
-    {
-        timerIt = _timersMap.emplace(target, TimerHandle{}).first;
-
-        // Is this the 1st element ? Then set the pause level to all the selectors of this target
-        timerIt->second.paused = paused;
-    }
-    else
-    {
-        AXASSERT(timerIt->second.paused == paused, "element's paused should be paused!");
-    }
-
-    auto& timers = timerIt->second.timers;
-    if (timers.empty())
-    {
-        timers.reserve(10);
-    }
-    else
-    {
-        auto timerIt = std::find_if(timers.begin(), timers.end(), [&key](Timer* const itimer) {
-            TimerTargetCallback* timer = dynamic_cast<TimerTargetCallback*>(itimer);
-            return timer && !timer->isExhausted() && key == timer->getKey();
-        });
-        if (timerIt != timers.end())
-        {
-            AXLOGD("Scheduler#schedule. Reiniting timer with interval {:.4f}, repeat {}, delay {:.4f}", interval, repeat,
-                  delay);
-            (*timerIt)->setupTimerWithInterval(interval, repeat, delay);
-            return;
-        }
-    }
-
-    TimerTargetCallback* timer = new TimerTargetCallback();
-    timer->initWithCallback(this, callback, target, key, interval, repeat, delay);
-    timers.pushBack(timer);
-    timer->release();
+    scheduleTimer(target, interval, repeat, delay, paused, matchTimer(key), [&] {
+        auto timer = new TimerTargetCallback();
+        timer->initWithCallback(this, callback, target, key, interval, repeat, delay);
+        return timer;
+    });
 }
 
 void Scheduler::unschedule(std::string_view key, void* target)
 {
-    // explicit handle nil arguments when removing an object
-    if (target == nullptr || key.empty())
-    {
-        return;
-    }
-
-    auto timerIt = _timersMap.find(target);
-    if (timerIt != _timersMap.end())
-    {
-        auto& timerHandle = timerIt->second;
-        for (int i = 0; i < timerHandle.timers.size(); ++i)
-        {
-            TimerTargetCallback* timer = dynamic_cast<TimerTargetCallback*>(timerHandle.timers[i]);
-
-            if (timer && key == timer->getKey())
-            {
-                if (timer == timerHandle.currentTimer && (!timer->isAborted()))
-                {
-                    timer->retain();
-                    timer->setAborted();
-                }
-
-                timerHandle.timers.erase(i);
-
-                // update timerIndex in case we are in tick:, looping over the actions
-                if (timerHandle.timerIndex >= i)
-                {
-                    timerHandle.timerIndex--;
-                }
-
-                if (timerHandle.timers.empty())
-                {
-                    if (_currentTarget == &timerHandle)
-                    {
-                        _currentTargetSalvaged = true;
-                    }
-                    else
-                    {
-                        _timersMap.erase(timerIt);
-                    }
-                }
-
-                return;
-            }
-        }
-    }
+    if (target != nullptr && !key.empty())
+        unscheduleTimer(target, matchTimer(key));
 }
 
 void Scheduler::priorityIn(axstd::pod_vector<SchedHandle*>& list,
@@ -446,18 +579,7 @@ bool Scheduler::isScheduled(std::string_view key, const void* target) const
     AXASSERT(!key.empty(), "Argument key must not be empty");
     AXASSERT(target, "Argument target must be non-nullptr");
 
-    auto timerIt = _timersMap.find(const_cast<void*>(target));
-
-    if (timerIt == _timersMap.end())
-        return false;
-
-    auto&& timers    = timerIt->second.timers;
-    const bool found = !timers.empty() && std::find_if(timers.begin(), timers.end(), [&key](Timer* const itimer) {
-                                              auto timer = dynamic_cast<TimerTargetCallback*>(itimer);
-                                              return (timer && !timer->isExhausted() && key == timer->getKey());
-                                          }) != timers.end();
-
-    return found;
+    return isTimerScheduled(target, matchTimer(key));
 }
 
 void Scheduler::unscheduleUpdate(void* target)
@@ -470,7 +592,9 @@ void Scheduler::unscheduleUpdate(void* target)
     auto updateIt = _schedIndexMap.find(target);
     if (updateIt != _schedIndexMap.end())
     {
-        auto& sched = updateIt->second;
+        auto* sched = updateIt->second;
+        // Destroying the callback may schedule another update for the same target.
+        _schedIndexMap.erase(updateIt);
 
         if (!_indexMapLocked)
         {
@@ -482,8 +606,6 @@ void Scheduler::unscheduleUpdate(void* target)
             sched->markedForDeletion = true;
             _updateDeleteVector.emplace_back(sched);
         }
-
-        _schedIndexMap.erase(updateIt);
     }
 }
 
@@ -495,9 +617,20 @@ void Scheduler::unscheduleAll()
 void Scheduler::unscheduleAllWithMinPriority(int minPriority)
 {
     // Custom Selectors
-    for (auto timerIt = _timersMap.begin(); timerIt != _timersMap.end();)
+    if (_timerUpdateDepth == 0)
     {
-        unscheduleAllForTarget(timerIt);
+        while (_timerHead != kInvalidIndex)
+        {
+            unscheduleAllForSlot(_timerHead);
+        }
+    }
+    else
+    {
+        for (uint32_t idx = _timerHead; idx != kInvalidIndex; idx = _timerPool[idx].next)
+        {
+            if (_timerPool[idx].target != nullptr)
+                unscheduleAllForSlot(idx);
+        }
     }
 
     axstd::pod_vector<void*> targets;
@@ -552,34 +685,28 @@ void Scheduler::unscheduleAllForTarget(void* target)
     }
 
     // Custom Selectors
-    auto timerIt = _timersMap.find(target);
-    if (timerIt != _timersMap.end())
-        unscheduleAllForTarget(timerIt);
+    auto it = _timerTargetMap.find(target);
+    if (it != _timerTargetMap.end())
+        unscheduleAllForSlot(it->second);
     else
         unscheduleUpdate(target);
 }
 
-void Scheduler::unscheduleAllForTarget(std::unordered_map<void*, TimerHandle>::iterator& timerIt)
+void Scheduler::unscheduleAllForSlot(uint32_t slotIdx)
 {
-    auto const target = timerIt->first;
-    auto& timerHandle = timerIt->second;
-    if (timerHandle.timers.contains(timerHandle.currentTimer) && (!timerHandle.currentTimer->isAborted()))
+    auto& timerHandle  = _timerPool[slotIdx];
+    void* const target = timerHandle.target;
+    if (target == nullptr)
+        return;
+
+    if (timerHandle.currentTimer != nullptr && (!timerHandle.currentTimer->isAborted()) &&
+        timerHandle.timers.contains(timerHandle.currentTimer))
     {
         timerHandle.currentTimer->retain();
         timerHandle.currentTimer->setAborted();
     }
-    timerHandle.timers.clear();
 
-    if (_currentTarget == &timerHandle)
-    {
-        _currentTargetSalvaged = true;
-        ++timerIt;
-    }
-    else
-    {
-        timerIt = _timersMap.erase(timerIt);
-    }
-
+    retireTimerSlot(slotIdx);
     unscheduleUpdate(target);
 }
 
@@ -611,10 +738,10 @@ void Scheduler::resumeTarget(void* target)
     AXASSERT(target != nullptr, "target can't be nullptr!");
 
     // custom selectors
-    auto timerIt = _timersMap.find(target);
-    if (timerIt != _timersMap.end())
+    auto it = _timerTargetMap.find(target);
+    if (it != _timerTargetMap.end())
     {
-        timerIt->second.paused = false;
+        _timerPool[it->second].paused = false;
     }
 
     // update selector
@@ -630,10 +757,10 @@ void Scheduler::pauseTarget(void* target)
     AXASSERT(target != nullptr, "target can't be nullptr!");
 
     // custom selectors
-    auto timerIt = _timersMap.find(target);
-    if (timerIt != _timersMap.end())
+    auto it = _timerTargetMap.find(target);
+    if (it != _timerTargetMap.end())
     {
-        timerIt->second.paused = true;
+        _timerPool[it->second].paused = true;
     }
 
     // update selector
@@ -649,10 +776,10 @@ bool Scheduler::isTargetPaused(void* target)
     AXASSERT(target != nullptr, "target must be non nil");
 
     // Custom selectors
-    auto timerIt = _timersMap.find(target);
-    if (timerIt != _timersMap.end())
+    auto it = _timerTargetMap.find(target);
+    if (it != _timerTargetMap.end())
     {
-        return timerIt->second.paused;
+        return _timerPool[it->second].paused;
     }
 
     // We should check update selectors if target does not have custom selectors
@@ -675,10 +802,14 @@ std::set<void*> Scheduler::pauseAllTargetsWithMinPriority(int minPriority)
     std::set<void*> idsWithSelectors;
 
     // Custom Selectors
-    for (auto& [target, timerHandle] : _timersMap)
+    for (uint32_t idx = _timerHead; idx != kInvalidIndex; idx = _timerPool[idx].next)
     {
-        timerHandle.paused = true;
-        idsWithSelectors.insert(target);
+        auto& timerHandle = _timerPool[idx];
+        if (timerHandle.target != nullptr)
+        {
+            timerHandle.paused = true;
+            idsWithSelectors.insert(timerHandle.target);
+        }
     }
 
     // Updates selectors
@@ -782,54 +913,77 @@ void Scheduler::update(float dt)
     }
 
     // Iterate over all the custom selectors
-    for (auto it = _timersMap.begin(); it != _timersMap.end();)
+    if (_timerUpdateDepth == 0 && _nextTimerWave >= 0xFFFFFF00u)
     {
-        auto elt               = &it->second;
-        _currentTarget         = elt;
-        _currentTargetSalvaged = false;
-
-        if (!_currentTarget->paused)
+        for (auto& slot : _timerPool)
         {
-            // The 'timers' array may change while inside this loop
-            for (elt->timerIndex = 0; elt->timerIndex < elt->timers.size(); ++(elt->timerIndex))
-            {
-                elt->currentTimer = elt->timers[elt->timerIndex];
-                AXASSERT(!elt->currentTimer->isAborted(), "An aborted timer should not be updated");
-
-                elt->currentTimer->update(dt);
-
-                if (elt->currentTimer->isAborted())
-                {
-                    // The currentTimer told the remove itself. To prevent the timer from
-                    // accidentally deallocating itself before finishing its step, we retained
-                    // it. Now that step is done, it's safe to release it.
-                    elt->currentTimer->release();
-                }
-
-                elt->currentTimer = nullptr;
-            }
+            for (auto& w : slot.timerWaves)
+                w = 0;
         }
-
-        // only delete currentTarget if no actions were scheduled during the cycle (issue #481)
-        if (_currentTargetSalvaged && _currentTarget->timers.empty())
-        {
-            it = _timersMap.erase(it);
-        }
-        else
-            ++it;
+        _nextTimerWave = 1;
     }
 
-    // delete all updates that are removed in update
-    for (auto&& sched : _updateDeleteVector)
+    ++_timerUpdateDepth;
+
+    const uint32_t wave0     = _nextTimerWave++;
+    const uint32_t wave0Tail = _timerTail;
+    for (uint32_t idx = _timerHead; idx != kInvalidIndex;)
     {
+        const bool atWave0Tail = (idx == wave0Tail);
+        if (_timerPool[idx].target != nullptr)
+            stepTimerSlot(idx, dt, wave0, false);
+        if (atWave0Tail)
+            break;
+        idx = _timerPool[idx].next;
+    }
+
+    uint32_t extraWaves = 0;
+    while (!_pendingTimerSlots.empty() && extraWaves < kMaxSameFrameWaves)
+    {
+        ++extraWaves;
+        axstd::pod_vector<uint32_t> waveTargets;
+        waveTargets.swap(_pendingTimerSlots);
+
+        for (uint32_t idx : waveTargets)
+        {
+            _timerPool[idx].wavePending = false;
+        }
+
+        const uint32_t execWave = _nextTimerWave++;
+        for (uint32_t idx : waveTargets)
+        {
+            if (_timerPool[idx].target != nullptr)
+                stepTimerSlot(idx, dt, execWave, true);
+        }
+    }
+
+    if (!_pendingTimerSlots.empty())
+    {
+        AXLOGW("Scheduler::update reached max same-frame wave limit ({}); remaining newly scheduled timers "
+               "will initialize on the next frame.",
+               kMaxSameFrameWaves);
+        for (uint32_t idx : _pendingTimerSlots)
+        {
+            _timerPool[idx].wavePending = false;
+        }
+        _pendingTimerSlots.clear();
+    }
+
+    if (--_timerUpdateDepth == 0)
+    {
+        flushDeadTimerSlots();
+    }
+
+    // Destructors can append to this queue. Re-read its size and copy each pointer before deleting it.
+    for (size_t i = 0; i < _updateDeleteVector.size(); ++i)
+    {
+        auto sched = _updateDeleteVector[i];
         axstd::erase(*sched->owner, sched);
         delete sched;
     }
-
     _updateDeleteVector.clear();
 
     _indexMapLocked = false;
-    _currentTarget  = nullptr;
 
 #if AX_ENABLE_SCRIPT_BINDING
     //
@@ -874,6 +1028,39 @@ void Scheduler::update(float dt)
     }
 }
 
+void Scheduler::stepTimerSlot(uint32_t slotIdx, float dt, uint32_t execWave, bool exactWave)
+{
+    // The 'timers' array and '_timerPool' may change while inside this loop, so always re-index via slotIdx.
+    for (_timerPool[slotIdx].timerIndex = 0;
+         _timerPool[slotIdx].target != nullptr && !_timerPool[slotIdx].paused &&
+         _timerPool[slotIdx].timerIndex < static_cast<int>(_timerPool[slotIdx].timers.size());
+         ++_timerPool[slotIdx].timerIndex)
+    {
+        auto& slot       = _timerPool[slotIdx];
+        const uint32_t w = slot.timerWaves[slot.timerIndex];
+        if (exactWave ? (w != execWave) : (w > execWave))
+        {
+            continue;
+        }
+
+        Timer* timer = slot.timers[slot.timerIndex];
+        AXASSERT(!timer->isAborted(), "An aborted timer should not be updated");
+
+        slot.currentTimer = timer;
+        timer->update(dt);
+
+        if (timer->isAborted())
+        {
+            // The currentTimer told to remove itself. To prevent the timer from
+            // accidentally deallocating itself before finishing its step, we retained
+            // it. Now that step is done, it's safe to release it.
+            timer->release();
+        }
+
+        _timerPool[slotIdx].currentTimer = nullptr;
+    }
+}
+
 void Scheduler::schedule(SEL_SCHEDULE selector,
                          Object* target,
                          float interval,
@@ -881,46 +1068,11 @@ void Scheduler::schedule(SEL_SCHEDULE selector,
                          float delay,
                          bool paused)
 {
-    AXASSERT(target, "Argument target must be non-nullptr");
-
-    auto timerIt = _timersMap.find(target);
-
-    if (timerIt == _timersMap.end())
-    {
-        timerIt = _timersMap.emplace(target, TimerHandle{}).first;
-
-        // Is this the 1st element ? Then set the pause level to all the selectors of this target
-        timerIt->second.paused = paused;
-    }
-    else
-    {
-        AXASSERT(timerIt->second.paused == paused, "element's paused should be paused.");
-    }
-
-    auto&& timers = timerIt->second.timers;
-    if (timers.empty())
-    {
-        timers.reserve(10);
-    }
-    else
-    {
-        auto timerIt = std::find_if(timers.begin(), timers.end(), [selector](Timer* const itimer) {
-            TimerTargetSelector* timer = dynamic_cast<TimerTargetSelector*>(itimer);
-            return timer && !timer->isExhausted() && selector == timer->getSelector();
-        });
-        if (timerIt != timers.end())
-        {
-            AXLOGD("Scheduler#schedule. Reiniting timer with interval {:.4}, repeat {}, delay {:.4f}", interval, repeat,
-                  delay);
-            (*timerIt)->setupTimerWithInterval(interval, repeat, delay);
-            return;
-        }
-    }
-
-    TimerTargetSelector* timer = new TimerTargetSelector();
-    timer->initWithSelector(this, selector, target, interval, repeat, delay);
-    timers.pushBack(timer);
-    timer->release();
+    scheduleTimer(target, interval, repeat, delay, paused, matchTimer(selector), [&] {
+        auto timer = new TimerTargetSelector();
+        timer->initWithSelector(this, selector, target, interval, repeat, delay);
+        return timer;
+    });
 }
 
 void Scheduler::schedule(SEL_SCHEDULE selector, Object* target, float interval, bool paused)
@@ -933,71 +1085,13 @@ bool Scheduler::isScheduled(SEL_SCHEDULE selector, const Object* target) const
     AXASSERT(selector, "Argument selector must be non-nullptr");
     AXASSERT(target, "Argument target must be non-nullptr");
 
-    auto timerIt = _timersMap.find(const_cast<Object*>(target));
-    if (timerIt == _timersMap.end())
-    {
-        return false;
-    }
-
-    auto&& timers = timerIt->second.timers;
-    const auto found =
-        !timers.empty() && std::find_if(timers.begin(), timers.end(), [selector](Timer* const itimer) {
-                               auto timer = dynamic_cast<TimerTargetSelector*>(itimer);
-                               return (timer && !timer->isExhausted() && selector == timer->getSelector());
-                           }) != timers.end();
-
-    return found;
+    return isTimerScheduled(target, matchTimer(selector));
 }
 
 void Scheduler::unschedule(SEL_SCHEDULE selector, Object* target)
 {
-    // explicit handle nil arguments when removing an object
-    if (target == nullptr || selector == nullptr)
-    {
-        return;
-    }
-
-    auto timerIt = _timersMap.find(target);
-    if (timerIt != _timersMap.end())
-    {
-        auto& timerHandle = timerIt->second;
-        auto&& timers     = timerHandle.timers;
-        for (int i = 0; i < timers.size(); ++i)
-        {
-            TimerTargetSelector* timer = dynamic_cast<TimerTargetSelector*>(timers[i]);
-
-            if (timer && selector == timer->getSelector())
-            {
-                if (timer == timerHandle.currentTimer && !timer->isAborted())
-                {
-                    timer->retain();
-                    timer->setAborted();
-                }
-
-                timers.erase(i);
-
-                // update timerIndex in case we are in tick:, looping over the actions
-                if (timerHandle.timerIndex >= i)
-                {
-                    timerHandle.timerIndex--;
-                }
-
-                if (timers.empty())
-                {
-                    if (_currentTarget == &timerHandle)
-                    {
-                        _currentTargetSalvaged = true;
-                    }
-                    else
-                    {
-                        _timersMap.erase(timerIt);
-                    }
-                }
-
-                return;
-            }
-        }
-    }
+    if (target != nullptr && selector != nullptr)
+        unscheduleTimer(target, matchTimer(selector));
 }
 
 }

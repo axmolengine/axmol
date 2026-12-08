@@ -29,12 +29,17 @@ THE SOFTWARE.
 
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <mutex>
 #include <set>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 #include "base/axstd.h"
 #include "base/Object.h"
 #include "base/Vector.h"
+#include "tsl/robin_map.h"
 
 namespace ax
 {
@@ -171,10 +176,39 @@ struct SchedHandle
 
 struct TimerHandle
 {
+    static constexpr uint32_t kInvalidIndex = ~0u;
+
+    void* target;
     Vector<Timer*> timers;
-    int timerIndex;
+    // Each entry records the first batch that can tick the corresponding new or reset timer.
+    axstd::pod_vector<uint32_t> timerWaves;
     Timer* currentTimer;
+    int timerIndex;
+    uint32_t prev;
+    uint32_t next;
     bool paused;
+    bool wavePending;  // This slot is already queued for the next batch.
+
+    TimerHandle() { reset(); }
+    TimerHandle(const TimerHandle&)            = delete;
+    TimerHandle& operator=(const TimerHandle&) = delete;
+
+    // The pool relocates slots only when growing; moved-from slots are destroyed.
+    TimerHandle(TimerHandle&&) noexcept = default;
+
+    // Retire the target and move out its timers before resetting a live slot.
+    void reset()
+    {
+        target       = nullptr;
+        currentTimer = nullptr;
+        timerIndex   = 0;
+        prev         = kInvalidIndex;
+        next         = kInvalidIndex;
+        paused       = false;
+        wavePending  = false;
+        timers.clear();
+        timerWaves.clear();
+    }
 };
 
 #if AX_ENABLE_SCRIPT_BINDING
@@ -502,7 +536,16 @@ protected:
 
     void activeWaitList();
 
-    void unscheduleAllForTarget(std::unordered_map<void*, TimerHandle>::iterator& timerIt);
+    static constexpr uint32_t kInvalidIndex = TimerHandle::kInvalidIndex;
+    // Limit extra batches so callbacks cannot keep the current frame running indefinitely.
+    static constexpr uint32_t kMaxSameFrameWaves = 8;
+
+    uint32_t allocateTimerSlot(void* target, bool paused);
+    void unlinkAndFreeTimerSlot(uint32_t slotIdx);
+    void retireTimerSlot(uint32_t slotIdx);
+    void unscheduleAllForSlot(uint32_t slotIdx);
+    void stepTimerSlot(uint32_t slotIdx, float dt, uint32_t execWave, bool exactWave);
+    void flushDeadTimerSlots();
 
     float _timeScale;
 
@@ -521,9 +564,15 @@ protected:
     axstd::pod_vector<SchedHandle*> _updateDeleteVector;
 
     // Used for "selectors with interval"
-    std::unordered_map<void*, TimerHandle> _timersMap;
-    struct TimerHandle* _currentTarget;
-    bool _currentTargetSalvaged;
+    std::vector<TimerHandle> _timerPool;
+    tsl::robin_map<const void*, uint32_t> _timerTargetMap;
+    axstd::pod_vector<uint32_t> _pendingTimerSlots;
+    axstd::pod_vector<uint32_t> _deadTimerSlots;
+    uint32_t _timerHead        = kInvalidIndex;
+    uint32_t _timerTail        = kInvalidIndex;
+    uint32_t _timerFreeHead    = kInvalidIndex;
+    uint32_t _nextTimerWave    = 1;  // Batch ID assigned to new or reset timers.
+    uint32_t _timerUpdateDepth = 0;
     // If true unschedule will not remove anything from a hash. Elements will only be marked for deletion.
     bool _indexMapLocked;
 
@@ -534,6 +583,23 @@ protected:
     // Used for "perform action"
     std::vector<std::function<void()>> _actionsToPerform;
     std::mutex _performMutex;
+
+private:
+    template <class Match, class Create>
+    void scheduleTimer(void* target,
+                       float interval,
+                       unsigned int repeat,
+                       float delay,
+                       bool paused,
+                       const Match& matches,
+                       const Create& create);
+    template <class Match>
+    void unscheduleTimer(const void* target, const Match& matches);
+    template <class Match>
+    bool isTimerScheduled(const void* target, const Match& matches) const;
+
+    void queueTimerSlot(uint32_t slotIdx);
+    void removeTimerAt(uint32_t slotIdx, ssize_t index);
 };
 
 // end of base group
