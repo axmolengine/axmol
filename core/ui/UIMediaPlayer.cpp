@@ -1414,7 +1414,11 @@ void MediaPlayer::sendEvent(int event)
 {
     if (_eventCallback)
     {
-        _director->getScheduler()->runOnAxmolThread(std::bind(_eventCallback, this, (MediaPlayer::EventType)event));
+        RefPtr<MediaPlayer> guard(this);
+        _director->getScheduler()->runOnAxmolThread([guard, event]() {
+            if (guard->_eventCallback)
+                guard->_eventCallback(guard, static_cast<MediaPlayer::EventType>(event));
+        });
     }
 }
 

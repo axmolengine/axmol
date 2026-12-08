@@ -329,14 +329,16 @@ bool AvfMediaEngine::open(std::string_view sourceUri)
         // Extract it and then use it create a proper URL.
         Path             = sourceUri.substr(7);
         NSString* nsPath = [[NSString alloc] initWithBytes:Path.data() length:Path.size() encoding:NSUTF8StringEncoding];
-        nsMediaUrl       = [NSURL fileURLWithPath:nsPath isDirectory:NO];
+        if (nsPath != nil)
+            nsMediaUrl = [NSURL fileURLWithPath:nsPath isDirectory:NO];
     }
     else
     {
         // Assume that this has been percent encoded for now - when we support HTTP Live Streaming we will need to check
         // for that.
         NSString* nsUri = [[NSString alloc] initWithBytes:sourceUri.data() length:sourceUri.size() encoding:NSUTF8StringEncoding];
-        nsMediaUrl      = [NSURL URLWithString:nsUri];
+        if (nsUri != nil)
+            nsMediaUrl = [NSURL URLWithString:nsUri];
     }
 
     // open media file
@@ -400,13 +402,24 @@ bool AvfMediaEngine::open(std::string_view sourceUri)
                                                  callback.get()->onStatusNotification((__bridge void*)playerItem);
                                              }
                                          }
-                                         else if (nsError != nullptr)
+                                         else if (nsError != nil)
                                          {
                                              NSDictionary* errDetail = [nsError userInfo];
                                              NSString* errStr =
-                                                 [[errDetail objectForKey:NSUnderlyingErrorKey] localizedDescription];
-                                             NSString* errorReason = [errDetail objectForKey:NSLocalizedFailureReasonErrorKey];
-                                             AXME_TRACE("Load media asset failed, {}, {}", errStr.UTF8String, errorReason.UTF8String);
+                                                 [[errDetail objectForKey:NSUnderlyingErrorKey] localizedDescription]
+                                                     ?: [nsError localizedDescription];
+                                             NSString* errorReason =
+                                                 [errDetail objectForKey:NSLocalizedFailureReasonErrorKey];
+                                             [[maybe_unused]] const char* errCStr =
+                                                 errStr ? errStr.UTF8String : nullptr;
+                                             [[maybe_unused]] const char* reasonCStr =
+                                                 errorReason ? errorReason.UTF8String : nullptr;
+                                             if (reasonCStr && *reasonCStr)
+                                                 AXME_TRACE("Load media asset failed, {}, {}",
+                                                            errCStr ? errCStr : "unknown", reasonCStr);
+                                             else
+                                                 AXME_TRACE("Load media asset failed, {}",
+                                                            errCStr ? errCStr : "unknown");
                                          }
                                        }];
 
@@ -432,6 +445,7 @@ void AvfMediaEngine::onStatusNotification(void* context)
         return;
     if (_playerItem.status == AVPlayerItemStatusFailed)
     {
+        _state = MEMediaState::Error;
         fireMediaEvent(MEMediaEventType::Error);
         return;
     }
