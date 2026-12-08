@@ -47,6 +47,11 @@ THE SOFTWARE.
 #if defined(_WIN32)
 #    include "ntcvt/ntcvt.hpp"
 #    include "yasio/string_view.hpp"
+else
+// android doesn't have ftw.h
+#    if (AX_TARGET_PLATFORM != AX_PLATFORM_ANDROID) && !defined(AX_TARGET_OS_TVOS)
+#        include <ftw.h>
+#    endif
 #endif
 
 #include "pugixml/pugixml.hpp"
