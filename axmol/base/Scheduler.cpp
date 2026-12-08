@@ -154,7 +154,7 @@ bool TimerTargetCallback::initWithCallback(Scheduler* scheduler,
 {
     _scheduler = scheduler;
     _target    = target;
-    _key       = key;       // Own the key before copying user code that may invalidate its string_view.
+    _key       = key;  // Own the key before copying user code that may invalidate its string_view.
     _callback  = callback;
     setupTimerWithInterval(seconds, repeat, delay);
     return true;
@@ -265,8 +265,14 @@ auto matchTimer(SEL_SCHEDULE selector)
     };
 }
 
-auto matchTimer(const TimerTargetCallback& timer) { return matchTimer(timer.getKey()); }
-auto matchTimer(const TimerTargetSelector& timer) { return matchTimer(timer.getSelector()); }
+auto matchTimer(const TimerTargetCallback& timer)
+{
+    return matchTimer(timer.getKey());
+}
+auto matchTimer(const TimerTargetSelector& timer)
+{
+    return matchTimer(timer.getSelector());
+}
 }  // namespace
 
 void Scheduler::retireTimerSlot(uint32_t slotIdx)
@@ -798,14 +804,12 @@ void Scheduler::update(float dt)
     }
 
     // Iterate over all the custom selectors
-    const bool hitWaveLimit = _timers.runWaves(
-        [](TimerHandle& slot) {
-            for (auto& entry : slot.timers)
-                entry.wave = 0;
-        },
-        [this, dt](uint32_t slotIdx, uint32_t execWave, bool exactWave) {
-            stepTimerSlot(slotIdx, dt, execWave, exactWave);
-        });
+    const bool hitWaveLimit = _timers.runWaves([](TimerHandle& slot) {
+        for (auto& entry : slot.timers)
+            entry.wave = 0;
+    }, [this, dt](uint32_t slotIdx, uint32_t execWave, bool exactWave) {
+        stepTimerSlot(slotIdx, dt, execWave, exactWave);
+    });
 
     if (hitWaveLimit)
     {

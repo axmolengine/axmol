@@ -375,14 +375,12 @@ void ActionManager::update(float dt)
 {
     AX_PROFILER_ZONE_SCOPED;
 
-    const bool hitWaveLimit = _targets.runWaves(
-        [](ActionHandle& slot) {
-            for (auto& entry : slot.actions)
-                entry.wave = 0;
-        },
-        [this, dt](uint32_t slotIdx, uint32_t execWave, bool exactWave) {
-            stepTargetSlot(slotIdx, dt, execWave, exactWave);
-        });
+    const bool hitWaveLimit = _targets.runWaves([](ActionHandle& slot) {
+        for (auto& entry : slot.actions)
+            entry.wave = 0;
+    }, [this, dt](uint32_t slotIdx, uint32_t execWave, bool exactWave) {
+        stepTargetSlot(slotIdx, dt, execWave, exactWave);
+    });
 
     if (hitWaveLimit)
     {
