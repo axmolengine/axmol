@@ -13,7 +13,7 @@ SPDX-License-Identifier: MIT
 #include "axmol/platform/PlatformConfig.h"
 #if AX_TARGET_PLATFORM == AX_PLATFORM_WASM
 
-#    include "axmol/platform/FileUtils.h"
+#    include "axmol/platform/posix/FileUtils-posix.h"
 #    include "axmol/platform/PlatformMacros.h"
 #    include "axmol/base/Types.h"
 #    include <string>
@@ -28,7 +28,7 @@ namespace ax
  */
 
 //! @brief  Helper class to handle file operations
-class AX_DLL FileUtilsEmscripten : public FileUtils
+class AX_DLL FileUtilsEmscripten : public FileUtilsPosix
 {
     friend class FileUtils;
 

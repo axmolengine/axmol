@@ -508,7 +508,7 @@ public:
      *  @param dirPath The path of the directory, it must be an absolute path.
      *  @return True if the directory have been created successfully, false if not.
      */
-    virtual bool createDirectories(std::string_view dirPath) const;
+    virtual bool createDirectories(std::string_view dirPath) const = 0;
 
     /**
      *  Removes a directory.
@@ -516,7 +516,7 @@ public:
      *  @param dirPath  The full path of the directory, it must be an absolute path.
      *  @return True if the directory have been removed successfully, false if not.
      */
-    virtual bool removeDirectory(std::string_view dirPath) const;
+    virtual bool removeDirectory(std::string_view dirPath) const = 0;
 
     /**
      *  Removes a file.
@@ -524,7 +524,7 @@ public:
      *  @param filepath The full path of the file, it must be an absolute path.
      *  @return True if the file have been removed successfully, false if not.
      */
-    virtual bool removeFile(std::string_view filepath) const;
+    virtual bool removeFile(std::string_view filepath) const = 0;
 
     /**
      *  Renames a file under the given directory.
@@ -534,7 +534,7 @@ public:
      *  @param name     The new name of the file.
      *  @return True if the file have been renamed successfully, false if not.
      */
-    virtual bool renameFile(std::string_view path, std::string_view oldname, std::string_view name) const;
+    virtual bool renameFile(std::string_view path, std::string_view oldname, std::string_view name) const = 0;
 
     /**
      *  Renames a file under the given directory.
@@ -543,7 +543,7 @@ public:
      *  @param newfullpath  The new fullpath of the file. Includes path and name.
      *  @return True if the file have been renamed successfully, false if not.
      */
-    virtual bool renameFile(std::string_view oldfullpath, std::string_view newfullpath) const;
+    virtual bool renameFile(std::string_view oldfullpath, std::string_view newfullpath) const = 0;
 
     /**
      *  Retrieve the file size.
@@ -552,7 +552,7 @@ public:
      *  @param filepath The path of the file, it could be a relative or absolute path.
      *  @return The file size.
      */
-    virtual int64_t getFileSize(std::string_view filepath) const;
+    virtual int64_t getFileSize(std::string_view filepath) const = 0;
 
     /**
      *  List all files in a directory.
@@ -588,7 +588,7 @@ public:
      *  @param dirPath The directory (with absolute path) to look up for
      *  @return Returns true if the directory found at the given absolute path, otherwise returns false
      */
-    virtual bool isDirectoryExistInternal(std::string_view dirPath) const;
+    virtual bool isDirectoryExistInternal(std::string_view dirPath) const = 0;
 
     /**
      *  Open a FileStream based on the implementation provided in openFileStream or its overrides

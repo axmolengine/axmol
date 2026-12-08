@@ -26,26 +26,14 @@ SPDX-License-Identifier: MIT
 #else  // from our embedded sources
 #    include "unzip.h"
 #endif
-#include <sys/stat.h>
 
 #if defined(_WIN32)
 #    include "ntcvt/ntcvt.hpp"
-#else
-// default implements for unix like os
-#    include <sys/types.h>
-#    include <errno.h>
-#    include <dirent.h>
-
-// android doesn't have ftw.h
-#    if (AX_TARGET_PLATFORM != AX_PLATFORM_ANDROID) && !defined(AX_TARGET_OS_TVOS)
-#        include <ftw.h>
-#    endif
 #endif
 
 #include "pugixml/pugixml.hpp"
 
 #include "axmol/tlx/filesystem.hpp"
-#include "axmol/tlx/split.hpp"
 #include "yasio/tlx/string_view.hpp"
 
 #if defined(_WIN32)
@@ -1020,186 +1008,6 @@ void FileUtils::listFilesRecursively(std::string_view dirPath, std::vector<std::
         }
     }
 }
-
-#if defined(_WIN32)
-// windows os implement should override in platform specific FileUtiles class
-bool FileUtils::isDirectoryExistInternal(std::string_view dirPath) const
-{
-    AXASSERT(false, "FileUtils not support isDirectoryExistInternal");
-    return false;
-}
-
-bool FileUtils::createDirectories(std::string_view path) const
-{
-    AXASSERT(false, "FileUtils not support createDirectories");
-    return false;
-}
-
-bool FileUtils::removeDirectory(std::string_view path) const
-{
-    AXASSERT(false, "FileUtils not support removeDirectory");
-    return false;
-}
-
-bool FileUtils::removeFile(std::string_view path) const
-{
-    AXASSERT(false, "FileUtils not support removeFile");
-    return false;
-}
-
-bool FileUtils::renameFile(std::string_view oldfullpath, std::string_view newfullpath) const
-{
-    AXASSERT(false, "FileUtils not support renameFile");
-    return false;
-}
-
-bool FileUtils::renameFile(std::string_view path, std::string_view oldname, std::string_view name) const
-{
-    AXASSERT(false, "FileUtils not support renameFile");
-    return false;
-}
-
-int64_t FileUtils::getFileSize(std::string_view filepath) const
-{
-    AXASSERT(false, "getFileSize should be override by platform FileUtils");
-    return 0;
-}
-
-#else
-
-bool FileUtils::isDirectoryExistInternal(std::string_view dirPath) const
-{
-    struct stat st;
-    if (stat(dirPath.data(), &st) == 0)
-    {
-        return S_ISDIR(st.st_mode);
-    }
-    return false;
-}
-
-bool FileUtils::createDirectories(std::string_view path) const
-{
-    AXASSERT(!path.empty(), "Invalid path");
-
-    if (isDirectoryExist(path))
-        return true;
-
-    bool fail{false};
-    std::string mpath{path};
-    tlx::split_path(&mpath.front(), [](char* ptr) { return *ptr != '\0'; }, [&fail](const char* subpath) {
-        struct stat st;
-        if (stat(subpath, &st) != 0)
-        {
-            int ret = mkdir(subpath, S_IRWXU | S_IRWXG | S_IRWXO);
-            if (ret != 0 && (errno != EEXIST))
-                fail = true;
-        }
-        else
-            fail = !S_ISDIR(st.st_mode);
-
-        return fail;
-    });
-
-    return !fail;
-}
-
-namespace
-{
-#    if (AX_TARGET_PLATFORM != AX_PLATFORM_ANDROID)
-int unlink_cb(const char* fpath, const struct stat* sb, int typeflag, struct FTW* ftwbuf)
-{
-    int rv = ::remove(fpath);
-
-    if (rv)
-        ::perror(fpath);
-
-    return rv;
-}
-#    endif
-}  // namespace
-
-bool FileUtils::removeDirectory(std::string_view path) const
-{
-#    if (AX_TARGET_PLATFORM != AX_PLATFORM_ANDROID) && !defined(AX_TARGET_OS_TVOS)
-    return ::nftw(path.data(), unlink_cb, 64, FTW_DEPTH | FTW_PHYS) != -1;
-#    else
-    std::error_code ec;
-    auto n = stdfs::remove_all(path, ec);
-    return !ec && n > 0;
-#    endif
-}
-
-bool FileUtils::removeFile(std::string_view path) const
-{
-    if (::remove(path.data()))
-    {
-        return false;
-    }
-    else
-    {
-        return true;
-    }
-}
-
-bool FileUtils::renameFile(std::string_view oldfullpath, std::string_view newfullpath) const
-{
-    AXASSERT(!oldfullpath.empty(), "Invalid path");
-    AXASSERT(!newfullpath.empty(), "Invalid path");
-
-    int errorCode = ::rename(oldfullpath.data(), newfullpath.data());
-
-    if (0 != errorCode)
-    {
-        AXLOGE("Fail to rename file {} to {} !Error code is {}", oldfullpath, newfullpath, errorCode);
-        return false;
-    }
-    return true;
-}
-
-bool FileUtils::renameFile(std::string_view path, std::string_view oldname, std::string_view name) const
-{
-    AXASSERT(!path.empty(), "Invalid path");
-    std::string oldPath{path};
-    oldPath += oldname;
-    std::string newPath{path};
-    newPath += name;
-
-    return this->renameFile(oldPath, newPath);
-}
-
-int64_t FileUtils::getFileSize(std::string_view filepath) const
-{
-    AXASSERT(!filepath.empty(), "Invalid path");
-
-    std::string_view path;
-    std::string fullpath;
-    if (!isAbsolutePath(filepath))
-    {
-        fullpath = fullPathForFilename(filepath);
-        if (fullpath.empty())
-            return -1;
-        path = fullpath;
-    }
-    else
-        path = filepath;
-
-    struct stat info;
-    // Get data associated with "crt_stat.c":
-    int result = ::stat(path.data(), &info);
-
-    // Check if statistics are valid:
-    if (result != 0)
-    {
-        // Failed
-        return -1;
-    }
-    else
-    {
-        return info.st_size;
-    }
-}
-
-#endif
 
 //////////////////////////////////////////////////////////////////////////
 // Notification support when getFileData from invalid file path.
