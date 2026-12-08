@@ -91,7 +91,7 @@ void releaseManagedNode(Node* node)
 
 TEST_SUITE("2d/ActionManager")
 {
-    TEST_CASE("batch_run_action_from_callfunc_stays_synchronized")
+    TEST_CASE("callfunc_batch_stays_in_sync")
     {
         auto* manager = new ActionManager();
         std::array<Node*, 3> blocks{};
@@ -178,7 +178,7 @@ TEST_SUITE("2d/ActionManager")
         manager->release();
     }
 
-    TEST_CASE("single_node_callfunc_chain_no_dead_frame_and_instant_same_frame")
+    TEST_CASE("callfunc_chain_has_no_frame_delay")
     {
         auto* manager = new ActionManager();
         auto* node    = makeManagedNode(manager);
@@ -216,7 +216,7 @@ TEST_SUITE("2d/ActionManager")
         manager->release();
     }
 
-    TEST_CASE("rehash_and_pool_growth_inside_callfunc_is_safe")
+    TEST_CASE("callfunc_can_rehash_and_grow_pool")
     {
         auto* manager = new ActionManager();
         auto* trigger = makeManagedNode(manager);
@@ -263,7 +263,7 @@ TEST_SUITE("2d/ActionManager")
         manager->release();
     }
 
-    TEST_CASE("removing_action_can_grow_pool_from_its_destructor")
+    TEST_CASE("action_destructor_can_grow_pool")
     {
         struct OnDestroy : Action
         {
@@ -306,7 +306,7 @@ TEST_SUITE("2d/ActionManager")
         manager->release();
     }
 
-    TEST_CASE("orphan_node_stop_all_actions_reentrancy")
+    TEST_CASE("orphan_cleanup_is_reentrant")
     {
         auto* manager = new ActionManager();
 
@@ -339,7 +339,7 @@ TEST_SUITE("2d/ActionManager")
         manager->release();
     }
 
-    TEST_CASE("pause_all_running_actions_preserves_pre_paused_targets")
+    TEST_CASE("pause_all_keeps_prior_pauses")
     {
         auto* manager = new ActionManager();
         auto* nodeA   = makeManagedNode(manager);
@@ -367,7 +367,7 @@ TEST_SUITE("2d/ActionManager")
         manager->release();
     }
 
-    TEST_CASE("self_rescheduling_callfunc_respects_wave_limit")
+    TEST_CASE("self_rescheduling_has_wave_limit")
     {
         auto* manager = new ActionManager();
         auto* node    = makeManagedNode(manager);
