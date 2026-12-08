@@ -27,6 +27,7 @@ VideoPlayerTests::VideoPlayerTests()
 {
     ADD_TEST_CASE(VideoPlayerTest);
     ADD_TEST_CASE(SimpleVideoPlayerTest);
+    ADD_TEST_CASE(VideoPlayerMissingSourceTest);
 }
 
 bool VideoPlayerTest::init()
@@ -431,4 +432,246 @@ void SimpleVideoPlayerTest::createVideo()
 
     _videoPlayer->setFileName("video/h264/1920x1080.mp4");
     _videoPlayer->play();
+}
+
+// Missing / Invalid Source Video Test
+
+static std::string_view videoStateToString(VideoPlayer::State state)
+{
+    switch (state)
+    {
+    case VideoPlayer::State::CLOSED:
+        return "CLOSED";
+    case VideoPlayer::State::LOADING:
+        return "LOADING";
+    case VideoPlayer::State::PLAYING:
+        return "PLAYING";
+    case VideoPlayer::State::PAUSED:
+        return "PAUSED";
+    case VideoPlayer::State::STOPPED:
+        return "STOPPED";
+    case VideoPlayer::State::FINISHED:
+        return "FINISHED";
+    case VideoPlayer::State::ERROR:
+        return "ERROR";
+    default:
+        return "UNKNOWN";
+    }
+}
+
+bool VideoPlayerMissingSourceTest::init()
+{
+    if (!UIScene::init())
+    {
+        return false;
+    }
+
+    _visibleRect = Director::getInstance()->getRenderView()->getVisibleRect();
+
+    MenuItemFont::setFontSize(14);
+
+    const float leftX  = _visibleRect.origin.x + 12;
+    const float rightX = _visibleRect.origin.x + _visibleRect.size.width - 12;
+    const float baseY  = _visibleRect.origin.y + 70;
+    const float stepY  = 40;
+
+    auto remote404Item = createMenuFontWithColor(
+        "Remote 404 (HTTPS)", AX_CALLBACK_1(VideoPlayerMissingSourceTest::menuRemote404Callback, this));
+    remote404Item->setAnchorPoint(Anchors::bottomLeft);
+    remote404Item->setPosition(Vec2(leftX, baseY + stepY * 2));
+
+    auto remoteUnreachableItem = createMenuFontWithColor(
+        "Remote Unreachable", AX_CALLBACK_1(VideoPlayerMissingSourceTest::menuRemoteUnreachableCallback, this));
+    remoteUnreachableItem->setAnchorPoint(Anchors::bottomLeft);
+    remoteUnreachableItem->setPosition(Vec2(leftX, baseY + stepY));
+
+    auto invalidUtf8Item = createMenuFontWithColor(
+        "Invalid UTF-8 URL", AX_CALLBACK_1(VideoPlayerMissingSourceTest::menuInvalidUtf8UrlCallback, this));
+    invalidUtf8Item->setAnchorPoint(Anchors::bottomLeft);
+    invalidUtf8Item->setPosition(Vec2(leftX, baseY));
+
+    auto localRelItem = createMenuFontWithColor(
+        "Local Missing (Rel)", AX_CALLBACK_1(VideoPlayerMissingSourceTest::menuLocalRelativeMissingCallback, this));
+    localRelItem->setAnchorPoint(Anchors::bottomRight);
+    localRelItem->setPosition(Vec2(rightX, baseY + stepY * 2));
+
+    auto localAbsItem = createMenuFontWithColor(
+        "Local Missing (Abs)", AX_CALLBACK_1(VideoPlayerMissingSourceTest::menuLocalAbsoluteMissingCallback, this));
+    localAbsItem->setAnchorPoint(Anchors::bottomRight);
+    localAbsItem->setPosition(Vec2(rightX, baseY + stepY));
+
+    auto localFileUrlItem = createMenuFontWithColor(
+        "Local Missing (file://)", AX_CALLBACK_1(VideoPlayerMissingSourceTest::menuLocalFileUrlMissingCallback, this));
+    localFileUrlItem->setAnchorPoint(Anchors::bottomRight);
+    localFileUrlItem->setPosition(Vec2(rightX, baseY));
+
+    auto menu = Menu::create(remote404Item, remoteUnreachableItem, invalidUtf8Item, localRelItem, localAbsItem,
+                             localFileUrlItem, nullptr);
+    menu->setPosition(Vec2::zero);
+    _uiLayer->addChild(menu, 1);
+
+    const float centerX = _visibleRect.origin.x + _visibleRect.size.width * 0.5f;
+
+    _videoStateLabel = Label::createWithSystemFont("Event: IDLE | State: CLOSED", "Arial", 14);
+    _videoStateLabel->setAnchorPoint(Anchors::center);
+    _videoStateLabel->setPosition(Vec2(centerX, _visibleRect.origin.y + _visibleRect.size.height - 75));
+    _videoStateLabel->setTextColor(Color32::yellow);
+    _uiLayer->addChild(_videoStateLabel, 1);
+
+    _sourceLabel = Label::createWithSystemFont("Source: (none)", "Arial", 12);
+    _sourceLabel->setAnchorPoint(Anchors::center);
+    _sourceLabel->setPosition(Vec2(centerX, _visibleRect.origin.y + _visibleRect.size.height - 95));
+    _sourceLabel->setTextColor(Color32::white);
+    _uiLayer->addChild(_sourceLabel, 1);
+
+    return true;
+}
+
+void VideoPlayerMissingSourceTest::onEnter()
+{
+    UIScene::onEnter();
+
+    createVideo();
+}
+
+void VideoPlayerMissingSourceTest::onExit()
+{
+    if (_videoPlayer)
+    {
+        _videoPlayer->removeFromParent();
+        _videoPlayer = nullptr;
+    }
+
+    UIScene::onExit();
+}
+
+void VideoPlayerMissingSourceTest::createVideo()
+{
+    if (_videoPlayer)
+        return;
+
+    auto centerPos =
+        Vec2(_visibleRect.origin.x + _visibleRect.size.width / 2, _visibleRect.origin.y + _visibleRect.size.height / 2);
+    auto widgetSize = _widget->getContentSize();
+
+    _videoPlayer = VideoPlayer::create();
+    _videoPlayer->setPosition(centerPos);
+    _videoPlayer->setAnchorPoint(Anchors::center);
+    _videoPlayer->setContentSize(Size(widgetSize.width * 0.35f, widgetSize.height * 0.35f));
+    _uiLayer->addChild(_videoPlayer);
+
+    _videoPlayer->addEventListener(AX_CALLBACK_2(VideoPlayerMissingSourceTest::videoEventCallback, this));
+    updateStatusLabel("IDLE");
+}
+
+void VideoPlayerMissingSourceTest::updateStatusLabel(std::string_view eventName)
+{
+    if (!_videoStateLabel)
+        return;
+
+    auto stateStr = _videoPlayer ? videoStateToString(_videoPlayer->getState()) : "NONE"sv;
+    _videoStateLabel->setString(fmt::format("Event: {} | State: {}", eventName, stateStr));
+}
+
+void VideoPlayerMissingSourceTest::menuRemote404Callback(Object* sender)
+{
+    if (!_videoPlayer)
+        return;
+
+    constexpr std::string_view url =
+        "https://storage.googleapis.com/exoplayer-test-media-1/mp4/nonexistent-video-404.mp4"sv;
+    _sourceLabel->setString(fmt::format("Source: {}", url));
+    _videoPlayer->setURL("");
+    _videoPlayer->setURL(url);
+    _videoPlayer->play();
+    updateStatusLabel("PLAY_REQUESTED");
+}
+
+void VideoPlayerMissingSourceTest::menuRemoteUnreachableCallback(Object* sender)
+{
+    if (!_videoPlayer)
+        return;
+
+    constexpr std::string_view url = "http://127.0.0.1:1/nonexistent.mp4"sv;
+    _sourceLabel->setString(fmt::format("Source: {}", url));
+    _videoPlayer->setURL("");
+    _videoPlayer->setURL(url);
+    _videoPlayer->play();
+    updateStatusLabel("PLAY_REQUESTED");
+}
+
+void VideoPlayerMissingSourceTest::menuLocalRelativeMissingCallback(Object* sender)
+{
+    if (!_videoPlayer)
+        return;
+
+    constexpr std::string_view path = "video/nonexistent_local_video.mp4"sv;
+    _sourceLabel->setString(fmt::format("Source (rel): {}", path));
+    _videoPlayer->setURL("");
+    _videoPlayer->setFileName(path);
+    _videoPlayer->play();
+    updateStatusLabel("PLAY_REQUESTED");
+}
+
+void VideoPlayerMissingSourceTest::menuLocalAbsoluteMissingCallback(Object* sender)
+{
+    if (!_videoPlayer)
+        return;
+
+    auto absPath = FileUtils::getInstance()->getWritablePath() + "nonexistent_local_video.mp4";
+    _sourceLabel->setString(fmt::format("Source (abs): {}", absPath));
+    _videoPlayer->setURL("");
+    _videoPlayer->setFileName(absPath);
+    _videoPlayer->play();
+    updateStatusLabel("PLAY_REQUESTED");
+}
+
+void VideoPlayerMissingSourceTest::menuLocalFileUrlMissingCallback(Object* sender)
+{
+    if (!_videoPlayer)
+        return;
+
+    constexpr std::string_view url = "file:///nonexistent_axmol_test/nonexistent.mp4"sv;
+    _sourceLabel->setString(fmt::format("Source: {}", url));
+    _videoPlayer->setURL("");
+    _videoPlayer->setURL(url);
+    _videoPlayer->play();
+    updateStatusLabel("PLAY_REQUESTED");
+}
+
+void VideoPlayerMissingSourceTest::menuInvalidUtf8UrlCallback(Object* sender)
+{
+    if (!_videoPlayer)
+        return;
+
+    constexpr std::string_view url = "https://example.com/\xFF\xFE.mp4"sv;
+    _sourceLabel->setString("Source: https://example.com/<0xFF 0xFE>.mp4");
+    _videoPlayer->setURL("");
+    _videoPlayer->setURL(url);
+    _videoPlayer->play();
+    updateStatusLabel("PLAY_REQUESTED");
+}
+
+void VideoPlayerMissingSourceTest::videoEventCallback(Object* sender, VideoPlayer::EventType ev)
+{
+    switch (ev)
+    {
+    case VideoPlayer::EventType::PLAYING:
+        updateStatusLabel("PLAYING");
+        break;
+    case VideoPlayer::EventType::PAUSED:
+        updateStatusLabel("PAUSED");
+        break;
+    case VideoPlayer::EventType::STOPPED:
+        updateStatusLabel("STOPPED");
+        break;
+    case VideoPlayer::EventType::COMPLETED:
+        updateStatusLabel("COMPLETED");
+        break;
+    case VideoPlayer::EventType::ERROR:
+        updateStatusLabel("ERROR");
+        break;
+    default:
+        break;
+    }
 }
