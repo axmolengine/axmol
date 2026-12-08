@@ -98,4 +98,32 @@ private:
     void updateButtonsTexts();
 };
 
+class VideoPlayerMissingSourceTest : public UIScene
+{
+public:
+    CREATE_FUNC(VideoPlayerMissingSourceTest);
+
+    bool init() override;
+    void onEnter() override;
+    void onExit() override;
+
+    void menuRemote404Callback(ax::Object* sender);
+    void menuRemoteUnreachableCallback(ax::Object* sender);
+    void menuLocalRelativeMissingCallback(ax::Object* sender);
+    void menuLocalAbsoluteMissingCallback(ax::Object* sender);
+    void menuLocalFileUrlMissingCallback(ax::Object* sender);
+    void menuInvalidUtf8UrlCallback(ax::Object* sender);
+
+    void videoEventCallback(ax::Object* sender, ax::ui::VideoPlayer::EventType eventType);
+
+private:
+    void createVideo();
+    void updateStatusLabel(std::string_view eventName);
+
+    ax::ui::VideoPlayer* _videoPlayer = nullptr;
+    ax::Label* _videoStateLabel       = nullptr;
+    ax::Label* _sourceLabel           = nullptr;
+    ax::Rect _visibleRect;
+};
+
 #endif  // __tests__VideoPlayerTest__

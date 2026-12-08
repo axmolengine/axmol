@@ -22,9 +22,24 @@
 #pragma once
 
 #include "fmt/format.h"
+#include <iterator>
+#include <type_traits>
+#include <utility>
 
 namespace fmt
 {
+template <typename _Ty>
+inline decltype(auto) adapt_arg(_Ty&& arg) noexcept
+{
+    using RawTy = std::remove_cvref_t<_Ty>;
+    if constexpr (std::is_same_v<RawTy, const char*> || std::is_same_v<RawTy, char*>)
+        return arg ? arg : "(null)";
+    else if constexpr (std::is_pointer_v<RawTy> && !fmt::is_formattable<RawTy>::value)
+        return fmt::ptr(arg);
+    else
+        return std::forward<_Ty>(arg);
+}
+
 // Formats into a std::string, clearing it first
 template <typename... _Args>
 inline std::string& format_to(std::string& out, format_string<_Args...> fmt, _Args&&... args)
