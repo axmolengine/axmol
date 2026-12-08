@@ -14,21 +14,61 @@ SPDX-License-Identifier: MIT
 
 #pragma once
 
+#include <stdint.h>
+#include <vector>
 #include "axmol/2d/Action.h"
 #include "axmol/base/Vector.h"
 #include "axmol/base/Object.h"
+#include "axmol/tlx/vector.hpp"
+#include "axmol/tlx/hlookup.hpp"
 
 namespace ax
 {
 
+/**
+ * @cond
+ */
 struct ActionHandle
 {
+    static constexpr uint32_t kInvalidIndex = ~0u;
+
+    Node* target;
     Vector<Action*> actions;
-    int actionIndex;
+    // Each entry records the first batch in which the corresponding action can run.
+    tlx::pod_vector<uint32_t> actionWaves;
     Action* currentAction;
+    int actionIndex;
+    uint32_t prev;
+    uint32_t next;
     bool currentActionSalvaged;
     bool paused;
+    bool wavePending;  // This slot is already queued for the next batch.
+
+    ActionHandle() { reset(); }
+    ActionHandle(const ActionHandle&)            = delete;
+    ActionHandle& operator=(const ActionHandle&) = delete;
+
+    // The pool relocates slots only when growing; moved-from slots are destroyed.
+    ActionHandle(ActionHandle&&) noexcept = default;
+
+    // Retire the target and move out its actions before resetting a live slot.
+    void reset()
+    {
+        target                = nullptr;
+        currentAction         = nullptr;
+        actionIndex           = 0;
+        prev                  = kInvalidIndex;
+        next                  = kInvalidIndex;
+        currentActionSalvaged = false;
+        paused                = false;
+        wavePending           = false;
+        actions.clear();
+        actionWaves.clear();
+    }
 };
+/**
+ * @endcond
+ */
 
 /**
  * @addtogroup actions
@@ -177,21 +217,34 @@ public:
     virtual void update(float dt);
 
 protected:
-    // declared in ActionManager.m
-    void removeTargetActionHandle(std::unordered_map<Node*, ActionHandle>::iterator& actionIt);
+    static constexpr uint32_t kInvalidIndex = ActionHandle::kInvalidIndex;
+    // Limit extra batches so callbacks cannot keep the current frame running indefinitely.
+    static constexpr uint32_t kMaxSameFrameWaves = 8;
 
-    void removeActionAtIndex(ssize_t index,
-                             ActionHandle& element,
-                             std::unordered_map<Node*, ActionHandle>::iterator actionIt);
-
+    uint32_t allocateTargetSlot(Node* target, bool paused);
+    void unlinkAndFreeSlot(uint32_t slotIdx);
+    void retireTargetSlot(uint32_t slotIdx);
+    void removeTargetSlot(uint32_t slotIdx);
+    bool removeActionAtIndex(ssize_t index, uint32_t slotIdx);
     void reserveActionCapacity(ActionHandle& element);
-
-    void eraseTargetActionHandle(std::unordered_map<Node*, ActionHandle>::iterator& actionIt);
+    void stepTargetSlot(uint32_t slotIdx, float dt, uint32_t execWave, bool exactWave);
+    void flushDeadSlots();
 
 protected:
-    std::unordered_map<Node*, ActionHandle> _targets;
-    ActionHandle* _currentTarget;
-    bool _currentTargetSalvaged;
+    std::vector<ActionHandle> _pool;
+    tlx::hash_map<const Node*, uint32_t> _targetMap;
+    tlx::pod_vector<uint32_t> _pendingTargets;
+    tlx::pod_vector<uint32_t> _deadSlots;
+    tlx::pod_vector<Node*> _deferredReleaseNodes;
+    uint32_t _head        = kInvalidIndex;
+    uint32_t _tail        = kInvalidIndex;
+    uint32_t _freeHead    = kInvalidIndex;
+    uint32_t _nextWave    = 1;  // Batch ID assigned to newly registered actions.
+    uint32_t _updateDepth = 0;
+
+private:
+    template <class Match>
+    void removeActionsMatching(Node* target, const Match& matches, bool onlyFirst = false);
 };
 
 // end of actions group

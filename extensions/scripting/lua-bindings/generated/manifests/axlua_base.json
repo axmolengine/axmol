@@ -523,17 +523,6 @@
       "fields": []
     },
     {
-      "nativeName": "ActionHandle",
-      "qualifiedName": "ax::ActionHandle",
-      "luaName": "ax.ActionHandle",
-      "luaClassName": "ActionHandle",
-      "isAbstract": false,
-      "constructors": [],
-      "bases": [],
-      "methods": [],
-      "fields": []
-    },
-    {
       "nativeName": "ActionInstant",
       "qualifiedName": "ax::ActionInstant",
       "luaName": "ax.ActionInstant",
