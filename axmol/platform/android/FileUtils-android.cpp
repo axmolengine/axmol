@@ -203,7 +203,7 @@ bool FileUtilsAndroid::isAbsolutePath(std::string_view strPath) const
 
 int64_t FileUtilsAndroid::getFileSize(std::string_view filepath) const
 {
-    int64_t size = FileUtils::getFileSize(filepath);
+    int64_t size = FileUtilsPosix::getFileSize(filepath);
     if (size != -1)
     {
         return size;

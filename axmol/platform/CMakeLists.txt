@@ -163,6 +163,12 @@ elseif(EMSCRIPTEN)
   endif()
 endif()
 
+# Add POSIX shared sources for POSIX-compatible platforms
+if(ANDROID OR APPLE OR LINUX OR EMSCRIPTEN)
+  list(APPEND _AX_PLATFORM_SPECIFIC_HEADER "platform/posix/FileUtils-posix.h")
+  list(APPEND _AX_PLATFORM_SPECIFIC_SRC "platform/posix/FileUtils-posix.cpp")
+endif()
+
 # Add PC-specific sources for platforms where GLFW is available
 if((WIN32 AND NOT WINRT) OR LINUX OR MACOSX OR WASM)
   list(APPEND _AX_PLATFORM_SPECIFIC_HEADER "platform/pc/RenderView-pc.h")
