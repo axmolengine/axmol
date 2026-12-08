@@ -11,6 +11,7 @@ Axmol 是采用 MIT 许可证的开源跨平台游戏引擎，支持使用 C++ �
 [![MIT 许可证](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![v3 dev 使用 C++23](https://img.shields.io/badge/v3%20dev-C%2B%2B23-8A2BE2.svg)](https://github.com/axmolengine/axmol/blob/dev/cmake/Modules/AXConfigDefine.cmake)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/axmolengine/axmol)
+[![入选 Awesome C++](https://awesome.re/mentioned-badge.svg)](https://github.com/fffaraz/awesome-cpp)
 
 ## 在线体验
 
@@ -89,9 +90,3 @@ Axmol 于 2019 年 11 月从 Cocos2d-x v4.0 分支开始，并在贡献者的参
 ### 至臻赞助企业
 
 <a href="https://scorewarrior.com/?utm_source=axmol"><img src="https://cdn.prod.website-files.com/633da33305ac754156026dd8/63566f1edf5f0712f94f7f1b_sw-triangle-821890.svg" height="96" alt="Scorewarrior"></a>
-
-## 项目活跃度
-
-查看 [awesome-cpp](https://github.com/fffaraz/awesome-cpp)。
-
-![Axmol 仓库活跃度](https://repobeats.axiom.co/api/embed/6fcb8168a3af91ba9e797a1f14a3c2edc42ac56a.svg "Repobeats analytics")

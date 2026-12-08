@@ -11,6 +11,7 @@ Axmol is an MIT-licensed, cross-platform game engine for 2D and 3D games. Build 
 [![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![C++23 on v3 dev](https://img.shields.io/badge/v3%20dev-C%2B%2B23-8A2BE2.svg)](https://github.com/axmolengine/axmol/blob/dev/cmake/Modules/AXConfigDefine.cmake)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/axmolengine/axmol)
+[![Mentioned in Awesome C++](https://awesome.re/mentioned-badge.svg)](https://github.com/fffaraz/awesome-cpp)
 
 ## Try it online
 
@@ -86,9 +87,3 @@ Ask questions in [GitHub Discussions](https://github.com/axmolengine/axmol/discu
 ### Corporate Patron
 
 <a href="https://scorewarrior.com/?utm_source=axmol"><img src="https://cdn.prod.website-files.com/633da33305ac754156026dd8/63566f1edf5f0712f94f7f1b_sw-triangle-821890.svg" height="96" alt="Scorewarrior"></a>
-
-## Project activity
-
-Explore [awesome-cpp](https://github.com/fffaraz/awesome-cpp).
-
-![Axmol repository activity](https://repobeats.axiom.co/api/embed/6fcb8168a3af91ba9e797a1f14a3c2edc42ac56a.svg "Repobeats analytics")
