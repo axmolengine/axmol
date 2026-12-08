@@ -55,7 +55,7 @@ separately. Upstream badges show upstream releases, not Axmol's configured versi
 ## Microsoft.Windows.CppWinRT
 
 - [![nuget](https://img.shields.io/nuget/v/Microsoft.Windows.CppWinRT?label=Upstream)](https://www.nuget.org/packages/Microsoft.Windows.CppWinRT)
-- Version: 3.0.260818.1
+- Version: 3.1.261203.4
 - License: MIT
 - Platform: WinRT/WinUWP
 - Managed by: `cmake/Modules/AXConfigDefine.cmake`
