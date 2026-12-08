@@ -232,4 +232,37 @@ TEST_SUITE("base/Scheduler")
         scheduler->unscheduleAll();
         scheduler->release();
     }
+
+    TEST_CASE("unschedule_all_fifo")
+    {
+        auto* scheduler = new Scheduler();
+        int target      = 0;
+        std::vector<int> releasedOrder;
+        const std::array<const char*, 3> keys{"a", "b", "c"};
+
+        for (int i = 0; i < 3; ++i)
+        {
+            auto guard = std::shared_ptr<int>(nullptr, [&releasedOrder, i](int*) { releasedOrder.push_back(i); });
+            scheduler->schedule([guard](float) {}, &target, 1.0f, AX_REPEAT_FOREVER, 0.0f, false, keys[i]);
+        }
+
+        SUBCASE("outside update")
+        {
+            scheduler->unscheduleAllForTarget(&target);
+        }
+        SUBCASE("inside update callback")
+        {
+            int trigger = 1;
+            scheduler->schedule([&](float) { scheduler->unscheduleAllForTarget(&target); }, &trigger, 0.0f, 0, 0.0f,
+                                false, "trigger");
+            scheduler->update(0.25f);
+            scheduler->update(0.25f);
+        }
+
+        const std::vector<int> expected{0, 1, 2};
+        CHECK(releasedOrder == expected);
+
+        scheduler->unscheduleAll();
+        scheduler->release();
+    }
 }

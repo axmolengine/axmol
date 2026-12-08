@@ -72,6 +72,7 @@ set(_AX_BASE_HEADER
   base/firePngData.h
   base/EventListener.h
   base/Scheduler.h
+  base/TargetWavePool.h
   base/EventType.h
   base/InputSystem.h
   base/JsonWriter.h
