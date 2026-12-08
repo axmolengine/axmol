@@ -372,14 +372,14 @@ bool AvfMediaEngine::open(std::string_view sourceUri)
                         else if (nsError != nil)
                         {
                             NSDictionary* errDetail = [nsError userInfo];
-                            NSString* errStr =
-                                [[errDetail objectForKey:NSUnderlyingErrorKey] localizedDescription]
-                                    ?: [nsError localizedDescription];
-                            NSString* errorReason                   = [errDetail objectForKey:NSLocalizedFailureReasonErrorKey];
+                            NSString* errStr      = [[errDetail objectForKey:NSUnderlyingErrorKey] localizedDescription]
+                                                        ?: [nsError localizedDescription];
+                            NSString* errorReason = [errDetail objectForKey:NSLocalizedFailureReasonErrorKey];
                             [[maybe_unused]] const char* errCStr    = errStr ? errStr.UTF8String : nullptr;
                             [[maybe_unused]] const char* reasonCStr = errorReason ? errorReason.UTF8String : nullptr;
                             if (reasonCStr && *reasonCStr)
-                                AXME_TRACE("Load media asset failed, {}, {}", errCStr ? errCStr : "unknown", reasonCStr);
+                                AXME_TRACE("Load media asset failed, {}, {}", errCStr ? errCStr : "unknown",
+                                           reasonCStr);
                             else
                                 AXME_TRACE("Load media asset failed, {}", errCStr ? errCStr : "unknown");
                         }
