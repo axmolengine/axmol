@@ -46701,6 +46701,56 @@ int lua_register_ax_base_Twirl(lua_State* tolua_S)
     return 1;
 }
 
+int lua_ax_base_ActionManager_operator=(lua_State* tolua_S)
+{
+    int argc = 0;
+    ax::ActionManager* obj = nullptr;
+    bool ok  = true;
+
+#if _AX_DEBUG >= 1
+    tolua_Error tolua_err;
+#endif
+
+
+#if _AX_DEBUG >= 1
+    if (!tolua_isusertype(tolua_S,1,"ax.ActionManager",0,&tolua_err)) goto tolua_lerror;
+#endif
+
+    obj = (ax::ActionManager*)tolua_tousertype(tolua_S,1,0);
+
+#if _AX_DEBUG >= 1
+    if (!obj)
+    {
+        tolua_error(tolua_S,"invalid 'obj' in function 'lua_ax_base_ActionManager_operator='", nullptr);
+        return 0;
+    }
+#endif
+
+    argc = lua_gettop(tolua_S)-1;
+    if (argc == 1)
+    {
+        ax::ActionManager arg0;
+
+        ok &= luaval_to_object<ax::ActionManager>(tolua_S, 2, "ax.ActionManager",&arg0, "ax.ActionManager:operator=");
+        if(!ok)
+        {
+            tolua_error(tolua_S,"invalid arguments in function 'lua_ax_base_ActionManager_operator='", nullptr);
+            return 0;
+        }
+        auto&& ret = obj->operator=(arg0);
+        object_to_luaval<ax::ActionManager&>(tolua_S, "ax.ActionManager",(ax::ActionManager&)ret);
+        return 1;
+    }
+    luaL_error(tolua_S, "%s has wrong number of arguments: %d, was expecting %d \n", "ax.ActionManager:operator=",argc, 1);
+    return 0;
+
+#if _AX_DEBUG >= 1
+    tolua_lerror:
+    tolua_error(tolua_S,"#ferror in function 'lua_ax_base_ActionManager_operator='.",&tolua_err);
+#endif
+
+    return 0;
+}
 int lua_ax_base_ActionManager_addAction(lua_State* tolua_S)
 {
     int argc = 0;
@@ -47563,6 +47613,7 @@ int lua_register_ax_base_ActionManager(lua_State* tolua_S)
 
     tolua_beginmodule(tolua_S,"ActionManager");
         tolua_function(tolua_S,"new",lua_ax_base_ActionManager_constructor);
+        tolua_function(tolua_S,"operator=",lua_ax_base_ActionManager_operator=);
         tolua_function(tolua_S,"addAction",lua_ax_base_ActionManager_addAction);
         tolua_function(tolua_S,"removeAllActions",lua_ax_base_ActionManager_removeAllActions);
         tolua_function(tolua_S,"removeAllActionsFromTarget",lua_ax_base_ActionManager_removeAllActionsFromTarget);
