@@ -572,9 +572,10 @@ void RawStencilBufferTest::initCommands()
         cmdIndex++;
         cmd.init(_globalZOrder, blend);
         cmd.setBeforeCallback(AX_CALLBACK_0(RawStencilBufferTest::onBeforeDrawClip, this, i));
-        Vec2 vertices[]          = {Vec2::zero, Vec2(stencilPoint.x, 0.0f), stencilPoint, Vec2(0.0f, stencilPoint.y)};
+        const Vec3 vertices[]    = {Vec3::zero, {stencilPoint.x, 0.0f, 0.0f}, {stencilPoint.x, stencilPoint.y, 0.0f},
+                                    {0.0f, stencilPoint.y, 0.0f}};
         unsigned short indices[] = {0, 2, 1, 0, 3, 2};
-        cmd.createVertexBuffer(sizeof(Vec2), 4, rhi::BufferUsage::STATIC);
+        cmd.createVertexBuffer(sizeof(vertices[0]), 4, rhi::BufferUsage::STATIC);
         cmd.updateVertexBuffer(vertices, sizeof(vertices));
         cmd.createIndexBuffer(rhi::IndexFormat::U_SHORT, 6, rhi::BufferUsage::STATIC);
         cmd.updateIndexBuffer(indices, sizeof(indices));
@@ -584,8 +585,9 @@ void RawStencilBufferTest::initCommands()
         cmdIndex++;
         cmd2.init(_globalZOrder, blend);
         cmd2.setBeforeCallback(AX_CALLBACK_0(RawStencilBufferTest::onBeforeDrawSprite, this, i));
-        Vec2 vertices2[] = {Vec2::zero, Vec2(winPoint.x, 0.0f), winPoint, Vec2(0.0f, winPoint.y)};
-        cmd2.createVertexBuffer(sizeof(Vec2), 4, rhi::BufferUsage::STATIC);
+        const Vec3 vertices2[] = {Vec3::zero, {winPoint.x, 0.0f, 0.0f}, {winPoint.x, winPoint.y, 0.0f},
+                                  {0.0f, winPoint.y, 0.0f}};
+        cmd2.createVertexBuffer(sizeof(vertices2[0]), 4, rhi::BufferUsage::STATIC);
         cmd2.updateVertexBuffer(vertices2, sizeof(vertices2));
         cmd2.createIndexBuffer(rhi::IndexFormat::U_SHORT, 6, rhi::BufferUsage::STATIC);
         cmd2.updateIndexBuffer(indices, sizeof(indices));
