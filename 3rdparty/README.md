@@ -139,7 +139,7 @@
 
 ## minimp3
 - Upstream: https://github.com/lieff/minimp3
-- Version: git afb604c(318), with modified for UWP apps support
+- Version: git 6f07938(362), Until Dec 8, 2026
 - License: CC0-1.0
 
 ## mio

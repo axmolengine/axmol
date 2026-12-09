@@ -303,9 +303,9 @@ function(ax_target_embed_compiled_shaders target_name rc_output)
   string(APPEND _filters_xml_content "  </ItemGroup>\n</Project>")
 
   set(props_file "${rt_output}/axslc.props")
-  write_file("${props_file}" "${_props_xml_content}")
+  file(WRITE "${props_file}" "${_props_xml_content}")
   set(filters_file "${rt_output}/axslc.filters.props")
-  write_file("${filters_file}" "${_filters_xml_content}")
+  file(WRITE "${filters_file}" "${_filters_xml_content}")
   set_target_properties(${target_name} PROPERTIES VS_USER_PROPS "${props_file}" VS_FILTER_PROPS "${filters_file}")
 endfunction()
 
