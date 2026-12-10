@@ -1,3 +1,18 @@
+# axmol-2.11.8 (Dec 10, 2026)
+
+## Bug fixes
+
+- Select the correct Android SDK Command-Line Tools package for Apple Silicon and Intel Macs when downloading version 22.0 or later by @halx99 in [#3466](https://github.com/axmolengine/axmol/pull/3466)
+- Keep actions and timers in sync when callbacks modify them, and eliminate the one-frame delay in chained actions by @halx99 in [#3465](https://github.com/axmolengine/axmol/pull/3465)
+- Fix a crash when loading missing media on Apple platforms, report the failed player item as an error, and keep `MediaPlayer` alive until queued events are delivered by @halx99 in [#3471](https://github.com/axmolengine/axmol/pull/3471)
+- Handle null C strings and pointers without formatters safely in log messages by @halx99 in [#3471](https://github.com/axmolengine/axmol/pull/3471)
+- Skip deleted C++ methods in the Lua binding generator by @halx99 in [4b14adc](https://github.com/axmolengine/axmol/commit/4b14adcc98ae49fedbeba4b2abf75843f3783624)
+
+## Improvements
+
+- Use `std::filesystem::remove_all` for `FileUtils::removeDirectory` on Android instead of invoking a shell command, and enable recursive directory removal on tvOS, by @halx99 in [#3467](https://github.com/axmolengine/axmol/pull/3467)
+
+
 # axmol-2.11.7 (Dec 5, 2026)
 
 > **Note:** Replaces `2.11.6`, which was deprecated due to a release tagging error.
