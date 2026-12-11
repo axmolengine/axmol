@@ -38,7 +38,8 @@ inline
 std::size_t constexpr
 decoded_size(std::size_t n)
 {
-    return n / 4 * 3; // requires n&3==0, smaller
+    return (n / 4) * 3           // 3 bytes per 4 characters
+         + (n % 4) * 6 / 8;      // Remaining chars: 6 bits/char, 8 bits/byte
 }
 
 /** Encode a series of octets as a padded, base64 string.
