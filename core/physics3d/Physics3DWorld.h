@@ -156,6 +156,22 @@ public:
     bool needCollisionChecking();
     void setGhostPairCallback();
 
+    /**
+     * To control the step of physics.
+     *
+     * If you want control it by yourself( fixed-timestep for example ), you can set this to false and call step by
+     * yourself.
+     * @param autoStep A bool object, default value is true.
+     */
+    void setAutoStep(bool autoStep) { _autoStep = autoStep; }
+
+    /**
+     * Get the auto step of this physics world.
+     *
+     * @return A bool object.
+     */
+    bool isAutoStep() { return _autoStep; }
+
 protected:
     void removePhysics3DConstraintFromBullet(Physics3DConstraint* constraint);
 
@@ -165,6 +181,7 @@ protected:
     bool _needCollisionChecking;
     bool _collisionCheckingFlag;
     bool _needGhostPairCallbackChecking;
+    bool _autoStep{true};
 
     btDynamicsWorld* _btPhyiscsWorld;
     btDefaultCollisionConfiguration* _collisionConfiguration;
