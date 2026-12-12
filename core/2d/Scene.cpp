@@ -383,7 +383,7 @@ void Scene::stepPhysicsAndNavigation(float deltaTime)
 #    endif
 
 #    if defined(AX_ENABLE_3D_PHYSICS)
-    if (_physics3DWorld)
+    if (_physics3DWorld && _physics3DWorld->isAutoStep())
     {
         _physics3DWorld->stepSimulate(deltaTime);
     }
