@@ -188,6 +188,8 @@ else()
     add_library(${APP_NAME} SHARED ${APP_SOURCES})
 
     # lua-tests just use cpp-tests shaders
+    include(${_AX_ROOT}/tests/common/shaders.cmake)
+    ax_shader_profile_overrides("${_AX_ROOT}/tests/cpp-tests/Source/Shaders")
     ax_add_shader_target_for(${APP_NAME} PATH "${_AX_ROOT}/tests/cpp-tests/Source/Shaders")
 
     # whole archive for jni
