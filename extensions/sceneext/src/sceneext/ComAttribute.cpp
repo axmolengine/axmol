@@ -62,12 +62,12 @@ int ComAttribute::getInt(std::string_view key, int def) const
         return v.asInt();
     }
 
-    if (!DICTOOL->checkObjectExist_json(_doc, key.data()))
+    if (!DICTOOL->checkObjectExist_json(_doc.root, key.data()))
     {
         return def;
     }
 
-    return DICTOOL->getIntValue_json(_doc, key.data());
+    return DICTOOL->getIntValue_json(_doc.root, key.data());
 }
 
 float ComAttribute::getFloat(std::string_view key, float def) const
@@ -78,11 +78,11 @@ float ComAttribute::getFloat(std::string_view key, float def) const
         return v.asFloat();
     }
 
-    if (!DICTOOL->checkObjectExist_json(_doc, key.data()))
+    if (!DICTOOL->checkObjectExist_json(_doc.root, key.data()))
     {
         return def;
     }
-    return DICTOOL->getFloatValue_json(_doc, key.data());
+    return DICTOOL->getFloatValue_json(_doc.root, key.data());
 }
 
 bool ComAttribute::getBool(std::string_view key, bool def) const
@@ -93,12 +93,12 @@ bool ComAttribute::getBool(std::string_view key, bool def) const
         return v.asBool();
     }
 
-    if (!DICTOOL->checkObjectExist_json(_doc, key.data()))
+    if (!DICTOOL->checkObjectExist_json(_doc.root, key.data()))
     {
         return def;
     }
 
-    return DICTOOL->getBooleanValue_json(_doc, key.data());
+    return DICTOOL->getBooleanValue_json(_doc.root, key.data());
 }
 
 std::string ComAttribute::getString(std::string_view key, std::string_view def) const
@@ -109,12 +109,12 @@ std::string ComAttribute::getString(std::string_view key, std::string_view def) 
         return v.asString();
     }
 
-    if (!DICTOOL->checkObjectExist_json(_doc, key.data()))
+    if (!DICTOOL->checkObjectExist_json(_doc.root, key.data()))
     {
         return std::string{def};
     }
 
-    return DICTOOL->getStringValue_json(_doc, key.data());
+    return DICTOOL->getStringValue_json(_doc.root, key.data());
 }
 
 ComAttribute* ComAttribute::create()
@@ -137,20 +137,20 @@ bool ComAttribute::serialize(void* r)
     do
     {
         AX_BREAK_IF(r == nullptr);
-        SerData* serData          = (SerData*)(r);
-        const rapidjson::Value* v = serData->_rData;
-        stExpCocoNode* cocoNode   = serData->_cocoNode;
-        CocoLoader* cocoLoader    = serData->_cocoLoader;
-        const char* className     = nullptr;
-        const char* comName       = nullptr;
-        const char* file          = nullptr;
+        SerData* serData                = (SerData*)(r);
+        const simdjson::dom::element* v = serData->_rData;
+        stExpCocoNode* cocoNode         = serData->_cocoNode;
+        CocoLoader* cocoLoader          = serData->_cocoLoader;
+        const char* className           = nullptr;
+        const char* comName             = nullptr;
+        const char* file                = nullptr;
         std::string filePath;
         if (v != nullptr)
         {
             className = DICTOOL->getStringValue_json(*v, "classname");
             AX_BREAK_IF(className == nullptr);
-            comName                          = DICTOOL->getStringValue_json(*v, "name");
-            const rapidjson::Value& fileData = DICTOOL->getSubDictionary_json(*v, "fileData");
+            comName                                = DICTOOL->getStringValue_json(*v, "name");
+            const simdjson::dom::element& fileData = DICTOOL->getSubDictionary_json(*v, "fileData");
             AX_BREAK_IF(!DICTOOL->checkObjectExist_json(fileData));
             file = DICTOOL->getStringValue_json(fileData, "path");
             AX_BREAK_IF(file == nullptr);
@@ -192,15 +192,9 @@ bool ComAttribute::serialize(void* r)
 
 bool ComAttribute::parse(std::string_view jsonFile)
 {
-    bool ret = false;
-    do
-    {
-        std::string contentStr = FileUtils::getInstance()->getStringFromFile(jsonFile);
-        _doc.Parse<0>(contentStr.c_str());
-        AX_BREAK_IF(_doc.HasParseError());
-        ret = true;
-    } while (0);
-    return ret;
+    simdjson::PaddedString content;
+    FileUtils::getInstance()->getContents(jsonFile, &content);
+    return _doc.parse(content);
 }
 
 }  // namespace ax::ext

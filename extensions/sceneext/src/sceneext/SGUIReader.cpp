@@ -163,19 +163,19 @@ void GUIReader::registerTypeAndCallBack(std::string_view classType,
 Widget* GUIReader::widgetFromJsonFile(const char* fileName)
 {
     std::string jsonpath;
-    rapidjson::Document jsonDict;
+    JsonDocument jsonDict;
     jsonpath = fileName;
     //    jsonpath = CCFileUtils::getInstance()->fullPathForFilename(fileName);
-    size_t pos             = jsonpath.find_last_of('/');
-    m_strFilePath          = jsonpath.substr(0, pos + 1);
-    std::string contentStr = FileUtils::getInstance()->getStringFromFile(jsonpath);
-    jsonDict.Parse<0>(contentStr.c_str());
-    if (jsonDict.HasParseError())
+    size_t pos = jsonpath.find_last_of('/');
+    m_strFilePath = jsonpath.substr(0, pos + 1);
+    simdjson::PaddedString contentStr;
+    FileUtils::getInstance()->getContents(jsonpath, &contentStr);
+    if (!jsonDict.parse(contentStr))
     {
-        AXLOGD("GetParseError {}\n", static_cast<int>(jsonDict.GetParseError()));
+        AXLOGD("GetParseError for {}\n", fileName);
     }
     Widget* widget                  = nullptr;
-    const char* fileVersion         = DICTOOL->getStringValue_json(jsonDict, "version");
+    const char* fileVersion         = DICTOOL->getStringValue_json(jsonDict.root, "version");
     WidgetPropertiesReader* pReader = nullptr;
     if (fileVersion)
     {
@@ -183,18 +183,18 @@ Widget* GUIReader::widgetFromJsonFile(const char* fileName)
         if (versionInteger < 250)
         {
             pReader = new WidgetPropertiesReader0250();
-            widget  = pReader->createWidget(jsonDict, this->m_strFilePath.c_str(), fileName);
+            widget  = pReader->createWidget(jsonDict.root, this->m_strFilePath.c_str(), fileName);
         }
         else
         {
             pReader = new WidgetPropertiesReader0300();
-            widget  = pReader->createWidget(jsonDict, this->m_strFilePath.c_str(), fileName);
+            widget  = pReader->createWidget(jsonDict.root, this->m_strFilePath.c_str(), fileName);
         }
     }
     else
     {
         pReader = new WidgetPropertiesReader0250();
-        widget  = pReader->createWidget(jsonDict, this->m_strFilePath.c_str(), fileName);
+        widget  = pReader->createWidget(jsonDict.root, this->m_strFilePath.c_str(), fileName);
     }
 
     AX_SAFE_DELETE(pReader);
@@ -317,7 +317,6 @@ WidgetReaderProtocol* WidgetPropertiesReader::createWidgetReaderProtocol(std::st
 Widget* GUIReader::widgetFromBinaryFile(const char* fileName)
 {
     std::string jsonpath;
-    rapidjson::Document jsonDict;
     jsonpath = fileName;
     //    jsonpath = CCFileUtils::getInstance()->fullPathForFilename(fileName);
     size_t pos           = jsonpath.find_last_of('/');
@@ -337,8 +336,8 @@ Widget* GUIReader::widgetFromBinaryFile(const char* fileName)
         {
             stExpCocoNode* tpRootCocoNode = tCocoLoader.GetRootCocoNode();
 
-            rapidjson::Type tType = tpRootCocoNode->GetType(&tCocoLoader);
-            if (rapidjson::kObjectType == tType || rapidjson::kArrayType == tType)
+            CocoValueType tType = tpRootCocoNode->GetType(&tCocoLoader);
+            if (kObjectType == tType || kArrayType == tType)
             {
                 stExpCocoNode* tpChildArray = tpRootCocoNode->GetChildArray(&tCocoLoader);
 
@@ -418,7 +417,7 @@ std::string WidgetPropertiesReader::getWidgetReaderClassName(std::string_view cl
     return readerName;
 }
 
-void WidgetPropertiesReader::setAnchorPointForWidget(ax::ui::Widget* widget, const rapidjson::Value& options)
+void WidgetPropertiesReader::setAnchorPointForWidget(ax::ui::Widget* widget, const simdjson::dom::element& options)
 {
     bool isAnchorPointXExists = DICTOOL->checkObjectExist_json(options, "anchorPointX");
     float anchorPointXInFile;
@@ -448,7 +447,7 @@ void WidgetPropertiesReader::setAnchorPointForWidget(ax::ui::Widget* widget, con
     }
 }
 
-Widget* WidgetPropertiesReader0250::createWidget(const rapidjson::Value& data,
+Widget* WidgetPropertiesReader0250::createWidget(const simdjson::dom::element& data,
                                                  const char* fullPath,
                                                  const char* fileName)
 {
@@ -474,7 +473,7 @@ Widget* WidgetPropertiesReader0250::createWidget(const rapidjson::Value& data,
     {
         GUIReader::getInstance()->storeFileDesignSize(fileName, Size(fileDesignWidth, fileDesignHeight));
     }
-    const rapidjson::Value& widgetTree = DICTOOL->getSubDictionary_json(data, "widgetTree");
+    const simdjson::dom::element& widgetTree = DICTOOL->getSubDictionary_json(data, "widgetTree");
     Widget* widget                     = widgetFromJsonDictionary(widgetTree);
 
     /* *********temp********* */
@@ -486,7 +485,7 @@ Widget* WidgetPropertiesReader0250::createWidget(const rapidjson::Value& data,
     /* ********************** */
 
     //    widget->setFileDesignSize(Size(fileDesignWidth, fileDesignHeight));
-    const rapidjson::Value& actions = DICTOOL->getSubDictionary_json(data, "animation");
+    const simdjson::dom::element& actions = DICTOOL->getSubDictionary_json(data, "animation");
     /* *********temp********* */
     //    ActionManager::getInstance()->releaseActions();
     /* ********************** */
@@ -496,11 +495,11 @@ Widget* WidgetPropertiesReader0250::createWidget(const rapidjson::Value& data,
     return widget;
 }
 
-Widget* WidgetPropertiesReader0250::widgetFromJsonDictionary(const rapidjson::Value& data)
+Widget* WidgetPropertiesReader0250::widgetFromJsonDictionary(const simdjson::dom::element& data)
 {
     Widget* widget                    = nullptr;
     const char* classname             = DICTOOL->getStringValue_json(data, "classname");
-    const rapidjson::Value& uiOptions = DICTOOL->getSubDictionary_json(data, "options");
+    const simdjson::dom::element& uiOptions = DICTOOL->getSubDictionary_json(data, "options");
     if (classname && strcmp(classname, "Button") == 0)
     {
         widget = ax::ui::Button::create();
@@ -575,7 +574,7 @@ Widget* WidgetPropertiesReader0250::widgetFromJsonDictionary(const rapidjson::Va
     int childrenCount = DICTOOL->getArrayCount_json(data, "children");
     for (int i = 0; i < childrenCount; i++)
     {
-        const rapidjson::Value& subData = DICTOOL->getDictionaryFromArray_json(data, "children", i);
+        const simdjson::dom::element& subData = DICTOOL->getDictionaryFromArray_json(data, "children", i);
         Widget* child                   = widgetFromJsonDictionary(subData);
         if (child)
         {
@@ -586,7 +585,7 @@ Widget* WidgetPropertiesReader0250::widgetFromJsonDictionary(const rapidjson::Va
     return widget;
 }
 
-void WidgetPropertiesReader0250::setPropsForWidgetFromJsonDictionary(Widget* widget, const rapidjson::Value& options)
+void WidgetPropertiesReader0250::setPropsForWidgetFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
 {
     bool ignoreSizeExsit = DICTOOL->checkObjectExist_json(options, "ignoreSize");
     if (ignoreSizeExsit)
@@ -632,7 +631,7 @@ void WidgetPropertiesReader0250::setPropsForWidgetFromJsonDictionary(Widget* wid
 }
 
 void WidgetPropertiesReader0250::setColorPropsForWidgetFromJsonDictionary(Widget* widget,
-                                                                          const rapidjson::Value& options)
+                                                                          const simdjson::dom::element& options)
 {
     bool op = DICTOOL->checkObjectExist_json(options, "opacity");
     bool cr = DICTOOL->checkObjectExist_json(options, "colorR");
@@ -653,7 +652,7 @@ void WidgetPropertiesReader0250::setColorPropsForWidgetFromJsonDictionary(Widget
     widget->setFlippedY(flipY);
 }
 
-void WidgetPropertiesReader0250::setPropsForButtonFromJsonDictionary(Widget* widget, const rapidjson::Value& options)
+void WidgetPropertiesReader0250::setPropsForButtonFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
 {
     setPropsForWidgetFromJsonDictionary(widget, options);
     ax::ui::Button* button = static_cast<Button*>(widget);
@@ -744,7 +743,7 @@ void WidgetPropertiesReader0250::setPropsForButtonFromJsonDictionary(Widget* wid
     setColorPropsForWidgetFromJsonDictionary(widget, options);
 }
 
-void WidgetPropertiesReader0250::setPropsForCheckBoxFromJsonDictionary(Widget* widget, const rapidjson::Value& options)
+void WidgetPropertiesReader0250::setPropsForCheckBoxFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
 {
     setPropsForWidgetFromJsonDictionary(widget, options);
     CheckBox* checkBox                     = static_cast<CheckBox*>(widget);
@@ -794,7 +793,7 @@ void WidgetPropertiesReader0250::setPropsForCheckBoxFromJsonDictionary(Widget* w
     setColorPropsForWidgetFromJsonDictionary(widget, options);
 }
 
-void WidgetPropertiesReader0250::setPropsForImageViewFromJsonDictionary(Widget* widget, const rapidjson::Value& options)
+void WidgetPropertiesReader0250::setPropsForImageViewFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
 {
     setPropsForWidgetFromJsonDictionary(widget, options);
     ax::ui::ImageView* imageView = static_cast<ImageView*>(widget);
@@ -855,7 +854,7 @@ void WidgetPropertiesReader0250::setPropsForImageViewFromJsonDictionary(Widget* 
     setColorPropsForWidgetFromJsonDictionary(widget, options);
 }
 
-void WidgetPropertiesReader0250::setPropsForLabelFromJsonDictionary(Widget* widget, const rapidjson::Value& options)
+void WidgetPropertiesReader0250::setPropsForLabelFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
 {
     setPropsForWidgetFromJsonDictionary(widget, options);
     ax::ui::Text* label       = static_cast<ax::ui::Text*>(widget);
@@ -899,7 +898,7 @@ void WidgetPropertiesReader0250::setPropsForLabelFromJsonDictionary(Widget* widg
 }
 
 void WidgetPropertiesReader0250::setPropsForLabelAtlasFromJsonDictionary(Widget* widget,
-                                                                         const rapidjson::Value& options)
+                                                                         const simdjson::dom::element& options)
 {
     setPropsForWidgetFromJsonDictionary(widget, options);
     ax::ui::TextAtlas* labelAtlas = static_cast<ax::ui::TextAtlas*>(widget);
@@ -926,7 +925,7 @@ void WidgetPropertiesReader0250::setPropsForLabelAtlasFromJsonDictionary(Widget*
     setColorPropsForWidgetFromJsonDictionary(widget, options);
 }
 
-void WidgetPropertiesReader0250::setPropsForLayoutFromJsonDictionary(Widget* widget, const rapidjson::Value& options)
+void WidgetPropertiesReader0250::setPropsForLayoutFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
 {
     setPropsForWidgetFromJsonDictionary(widget, options);
     Layout* containerWidget = static_cast<Layout*>(widget);
@@ -997,7 +996,7 @@ void WidgetPropertiesReader0250::setPropsForLayoutFromJsonDictionary(Widget* wid
 }
 
 void WidgetPropertiesReader0250::setPropsForScrollViewFromJsonDictionary(Widget* widget,
-                                                                         const rapidjson::Value& options)
+                                                                         const simdjson::dom::element& options)
 {
     setPropsForLayoutFromJsonDictionary(widget, options);
     ax::ui::ScrollView* scrollView = static_cast<ax::ui::ScrollView*>(widget);
@@ -1010,7 +1009,7 @@ void WidgetPropertiesReader0250::setPropsForScrollViewFromJsonDictionary(Widget*
     setColorPropsForWidgetFromJsonDictionary(widget, options);
 }
 
-void WidgetPropertiesReader0250::setPropsForSliderFromJsonDictionary(Widget* widget, const rapidjson::Value& options)
+void WidgetPropertiesReader0250::setPropsForSliderFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
 {
     setPropsForWidgetFromJsonDictionary(widget, options);
     ax::ui::Slider* slider = static_cast<ax::ui::Slider*>(widget);
@@ -1093,7 +1092,7 @@ void WidgetPropertiesReader0250::setPropsForSliderFromJsonDictionary(Widget* wid
     setColorPropsForWidgetFromJsonDictionary(widget, options);
 }
 
-void WidgetPropertiesReader0250::setPropsForTextFieldFromJsonDictionary(Widget* widget, const rapidjson::Value& options)
+void WidgetPropertiesReader0250::setPropsForTextFieldFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
 {
     setPropsForWidgetFromJsonDictionary(widget, options);
     auto textField = static_cast<ax::ui::InputField*>(widget);
@@ -1149,7 +1148,7 @@ void WidgetPropertiesReader0250::setPropsForTextFieldFromJsonDictionary(Widget* 
 }
 
 void WidgetPropertiesReader0250::setPropsForLoadingBarFromJsonDictionary(Widget* widget,
-                                                                         const rapidjson::Value& options)
+                                                                         const simdjson::dom::element& options)
 {
     setPropsForWidgetFromJsonDictionary(widget, options);
     ax::ui::LoadingBar* loadingBar = static_cast<ax::ui::LoadingBar*>(widget);
@@ -1172,7 +1171,7 @@ void WidgetPropertiesReader0250::setPropsForLoadingBarFromJsonDictionary(Widget*
 }
 
 void WidgetPropertiesReader0250::setPropsForLabelBMFontFromJsonDictionary(Widget* widget,
-                                                                          const rapidjson::Value& options)
+                                                                          const simdjson::dom::element& options)
 {
 
     setPropsForWidgetFromJsonDictionary(widget, options);
@@ -1193,12 +1192,12 @@ void WidgetPropertiesReader0250::setPropsForLabelBMFontFromJsonDictionary(Widget
 
 void WidgetPropertiesReader0250::setPropsForAllWidgetFromJsonDictionary(WidgetReaderProtocol* /*reader*/,
                                                                         Widget* /*widget*/,
-                                                                        const rapidjson::Value& /*options*/)
+                                                                        const simdjson::dom::element& /*options*/)
 {}
 
 void WidgetPropertiesReader0250::setPropsForAllCustomWidgetFromJsonDictionary(std::string_view /*classType*/,
                                                                               ax::ui::Widget* /*widget*/,
-                                                                              const rapidjson::Value& /*customOptions*/)
+                                                                              const simdjson::dom::element& /*customOptions*/)
 {}
 
 Widget* WidgetPropertiesReader0250::createWidgetFromBinary(CocoLoader* /*cocoLoader*/,
@@ -1220,7 +1219,7 @@ void WidgetPropertiesReader0250::setPropsForAllWidgetFromBinary(WidgetReaderProt
 {}
 
 /*0.3.0.0~1.0.0.0*/
-Widget* WidgetPropertiesReader0300::createWidget(const rapidjson::Value& data,
+Widget* WidgetPropertiesReader0300::createWidget(const simdjson::dom::element& data,
                                                  const char* fullPath,
                                                  const char* fileName)
 {
@@ -1247,7 +1246,7 @@ Widget* WidgetPropertiesReader0300::createWidget(const rapidjson::Value& data,
     {
         GUIReader::getInstance()->storeFileDesignSize(fileName, Size(fileDesignWidth, fileDesignHeight));
     }
-    const rapidjson::Value& widgetTree = DICTOOL->getSubDictionary_json(data, "widgetTree");
+    const simdjson::dom::element& widgetTree = DICTOOL->getSubDictionary_json(data, "widgetTree");
     Widget* widget                     = widgetFromJsonDictionary(widgetTree);
 
     /* *********temp********* */
@@ -1259,7 +1258,7 @@ Widget* WidgetPropertiesReader0300::createWidget(const rapidjson::Value& data,
     /* ********************** */
 
     //    widget->setFileDesignSize(Size(fileDesignWidth, fileDesignHeight));
-    const rapidjson::Value& actions = DICTOOL->getSubDictionary_json(data, "animation");
+    const simdjson::dom::element& actions = DICTOOL->getSubDictionary_json(data, "animation");
     /* *********temp********* */
     //    ActionManager::getInstance()->releaseActions();
     /* ********************** */
@@ -1318,9 +1317,9 @@ ax::ui::Widget* WidgetPropertiesReader0300::createWidgetFromBinary(CocoLoader* c
             }
 
             stExpCocoNode* widgetTreeNode = &tpChildArray[i];
-            rapidjson::Type tType         = tpChildArray[i].GetType(cocoLoader);
+            CocoValueType tType           = tpChildArray[i].GetType(cocoLoader);
 
-            if (rapidjson::kObjectType == tType)
+            if (kObjectType == tType)
             {
                 widget = widgetFromBinary(cocoLoader, widgetTreeNode);
             }
@@ -1418,13 +1417,12 @@ Widget* WidgetPropertiesReader0300::widgetFromBinary(CocoLoader* cocoLoader, stE
                 }
             }
 
-            rapidjson::Document customJsonDict;
-            customJsonDict.Parse<0>(customProperty);
-            if (customJsonDict.HasParseError())
+            JsonDocument customJsonDict;
+            if (customProperty && customProperty[0] != '\0' && !customJsonDict.parse(customProperty))
             {
-                AXLOGW("GetParseError {}", static_cast<int>(customJsonDict.GetParseError()));
+                AXLOGW("GetParseError for customProperty");
             }
-            setPropsForAllCustomWidgetFromJsonDictionary(classname, widget, customJsonDict);
+            setPropsForAllCustomWidgetFromJsonDictionary(classname, widget, customJsonDict.root);
         }
         else
         {
@@ -1435,17 +1433,17 @@ Widget* WidgetPropertiesReader0300::widgetFromBinary(CocoLoader* cocoLoader, stE
     // parse children
     if (nullptr != childrenNode)
     {
-        rapidjson::Type tType22 = childrenNode->GetType(cocoLoader);
-        if (tType22 == rapidjson::kArrayType)
+        CocoValueType tType22 = childrenNode->GetType(cocoLoader);
+        if (tType22 == kArrayType)
         {
 
             int childrenCount              = childrenNode->GetChildNum();
             stExpCocoNode* innerChildArray = childrenNode->GetChildArray(cocoLoader);
             for (int i = 0; i < childrenCount; ++i)
             {
-                rapidjson::Type tType = innerChildArray[i].GetType(cocoLoader);
+                CocoValueType tType = innerChildArray[i].GetType(cocoLoader);
 
-                if (tType == rapidjson::kObjectType)
+                if (tType == kObjectType)
                 {
 
                     Widget* child = widgetFromBinary(cocoLoader, &innerChildArray[i]);
@@ -1506,10 +1504,10 @@ void WidgetPropertiesReader0300::setPropsForAllCustomWidgetFromBinary(std::strin
     // TODO: custom property
 }
 
-Widget* WidgetPropertiesReader0300::widgetFromJsonDictionary(const rapidjson::Value& data)
+Widget* WidgetPropertiesReader0300::widgetFromJsonDictionary(const simdjson::dom::element& data)
 {
     const char* classname             = DICTOOL->getStringValue_json(data, "classname");
-    const rapidjson::Value& uiOptions = DICTOOL->getSubDictionary_json(data, "options");
+    const simdjson::dom::element& uiOptions = DICTOOL->getSubDictionary_json(data, "options");
     Widget* widget                    = this->createGUI(classname);
     //    AXLOGD("classname = {}", classname);
     std::string readerName = this->getWidgetReaderClassName(classname);
@@ -1533,13 +1531,12 @@ Widget* WidgetPropertiesReader0300::widgetFromJsonDictionary(const rapidjson::Va
 
             // 2nd., custom widget parse with custom reader
             const char* customProperty = DICTOOL->getStringValue_json(uiOptions, "customProperty");
-            rapidjson::Document customJsonDict;
-            customJsonDict.Parse<0>(customProperty);
-            if (customJsonDict.HasParseError())
+            JsonDocument customJsonDict;
+            if (customProperty && customProperty[0] != '\0' && !customJsonDict.parse(customProperty))
             {
-                AXLOGW("GetParseError {}", static_cast<int>(customJsonDict.GetParseError()));
+                AXLOGW("GetParseError for customProperty");
             }
-            setPropsForAllCustomWidgetFromJsonDictionary(classname, widget, customJsonDict);
+            setPropsForAllCustomWidgetFromJsonDictionary(classname, widget, customJsonDict.root);
         }
         else
         {
@@ -1550,7 +1547,7 @@ Widget* WidgetPropertiesReader0300::widgetFromJsonDictionary(const rapidjson::Va
     int childrenCount = DICTOOL->getArrayCount_json(data, "children");
     for (int i = 0; i < childrenCount; i++)
     {
-        const rapidjson::Value& subData = DICTOOL->getDictionaryFromArray_json(data, "children", i);
+        const simdjson::dom::element& subData = DICTOOL->getDictionaryFromArray_json(data, "children", i);
         ax::ui::Widget* child           = widgetFromJsonDictionary(subData);
         if (child)
         {
@@ -1588,14 +1585,14 @@ Widget* WidgetPropertiesReader0300::widgetFromJsonDictionary(const rapidjson::Va
 
 void WidgetPropertiesReader0300::setPropsForAllWidgetFromJsonDictionary(WidgetReaderProtocol* reader,
                                                                         Widget* widget,
-                                                                        const rapidjson::Value& options)
+                                                                        const simdjson::dom::element& options)
 {
     reader->setPropsFromJsonDictionary(widget, options);
 }
 
 void WidgetPropertiesReader0300::setPropsForAllCustomWidgetFromJsonDictionary(std::string_view classType,
                                                                               ax::ui::Widget* widget,
-                                                                              const rapidjson::Value& customOptions)
+                                                                              const simdjson::dom::element& customOptions)
 {
     GUIReader* guiReader = GUIReader::getInstance();
 

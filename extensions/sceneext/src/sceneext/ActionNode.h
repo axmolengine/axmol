@@ -134,7 +134,7 @@ public:
     virtual void stopAction();
 
     /*init properties with a json dictionary*/
-    virtual void initWithDictionary(const rapidjson::Value& dic, ax::Object* root);
+    virtual void initWithDictionary(const simdjson::dom::element& dic, ax::Object* root);
     virtual void initWithBinary(CocoLoader* cocoLoader, stExpCocoNode* pCocoNode, Object* root);
 
     /**

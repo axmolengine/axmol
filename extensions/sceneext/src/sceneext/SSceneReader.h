@@ -56,9 +56,9 @@ private:
 
     ax::Component* createComponent(std::string_view classname);
 
-    ax::Node* createObject(const rapidjson::Value& dict, ax::Node* parent, AttachComponentType attachComponent);
-    void setPropertyFromJsonDict(const rapidjson::Value& dict, ax::Node* node);
-    bool readJson(std::string_view fileName, rapidjson::Document& doc);
+    ax::Node* createObject(const simdjson::dom::element& dict, ax::Node* parent, AttachComponentType attachComponent);
+    void setPropertyFromJsonDict(const simdjson::dom::element& dict, ax::Node* node);
+    bool readJson(std::string_view fileName, JsonDocument& doc);
 
     ax::Node* createObject(CocoLoader* cocoLoader,
                            stExpCocoNode* cocoNode,

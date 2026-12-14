@@ -48,7 +48,7 @@ public:
     static const char* triggerMngVersion();
 
 public:
-    void parse(const rapidjson::Value& root);
+    void parse(const simdjson::dom::element& root);
     void parse(::ax::ext::CocoLoader* pCocoLoader, ::ax::ext::stExpCocoNode* pCocoNode);
     void removeAll(void);
     ax::Vector<TriggerObj*>* get(unsigned int event) const;
@@ -66,9 +66,9 @@ public:
     void addEventListenerWithFixedPriority(ax::EventListener* listener, int fixedPriority);
 
 private:
-    void buildJson(rapidjson::Document& document,
-                   ::ax::ext::CocoLoader* pCocoLoader,
-                   ::ax::ext::stExpCocoNode* pCocoNode);
+    void buildJson(::ax::ext::CocoLoader* pCocoLoader,
+                   ::ax::ext::stExpCocoNode* pCocoNode,
+                   std::string& outJson);
 
 private:
     static TriggerMng* _sharedTriggerMng;

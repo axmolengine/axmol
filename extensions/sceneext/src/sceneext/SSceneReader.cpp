@@ -44,12 +44,12 @@ ax::Node* SceneReader::createNodeWithSceneFile(
     if (fileExtension == ".json")
     {
         _node = nullptr;
-        rapidjson::Document jsonDict;
+        JsonDocument jsonDict;
         do
         {
             AX_BREAK_IF(!readJson(fileName, jsonDict));
-            _node = createObject(jsonDict, nullptr, attachComponent);
-            TriggerMng::getInstance()->parse(jsonDict);
+            _node = createObject(jsonDict.root, nullptr, attachComponent);
+            TriggerMng::getInstance()->parse(jsonDict.root);
         } while (0);
 
         return _node;
@@ -66,8 +66,8 @@ ax::Node* SceneReader::createNodeWithSceneFile(
             if (tCocoLoader.ReadCocoBinBuff((char*)fileDataBytes))
             {
                 stExpCocoNode* tpRootCocoNode = tCocoLoader.GetRootCocoNode();
-                rapidjson::Type tType         = tpRootCocoNode->GetType(&tCocoLoader);
-                if (rapidjson::kObjectType == tType)
+                CocoValueType tType           = tpRootCocoNode->GetType(&tCocoLoader);
+                if (kObjectType == tType)
                 {
                     stExpCocoNode* tpChildArray = tpRootCocoNode->GetChildArray(&tCocoLoader);
                     AX_BREAK_IF(tpRootCocoNode->GetChildNum() == 0);
@@ -149,18 +149,11 @@ ax::Node* SceneReader::createNodeWithSceneFile(
     return nullptr;
 }
 
-bool SceneReader::readJson(std::string_view fileName, rapidjson::Document& doc)
+bool SceneReader::readJson(std::string_view fileName, JsonDocument& doc)
 {
-    bool ret = false;
-    do
-    {
-        std::string jsonpath   = FileUtils::getInstance()->fullPathForFilename(fileName);
-        std::string contentStr = FileUtils::getInstance()->getStringFromFile(jsonpath);
-        doc.Parse<0>(contentStr.c_str());
-        AX_BREAK_IF(doc.HasParseError());
-        ret = true;
-    } while (0);
-    return ret;
+    simdjson::PaddedString content;
+    FileUtils::getInstance()->getContents(fileName, &content);
+    return doc.parse(content);
 }
 
 Node* SceneReader::nodeByTag(Node* parent, int tag)
@@ -232,7 +225,7 @@ std::string SceneReader::getComponentClassName(std::string_view name)
     return comName;
 }
 
-Node* SceneReader::createObject(const rapidjson::Value& dict, ax::Node* parent, AttachComponentType attachComponent)
+Node* SceneReader::createObject(const simdjson::dom::element& dict, ax::Node* parent, AttachComponentType attachComponent)
 {
     const char* className = DICTOOL->getStringValue_json(dict, "classname");
     if (strcmp(className, "CCNode") == 0)
@@ -248,7 +241,7 @@ Node* SceneReader::createObject(const rapidjson::Value& dict, ax::Node* parent, 
         int count         = DICTOOL->getArrayCount_json(dict, "components");
         for (int i = 0; i < count; i++)
         {
-            const rapidjson::Value& subDict = DICTOOL->getSubDictionary_json(dict, "components", i);
+            const simdjson::dom::element& subDict = DICTOOL->getSubDictionary_json(dict, "components", i);
             if (!DICTOOL->checkObjectExist_json(subDict))
             {
                 break;
@@ -309,7 +302,7 @@ Node* SceneReader::createObject(const rapidjson::Value& dict, ax::Node* parent, 
         int length = DICTOOL->getArrayCount_json(dict, "gameobjects");
         for (int i = 0; i < length; ++i)
         {
-            const rapidjson::Value& subDict = DICTOOL->getSubDictionary_json(dict, "gameobjects", i);
+            const simdjson::dom::element& subDict = DICTOOL->getSubDictionary_json(dict, "gameobjects", i);
             if (!DICTOOL->checkObjectExist_json(subDict))
             {
                 break;
@@ -317,9 +310,9 @@ Node* SceneReader::createObject(const rapidjson::Value& dict, ax::Node* parent, 
             createObject(subDict, gb, attachComponent);
         }
 
-        if (dict.HasMember("CanvasSize"))
+        if (DICTOOL->checkObjectExist_json(dict, "CanvasSize"))
         {
-            const rapidjson::Value& canvasSizeDict = DICTOOL->getSubDictionary_json(dict, "CanvasSize");
+            const simdjson::dom::element& canvasSizeDict = DICTOOL->getSubDictionary_json(dict, "CanvasSize");
             if (DICTOOL->checkObjectExist_json(canvasSizeDict))
             {
                 int width  = DICTOOL->getIntValue_json(canvasSizeDict, "_width");
@@ -455,7 +448,7 @@ Node* SceneReader::getNodeByTag(int nTag)
     return nodeByTag(_node, nTag);
 }
 
-void SceneReader::setPropertyFromJsonDict(const rapidjson::Value& root, ax::Node* node)
+void SceneReader::setPropertyFromJsonDict(const simdjson::dom::element& root, ax::Node* node)
 {
     float x = DICTOOL->getFloatValue_json(root, "x");
     float y = DICTOOL->getFloatValue_json(root, "y");

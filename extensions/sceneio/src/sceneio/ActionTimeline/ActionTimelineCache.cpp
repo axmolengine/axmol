@@ -166,14 +166,13 @@ ActionTimeline* ActionTimelineCache::loadAnimationActionWithContent(std::string_
     if (action)
         return action;
 
-    rapidjson::Document doc;
-    doc.Parse<0>(content.data(), content.length());
-    if (doc.HasParseError())
+    JsonDocument doc;
+    if (!doc.parse(content))
     {
-        AXLOGW("GetParseError {}", static_cast<int>(doc.GetParseError()));
+        AXLOGW("GetParseError for {}", fileName);
     }
 
-    const rapidjson::Value& json = DICTOOL->getSubDictionary_json(doc, ACTION);
+    const simdjson::dom::element& json = DICTOOL->getSubDictionary_json(doc.root, ACTION);
 
     action = ActionTimeline::create();
 
@@ -183,7 +182,7 @@ ActionTimeline* ActionTimelineCache::loadAnimationActionWithContent(std::string_
     int timelineLength = DICTOOL->getArrayCount_json(json, TIMELINES);
     for (int i = 0; i < timelineLength; i++)
     {
-        const rapidjson::Value& dic = DICTOOL->getSubDictionary_json(json, TIMELINES, i);
+        const simdjson::dom::element& dic = DICTOOL->getSubDictionary_json(json, TIMELINES, i);
         Timeline* timeline          = loadTimeline(dic);
 
         if (timeline)
@@ -195,7 +194,7 @@ ActionTimeline* ActionTimelineCache::loadAnimationActionWithContent(std::string_
     return action;
 }
 
-Timeline* ActionTimelineCache::loadTimeline(const rapidjson::Value& json)
+Timeline* ActionTimelineCache::loadTimeline(const simdjson::dom::element& json)
 {
     Timeline* timeline = nullptr;
 
@@ -216,7 +215,7 @@ Timeline* ActionTimelineCache::loadTimeline(const rapidjson::Value& json)
         int length = DICTOOL->getArrayCount_json(json, FRAMES);
         for (int i = 0; i < length; i++)
         {
-            const rapidjson::Value& dic = DICTOOL->getSubDictionary_json(json, FRAMES, i);
+            const simdjson::dom::element& dic = DICTOOL->getSubDictionary_json(json, FRAMES, i);
 
             Frame* frame = nullptr;
 
@@ -238,7 +237,7 @@ Timeline* ActionTimelineCache::loadTimeline(const rapidjson::Value& json)
     return timeline;
 }
 
-Frame* ActionTimelineCache::loadVisibleFrame(const rapidjson::Value& json)
+Frame* ActionTimelineCache::loadVisibleFrame(const simdjson::dom::element& json)
 {
     VisibleFrame* frame = VisibleFrame::create();
 
@@ -248,7 +247,7 @@ Frame* ActionTimelineCache::loadVisibleFrame(const rapidjson::Value& json)
     return frame;
 }
 
-Frame* ActionTimelineCache::loadPositionFrame(const rapidjson::Value& json)
+Frame* ActionTimelineCache::loadPositionFrame(const simdjson::dom::element& json)
 {
     PositionFrame* frame = PositionFrame::create();
 
@@ -259,7 +258,7 @@ Frame* ActionTimelineCache::loadPositionFrame(const rapidjson::Value& json)
     return frame;
 }
 
-Frame* ActionTimelineCache::loadScaleFrame(const rapidjson::Value& json)
+Frame* ActionTimelineCache::loadScaleFrame(const simdjson::dom::element& json)
 {
     ScaleFrame* frame = ScaleFrame::create();
 
@@ -272,7 +271,7 @@ Frame* ActionTimelineCache::loadScaleFrame(const rapidjson::Value& json)
     return frame;
 }
 
-Frame* ActionTimelineCache::loadSkewFrame(const rapidjson::Value& json)
+Frame* ActionTimelineCache::loadSkewFrame(const simdjson::dom::element& json)
 {
     SkewFrame* frame = SkewFrame::create();
 
@@ -285,7 +284,7 @@ Frame* ActionTimelineCache::loadSkewFrame(const rapidjson::Value& json)
     return frame;
 }
 
-Frame* ActionTimelineCache::loadRotationSkewFrame(const rapidjson::Value& json)
+Frame* ActionTimelineCache::loadRotationSkewFrame(const simdjson::dom::element& json)
 {
     RotationSkewFrame* frame = RotationSkewFrame::create();
 
@@ -298,7 +297,7 @@ Frame* ActionTimelineCache::loadRotationSkewFrame(const rapidjson::Value& json)
     return frame;
 }
 
-Frame* ActionTimelineCache::loadRotationFrame(const rapidjson::Value& json)
+Frame* ActionTimelineCache::loadRotationFrame(const simdjson::dom::element& json)
 {
     RotationFrame* frame = RotationFrame::create();
 
@@ -308,7 +307,7 @@ Frame* ActionTimelineCache::loadRotationFrame(const rapidjson::Value& json)
     return frame;
 }
 
-Frame* ActionTimelineCache::loadAnchorPointFrame(const rapidjson::Value& json)
+Frame* ActionTimelineCache::loadAnchorPointFrame(const simdjson::dom::element& json)
 {
     AnchorPointFrame* frame = AnchorPointFrame::create();
 
@@ -320,7 +319,7 @@ Frame* ActionTimelineCache::loadAnchorPointFrame(const rapidjson::Value& json)
     return frame;
 }
 
-Frame* ActionTimelineCache::loadInnerActionFrame(const rapidjson::Value& json)
+Frame* ActionTimelineCache::loadInnerActionFrame(const simdjson::dom::element& json)
 {
     InnerActionFrame* frame = InnerActionFrame::create();
 
@@ -333,7 +332,7 @@ Frame* ActionTimelineCache::loadInnerActionFrame(const rapidjson::Value& json)
     return frame;
 }
 
-Frame* ActionTimelineCache::loadColorFrame(const rapidjson::Value& json)
+Frame* ActionTimelineCache::loadColorFrame(const simdjson::dom::element& json)
 {
     ColorFrame* frame = ColorFrame::create();
 
@@ -346,7 +345,7 @@ Frame* ActionTimelineCache::loadColorFrame(const rapidjson::Value& json)
     return frame;
 }
 
-Frame* ActionTimelineCache::loadTextureFrame(const rapidjson::Value& json)
+Frame* ActionTimelineCache::loadTextureFrame(const simdjson::dom::element& json)
 {
     TextureFrame* frame = TextureFrame::create();
 
@@ -368,7 +367,7 @@ Frame* ActionTimelineCache::loadTextureFrame(const rapidjson::Value& json)
     return frame;
 }
 
-Frame* ActionTimelineCache::loadEventFrame(const rapidjson::Value& json)
+Frame* ActionTimelineCache::loadEventFrame(const simdjson::dom::element& json)
 {
     EventFrame* frame = EventFrame::create();
 
@@ -380,7 +379,7 @@ Frame* ActionTimelineCache::loadEventFrame(const rapidjson::Value& json)
     return frame;
 }
 
-Frame* ActionTimelineCache::loadZOrderFrame(const rapidjson::Value& json)
+Frame* ActionTimelineCache::loadZOrderFrame(const simdjson::dom::element& json)
 {
     ZOrderFrame* frame = ZOrderFrame::create();
 

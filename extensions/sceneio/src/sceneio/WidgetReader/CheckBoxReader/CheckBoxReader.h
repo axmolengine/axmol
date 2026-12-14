@@ -40,7 +40,7 @@ public:
     static CheckBoxReader* getInstance();
     static void destroyInstance();
 
-    void setPropsFromJsonDictionary(ax::ui::Widget* widget, const rapidjson::Value& options) override;
+    void setPropsFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options) override;
     void setPropsFromBinary(ax::ui::Widget* widget, CocoLoader* cocoLoader, stExpCocoNode* pCocoNode) override;
     flatbuffers::Offset<flatbuffers::Table> createOptionsWithFlatBuffers(
         pugi::xml_node objectData,

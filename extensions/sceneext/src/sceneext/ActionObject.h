@@ -146,7 +146,7 @@ public:
     void updateToFrameByTime(float fTime);
 
     /*init properties with a json dictionary*/
-    void initWithDictionary(const rapidjson::Value& dic, ax::Object* root);
+    void initWithDictionary(const simdjson::dom::element& dic, ax::Object* root);
 
     void initWithBinary(CocoLoader* cocoLoader, stExpCocoNode* pCocoNode, ax::Object* root);
 

@@ -10,7 +10,6 @@
 #include "zlib.h"
 
 using namespace std;
-using namespace rapidjson;
 
 namespace ax::ext
 {
@@ -40,10 +39,10 @@ stExpCocoAttribDesc* stExpCocoObjectDesc::GetAttribDescArray(CocoLoader* pCoco)
     return (stExpCocoAttribDesc*)(pCoco->GetMemoryAddr_AttribDesc() + m_pAttribDescArray);
 }
 
-Type stExpCocoNode::GetType(CocoLoader* pCoco)
+CocoValueType stExpCocoNode::GetType(CocoLoader* pCoco)
 {
 
-    Type tType = kObjectType;
+    CocoValueType tType = kObjectType;
     if (m_ObjIndex >= 0)
     {
         stExpCocoObjectDesc* tpCocoObjectDesc = pCoco->GetCocoObjectDescArray();
@@ -51,7 +50,7 @@ Type stExpCocoNode::GetType(CocoLoader* pCoco)
         {
             stExpCocoAttribDesc* tpAttribDescArray =
                 (stExpCocoAttribDesc*)tpCocoObjectDesc[m_ObjIndex].GetAttribDescArray(pCoco);
-            tType = Type(tpAttribDescArray[m_AttribIndex].m_cTypeName - 'N' + kNullType);
+            tType = CocoValueType(tpAttribDescArray[m_AttribIndex].m_cTypeName - 'N' + kNullType);
 
             if (kFalseType == tType || kTrueType == tType)
             {
@@ -75,7 +74,7 @@ Type stExpCocoNode::GetType(CocoLoader* pCoco)
     {
         if (m_AttribIndex >= 0)
         {
-            tType = (Type)m_ChildNum;
+            tType = (CocoValueType)m_ChildNum;
 
             if (kFalseType == tType || kTrueType == tType)
             {

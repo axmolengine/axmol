@@ -116,7 +116,7 @@ void TextFieldReader::setPropsFromBinary(ax::ui::Widget* widget, CocoLoader* coc
     this->endSetBasicProperties(widget);
 }
 
-void TextFieldReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson::Value& options)
+void TextFieldReader::setPropsFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
 {
     WidgetReader::setPropsFromJsonDictionary(widget, options);
 

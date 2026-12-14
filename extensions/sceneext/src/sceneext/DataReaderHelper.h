@@ -142,20 +142,20 @@ public:
 public:
     static void addDataFromJsonCache(std::string_view fileContent, DataInfo* dataInfo = nullptr);
 
-    static ArmatureData* decodeArmature(const rapidjson::Value& json, DataInfo* dataInfo);
-    static BoneData* decodeBone(const rapidjson::Value& json, DataInfo* dataInfo);
-    static DisplayData* decodeBoneDisplay(const rapidjson::Value& json, DataInfo* dataInfo);
+    static ArmatureData* decodeArmature(const simdjson::dom::element& json, DataInfo* dataInfo);
+    static BoneData* decodeBone(const simdjson::dom::element& json, DataInfo* dataInfo);
+    static DisplayData* decodeBoneDisplay(const simdjson::dom::element& json, DataInfo* dataInfo);
 
-    static AnimationData* decodeAnimation(const rapidjson::Value& json, DataInfo* dataInfo);
-    static MovementData* decodeMovement(const rapidjson::Value& json, DataInfo* dataInfo);
-    static MovementBoneData* decodeMovementBone(const rapidjson::Value& json, DataInfo* dataInfo);
-    static FrameData* decodeFrame(const rapidjson::Value& json, DataInfo* dataInfo);
+    static AnimationData* decodeAnimation(const simdjson::dom::element& json, DataInfo* dataInfo);
+    static MovementData* decodeMovement(const simdjson::dom::element& json, DataInfo* dataInfo);
+    static MovementBoneData* decodeMovementBone(const simdjson::dom::element& json, DataInfo* dataInfo);
+    static FrameData* decodeFrame(const simdjson::dom::element& json, DataInfo* dataInfo);
 
-    static TextureData* decodeTexture(const rapidjson::Value& json);
+    static TextureData* decodeTexture(const simdjson::dom::element& json);
 
-    static ContourData* decodeContour(const rapidjson::Value& json);
+    static ContourData* decodeContour(const simdjson::dom::element& json);
 
-    static void decodeNode(BaseData* node, const rapidjson::Value& json, DataInfo* dataInfo);
+    static void decodeNode(BaseData* node, const simdjson::dom::element& json, DataInfo* dataInfo);
 
     // for binary decode
 public:

@@ -1095,28 +1095,12 @@ ContourData* DataReaderHelper::decodeContour(pugi::xml_node& contourXML, DataInf
 
 void DataReaderHelper::addDataFromJsonCache(std::string_view fileContent, DataInfo* dataInfo)
 {
-    rapidjson::Document json;
-    rapidjson::StringStream stream(fileContent.data());
-
-    if (fileContent.size() >= 3)
+    JsonDocument doc;
+    if (!doc.parse(fileContent))
     {
-        // Skip BOM if exists
-        const unsigned char* c = (const unsigned char*)fileContent.data();
-        unsigned bom           = c[0] | (c[1] << 8) | (c[2] << 16);
-
-        if (bom == 0xBFBBEF)  // UTF8 BOM
-        {
-            stream.Take();
-            stream.Take();
-            stream.Take();
-        }
+        AXLOGW("GetParseError for {}", dataInfo->filename);
     }
-
-    json.ParseStream<0>(stream);
-    if (json.HasParseError())
-    {
-        AXLOGW("GetParseError {}", static_cast<int>(json.GetParseError()));
-    }
+    const simdjson::dom::element& json = doc.root;
 
     dataInfo->contentScale = DICTOOL->getFloatValue_json(json, CONTENT_SCALE, 1.0f);
 
@@ -1124,7 +1108,7 @@ void DataReaderHelper::addDataFromJsonCache(std::string_view fileContent, DataIn
     int length = DICTOOL->getArrayCount_json(json, ARMATURE_DATA);
     for (int i = 0; i < length; i++)
     {
-        const rapidjson::Value& armatureDic = DICTOOL->getSubDictionary_json(json, ARMATURE_DATA, i);
+        const simdjson::dom::element& armatureDic = DICTOOL->getSubDictionary_json(json, ARMATURE_DATA, i);
         ArmatureData* armatureData          = decodeArmature(armatureDic, dataInfo);
 
         if (dataInfo->asyncStruct)
@@ -1144,7 +1128,7 @@ void DataReaderHelper::addDataFromJsonCache(std::string_view fileContent, DataIn
         json, ANIMATION_DATA);  // json[ANIMATION_DATA].IsNull() ? 0 : json[ANIMATION_DATA].Size();
     for (int i = 0; i < length; i++)
     {
-        const rapidjson::Value& animationDic = DICTOOL->getSubDictionary_json(json, ANIMATION_DATA, i);
+        const simdjson::dom::element& animationDic = DICTOOL->getSubDictionary_json(json, ANIMATION_DATA, i);
         AnimationData* animationData         = decodeAnimation(animationDic, dataInfo);
 
         if (dataInfo->asyncStruct)
@@ -1163,7 +1147,7 @@ void DataReaderHelper::addDataFromJsonCache(std::string_view fileContent, DataIn
     length = DICTOOL->getArrayCount_json(json, TEXTURE_DATA);
     for (int i = 0; i < length; i++)
     {
-        const rapidjson::Value& textureDic = DICTOOL->getSubDictionary_json(json, TEXTURE_DATA, i);
+        const simdjson::dom::element& textureDic = DICTOOL->getSubDictionary_json(json, TEXTURE_DATA, i);
         TextureData* textureData           = decodeTexture(textureDic);
 
         if (dataInfo->asyncStruct)
@@ -1222,7 +1206,7 @@ void DataReaderHelper::addDataFromJsonCache(std::string_view fileContent, DataIn
     }
 }
 
-ArmatureData* DataReaderHelper::decodeArmature(const rapidjson::Value& json, DataInfo* dataInfo)
+ArmatureData* DataReaderHelper::decodeArmature(const simdjson::dom::element& json, DataInfo* dataInfo)
 {
     ArmatureData* armatureData = new ArmatureData();
     armatureData->init();
@@ -1238,7 +1222,7 @@ ArmatureData* DataReaderHelper::decodeArmature(const rapidjson::Value& json, Dat
     int length = DICTOOL->getArrayCount_json(json, BONE_DATA, 0);
     for (int i = 0; i < length; i++)
     {
-        const rapidjson::Value& dic = DICTOOL->getSubDictionary_json(json, BONE_DATA, i);  // json[BONE_DATA][i];
+        const simdjson::dom::element& dic = DICTOOL->getSubDictionary_json(json, BONE_DATA, i);  // json[BONE_DATA][i];
         BoneData* boneData          = decodeBone(dic, dataInfo);
         armatureData->addBoneData(boneData);
         boneData->release();
@@ -1247,7 +1231,7 @@ ArmatureData* DataReaderHelper::decodeArmature(const rapidjson::Value& json, Dat
     return armatureData;
 }
 
-BoneData* DataReaderHelper::decodeBone(const rapidjson::Value& json, DataInfo* dataInfo)
+BoneData* DataReaderHelper::decodeBone(const simdjson::dom::element& json, DataInfo* dataInfo)
 {
     BoneData* boneData = new BoneData();
     boneData->init();
@@ -1270,7 +1254,7 @@ BoneData* DataReaderHelper::decodeBone(const rapidjson::Value& json, DataInfo* d
 
     for (int i = 0; i < length; i++)
     {
-        const rapidjson::Value& dic = DICTOOL->getSubDictionary_json(json, DISPLAY_DATA, i);
+        const simdjson::dom::element& dic = DICTOOL->getSubDictionary_json(json, DISPLAY_DATA, i);
         DisplayData* displayData    = decodeBoneDisplay(dic, dataInfo);
         boneData->addDisplayData(displayData);
         displayData->release();
@@ -1279,7 +1263,7 @@ BoneData* DataReaderHelper::decodeBone(const rapidjson::Value& json, DataInfo* d
     return boneData;
 }
 
-DisplayData* DataReaderHelper::decodeBoneDisplay(const rapidjson::Value& json, DataInfo* dataInfo)
+DisplayData* DataReaderHelper::decodeBoneDisplay(const simdjson::dom::element& json, DataInfo* dataInfo)
 {
     DisplayType displayType = (DisplayType)(DICTOOL->getIntValue_json(json, A_DISPLAY_TYPE, CS_DISPLAY_SPRITE));
 
@@ -1296,14 +1280,13 @@ DisplayData* DataReaderHelper::decodeBoneDisplay(const rapidjson::Value& json, D
         {
             ((SpriteDisplayData*)displayData)->displayName = name;
         }
-        if (json.HasMember(SKIN_DATA))
+        if (DICTOOL->checkObjectExist_json(json, SKIN_DATA))
         {
-            const rapidjson::Value& dicArray = DICTOOL->getSubDictionary_json(json, SKIN_DATA);
-            if (!dicArray.IsNull())
+            const simdjson::dom::element& dicArray = DICTOOL->getSubDictionary_json(json, SKIN_DATA);
+            if (DICTOOL->checkObjectExist_json(dicArray))
             {
-                rapidjson::SizeType index   = 0;
-                const rapidjson::Value& dic = DICTOOL->getSubDictionary_json(dicArray, index);
-                if (!dic.IsNull())
+                const simdjson::dom::element& dic = DICTOOL->getSubDictionary_json(dicArray, 0);
+                if (DICTOOL->checkObjectExist_json(dic))
                 {
                     SpriteDisplayData* sdd = (SpriteDisplayData*)displayData;
                     sdd->skinData.x        = DICTOOL->getFloatValue_json(dic, A_X) * s_PositionReadScale;
@@ -1362,7 +1345,7 @@ DisplayData* DataReaderHelper::decodeBoneDisplay(const rapidjson::Value& json, D
     return displayData;
 }
 
-AnimationData* DataReaderHelper::decodeAnimation(const rapidjson::Value& json, DataInfo* dataInfo)
+AnimationData* DataReaderHelper::decodeAnimation(const simdjson::dom::element& json, DataInfo* dataInfo)
 {
     AnimationData* aniData = new AnimationData();
 
@@ -1376,7 +1359,7 @@ AnimationData* DataReaderHelper::decodeAnimation(const rapidjson::Value& json, D
 
     for (int i = 0; i < length; i++)
     {
-        const rapidjson::Value& dic = DICTOOL->getSubDictionary_json(json, MOVEMENT_DATA, i);
+        const simdjson::dom::element& dic = DICTOOL->getSubDictionary_json(json, MOVEMENT_DATA, i);
         MovementData* movementData  = decodeMovement(dic, dataInfo);
         aniData->addMovement(movementData);
         movementData->release();
@@ -1385,7 +1368,7 @@ AnimationData* DataReaderHelper::decodeAnimation(const rapidjson::Value& json, D
     return aniData;
 }
 
-MovementData* DataReaderHelper::decodeMovement(const rapidjson::Value& json, DataInfo* dataInfo)
+MovementData* DataReaderHelper::decodeMovement(const simdjson::dom::element& json, DataInfo* dataInfo)
 {
     MovementData* movementData = new MovementData();
 
@@ -1412,7 +1395,7 @@ MovementData* DataReaderHelper::decodeMovement(const rapidjson::Value& json, Dat
     int length = DICTOOL->getArrayCount_json(json, MOVEMENT_BONE_DATA);
     for (int i = 0; i < length; i++)
     {
-        const rapidjson::Value& dic        = DICTOOL->getSubDictionary_json(json, MOVEMENT_BONE_DATA, i);
+        const simdjson::dom::element& dic        = DICTOOL->getSubDictionary_json(json, MOVEMENT_BONE_DATA, i);
         MovementBoneData* movementBoneData = decodeMovementBone(dic, dataInfo);
         movementData->addMovementBoneData(movementBoneData);
         movementBoneData->release();
@@ -1421,7 +1404,7 @@ MovementData* DataReaderHelper::decodeMovement(const rapidjson::Value& json, Dat
     return movementData;
 }
 
-MovementBoneData* DataReaderHelper::decodeMovementBone(const rapidjson::Value& json, DataInfo* dataInfo)
+MovementBoneData* DataReaderHelper::decodeMovementBone(const simdjson::dom::element& json, DataInfo* dataInfo)
 {
     MovementBoneData* movementBoneData = new MovementBoneData();
     movementBoneData->init();
@@ -1434,10 +1417,10 @@ MovementBoneData* DataReaderHelper::decodeMovementBone(const rapidjson::Value& j
         movementBoneData->name = name;
     }
 
-    rapidjson::SizeType length = DICTOOL->getArrayCount_json(json, FRAME_DATA);
-    for (rapidjson::SizeType i = 0; i < length; i++)
+    int length = DICTOOL->getArrayCount_json(json, FRAME_DATA);
+    for (int i = 0; i < length; i++)
     {
-        const rapidjson::Value& dic = DICTOOL->getSubDictionary_json(json, FRAME_DATA, i);
+        const simdjson::dom::element& dic = DICTOOL->getSubDictionary_json(json, FRAME_DATA, i);
         FrameData* frameData        = decodeFrame(dic, dataInfo);
 
         movementBoneData->addFrameData(frameData);
@@ -1492,7 +1475,7 @@ MovementBoneData* DataReaderHelper::decodeMovementBone(const rapidjson::Value& j
     return movementBoneData;
 }
 
-FrameData* DataReaderHelper::decodeFrame(const rapidjson::Value& json, DataInfo* dataInfo)
+FrameData* DataReaderHelper::decodeFrame(const simdjson::dom::element& json, DataInfo* dataInfo)
 {
     FrameData* frameData = new FrameData();
 
@@ -1536,7 +1519,7 @@ FrameData* DataReaderHelper::decodeFrame(const rapidjson::Value& json, DataInfo*
     return frameData;
 }
 
-TextureData* DataReaderHelper::decodeTexture(const rapidjson::Value& json)
+TextureData* DataReaderHelper::decodeTexture(const simdjson::dom::element& json)
 {
     TextureData* textureData = new TextureData();
     textureData->init();
@@ -1555,7 +1538,7 @@ TextureData* DataReaderHelper::decodeTexture(const rapidjson::Value& json)
     int length = DICTOOL->getArrayCount_json(json, CONTOUR_DATA);
     for (int i = 0; i < length; i++)
     {
-        const rapidjson::Value& dic = DICTOOL->getSubDictionary_json(json, CONTOUR_DATA, i);
+        const simdjson::dom::element& dic = DICTOOL->getSubDictionary_json(json, CONTOUR_DATA, i);
         ContourData* contourData    = decodeContour(dic);
         textureData->contourDataList.pushBack(contourData);
         contourData->release();
@@ -1564,7 +1547,7 @@ TextureData* DataReaderHelper::decodeTexture(const rapidjson::Value& json)
     return textureData;
 }
 
-ContourData* DataReaderHelper::decodeContour(const rapidjson::Value& json)
+ContourData* DataReaderHelper::decodeContour(const simdjson::dom::element& json)
 {
     ContourData* contourData = new ContourData();
     contourData->init();
@@ -1572,7 +1555,7 @@ ContourData* DataReaderHelper::decodeContour(const rapidjson::Value& json)
     int length = DICTOOL->getArrayCount_json(json, VERTEX_POINT);
     for (int i = length - 1; i >= 0; i--)
     {
-        const rapidjson::Value& dic = DICTOOL->getSubDictionary_json(json, VERTEX_POINT, i);
+        const simdjson::dom::element& dic = DICTOOL->getSubDictionary_json(json, VERTEX_POINT, i);
 
         Vec2 vertex;
 
@@ -1585,7 +1568,7 @@ ContourData* DataReaderHelper::decodeContour(const rapidjson::Value& json)
     return contourData;
 }
 
-void DataReaderHelper::decodeNode(BaseData* node, const rapidjson::Value& json, DataInfo* dataInfo)
+void DataReaderHelper::decodeNode(BaseData* node, const simdjson::dom::element& json, DataInfo* dataInfo)
 {
     node->x = DICTOOL->getFloatValue_json(json, A_X) * s_PositionReadScale;
     node->y = DICTOOL->getFloatValue_json(json, A_Y) * s_PositionReadScale;
@@ -1604,7 +1587,7 @@ void DataReaderHelper::decodeNode(BaseData* node, const rapidjson::Value& json, 
     {
         if (DICTOOL->checkObjectExist_json(json, 0))
         {
-            const rapidjson::Value& colorDic = DICTOOL->getSubDictionary_json(json, 0);
+            const simdjson::dom::element& colorDic = DICTOOL->getSubDictionary_json(json, 0);
             node->a                          = DICTOOL->getIntValue_json(colorDic, A_ALPHA, 255);
             node->r                          = DICTOOL->getIntValue_json(colorDic, A_RED, 255);
             node->g                          = DICTOOL->getIntValue_json(colorDic, A_GREEN, 255);
@@ -1617,7 +1600,7 @@ void DataReaderHelper::decodeNode(BaseData* node, const rapidjson::Value& json, 
     {
         if (DICTOOL->checkObjectExist_json(json, COLOR_INFO))
         {
-            const rapidjson::Value& colorDic =
+            const simdjson::dom::element& colorDic =
                 DICTOOL->getSubDictionary_json(json, COLOR_INFO);  // json.getSubDictionary(COLOR_INFO);
             node->a = DICTOOL->getIntValue_json(colorDic, A_ALPHA, 255);
             node->r = DICTOOL->getIntValue_json(colorDic, A_RED, 255);
@@ -1635,8 +1618,8 @@ void DataReaderHelper::addDataFromBinaryCache(const char* fileContent, DataInfo*
     if (tCocoLoader.ReadCocoBinBuff((char*)fileContent))
     {
         stExpCocoNode* tpRootCocoNode = tCocoLoader.GetRootCocoNode();
-        rapidjson::Type tType         = tpRootCocoNode->GetType(&tCocoLoader);
-        if (rapidjson::kObjectType == tType)
+        CocoValueType tType           = tpRootCocoNode->GetType(&tCocoLoader);
+        if (kObjectType == tType)
         {
             stExpCocoNode* tpChildArray = tpRootCocoNode->GetChildArray(&tCocoLoader);
             int nCount                  = tpRootCocoNode->GetChildNum();
@@ -1783,7 +1766,7 @@ ArmatureData* DataReaderHelper::decodeArmature(CocoLoader* cocoLoader, stExpCoco
     stExpCocoNode* child;
     for (int i = 0; i < length; i++)
     {
-        // const rapidjson::Value &dic = DICTOOL->getSubDictionary_json(json, BONE_DATA, i); //json[BONE_DATA][i];
+        // const simdjson::dom::element &dic = DICTOOL->getSubDictionary_json(json, BONE_DATA, i); //json[BONE_DATA][i];
         child              = &pBoneChildren[i];
         BoneData* boneData = decodeBone(cocoLoader, child, dataInfo);
         armatureData->addBoneData(boneData);
@@ -2431,7 +2414,7 @@ void DataReaderHelper::decodeNode(BaseData* node, CocoLoader* cocoLoader, stExpC
         {
             if (!isVersionL)
             {
-                if (child->GetType(cocoLoader) == rapidjson::kObjectType)
+                if (child->GetType(cocoLoader) == kObjectType)
                 {
                     if (child->GetChildNum() == 4)
                     {
@@ -2455,7 +2438,7 @@ void DataReaderHelper::decodeNode(BaseData* node, CocoLoader* cocoLoader, stExpC
         if (colorcoount > 0)
         {
 
-            if (NodeArray[0].GetType(cocoLoader) == rapidjson::kObjectType)
+            if (NodeArray[0].GetType(cocoLoader) == kObjectType)
             {
                 if (NodeArray[0].GetChildNum() == 4)
                 {

@@ -212,7 +212,7 @@ void LayoutReader::setPropsFromBinary(ax::ui::Widget* widget, CocoLoader* cocoLo
     this->endSetBasicProperties(widget);
 }
 
-void LayoutReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson::Value& options)
+void LayoutReader::setPropsFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
 {
     WidgetReader::setPropsFromJsonDictionary(widget, options);
 
@@ -328,7 +328,7 @@ void LayoutReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson::V
     panel->setBackGroundColor(Color32(scr, scg, scb), Color32(ecr, ecg, ecb));
     panel->setBackGroundColor(Color32(cr, cg, cb, co));
 
-    const rapidjson::Value& imageFileNameDic = DICTOOL->getSubDictionary_json(options, P_BackGroundImageData);
+    const simdjson::dom::element& imageFileNameDic = DICTOOL->getSubDictionary_json(options, P_BackGroundImageData);
     int imageFileNameType                    = DICTOOL->getIntValue_json(imageFileNameDic, P_ResourceType);
     std::string imageFileName =
         this->getResourcePath(imageFileNameDic, P_Path, (Widget::TextureResType)imageFileNameType);

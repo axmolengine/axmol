@@ -1,4 +1,5 @@
 #include "sceneio/LocalizationManager.h"
+#include "axmol/base/json.h"
 #include "axmol/platform/PlatformMacros.h"
 #include "axmol/platform/FileUtils.h"
 #include "sceneio/CSLanguageDataBinary_generated.h"
@@ -25,27 +26,33 @@ void JsonLocalizationManager::destroyInstance()
     }
 }
 
-JsonLocalizationManager::JsonLocalizationManager() : languageData(nullptr) {}
+JsonLocalizationManager::JsonLocalizationManager() {}
 
-JsonLocalizationManager::~JsonLocalizationManager()
-{
-    AX_SAFE_DELETE(languageData);
-}
+JsonLocalizationManager::~JsonLocalizationManager() {}
 
 bool JsonLocalizationManager::initLanguageData(std::string file)
 {
     bool result = false;
+    languageData.clear();
 
-    std::string data = FileUtils::getInstance()->getStringFromFile(file);
-    if (!data.empty())
+    simdjson::PaddedString data;
+    FileUtils::getInstance()->getContents(file, &data);
+    if (data.size() > 0)
     {
-        if (!languageData)
-            languageData = new rapidjson::Document;
-        languageData->Parse(data.c_str());
-        if (languageData->IsObject())
+        simdjson::dom::parser parser;
+        simdjson::dom::object obj;
+        if (parser.parse(data).get_object().get(obj) == simdjson::SUCCESS)
+        {
+            for (auto [k, v] : obj)
+            {
+                std::string_view sv;
+                if (v.get_string().get(sv) == simdjson::SUCCESS)
+                {
+                    languageData.emplace(k, std::string{sv});
+                }
+            }
             result = true;
-        else
-            AX_SAFE_DELETE(languageData);
+        }
     }
 
     return result;
@@ -55,8 +62,12 @@ std::string JsonLocalizationManager::getLocalizationString(std::string key)
 {
     std::string result = key;
 
-    if (languageData && languageData->HasMember(key.c_str()) && (*languageData)[key.c_str()].IsString())
-        result = (*languageData)[key.c_str()].GetString();
+    if (!languageData.empty())
+    {
+        auto it = languageData.find(key);
+        if (it != languageData.end())
+            result = it->second;
+    }
 
     return result;
 }

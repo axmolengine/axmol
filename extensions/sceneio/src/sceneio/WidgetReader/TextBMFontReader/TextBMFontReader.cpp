@@ -85,7 +85,7 @@ void TextBMFontReader::setPropsFromBinary(ax::ui::Widget* widget, CocoLoader* co
     this->endSetBasicProperties(widget);
 }
 
-void TextBMFontReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson::Value& options)
+void TextBMFontReader::setPropsFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
 {
     WidgetReader::setPropsFromJsonDictionary(widget, options);
 
@@ -93,7 +93,7 @@ void TextBMFontReader::setPropsFromJsonDictionary(Widget* widget, const rapidjso
 
     TextBMFont* labelBMFont = static_cast<TextBMFont*>(widget);
 
-    const rapidjson::Value& cmftDic = DICTOOL->getSubDictionary_json(options, P_FileNameData);
+    const simdjson::dom::element& cmftDic = DICTOOL->getSubDictionary_json(options, P_FileNameData);
     int cmfType                     = DICTOOL->getIntValue_json(cmftDic, P_ResourceType);
     switch (cmfType)
     {

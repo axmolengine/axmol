@@ -76,7 +76,7 @@ void ListViewReader::setPropsFromBinary(ax::ui::Widget* widget, CocoLoader* coco
     }  // end of for loop
 }
 
-void ListViewReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson::Value& options)
+void ListViewReader::setPropsFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
 {
     ScrollViewReader::setPropsFromJsonDictionary(widget, options);
 

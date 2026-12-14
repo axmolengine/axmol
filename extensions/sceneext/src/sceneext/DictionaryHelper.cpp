@@ -15,6 +15,64 @@ namespace ax::ext
 
 static DictionaryHelper* sharedHelper = nullptr;
 
+static std::string_view stripUtf8Bom(std::string_view content)
+{
+    if (content.size() >= 3 && static_cast<unsigned char>(content[0]) == 0xEF &&
+        static_cast<unsigned char>(content[1]) == 0xBB && static_cast<unsigned char>(content[2]) == 0xBF)
+    {
+        content.remove_prefix(3);
+    }
+    return content;
+}
+
+JsonDocument::JsonDocument() : root(DictionaryHelper::nullElement()) {}
+
+bool JsonDocument::parse(std::string_view content)
+{
+    content = stripUtf8Bom(content);
+    if (content.empty())
+    {
+        root  = DictionaryHelper::nullElement();
+        valid = false;
+        return false;
+    }
+
+    simdjson::padded_string padded(content.data(), content.size());
+    if (parser.parse(padded).get(root) != simdjson::SUCCESS)
+    {
+        root  = DictionaryHelper::nullElement();
+        valid = false;
+        return false;
+    }
+    valid = true;
+    return true;
+}
+
+bool JsonDocument::parse(const simdjson::PaddedString& content)
+{
+    if (content.size() == 0)
+    {
+        root  = DictionaryHelper::nullElement();
+        valid = false;
+        return false;
+    }
+
+    const unsigned char* bytes = reinterpret_cast<const unsigned char*>(content.data());
+    if (content.size() >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+    {
+        return parse(std::string_view{content.data() + 3, content.size() - 3});
+    }
+
+    if (parser.parse(content).get(root) != simdjson::SUCCESS)
+    {
+        root  = DictionaryHelper::nullElement();
+        valid = false;
+        return false;
+    }
+    valid = true;
+    return true;
+}
+
 DictionaryHelper::DictionaryHelper() {}
 
 DictionaryHelper::~DictionaryHelper() {}
@@ -33,197 +91,231 @@ void DictionaryHelper::destroyInstance()
     AX_SAFE_DELETE(sharedHelper);
 }
 
-const rapidjson::Value& DictionaryHelper::getSubDictionary_json(const rapidjson::Value& root, const char* key)
+simdjson::dom::element DictionaryHelper::nullElement()
 {
-    return root[key];
+    static simdjson::dom::parser s_nullParser;
+    static simdjson::dom::element s_nullElem = []() {
+        simdjson::dom::element elem;
+        (void)s_nullParser.parse(simdjson::padded_string("null", 4)).get(elem);
+        return elem;
+    }();
+    return s_nullElem;
 }
 
-const rapidjson::Value& DictionaryHelper::getSubDictionary_json(const rapidjson::Value& root, const char* key, int idx)
+static int elementToInt(const simdjson::dom::element& elem, int def)
 {
-    return root[key][idx];
+    int64_t iv = 0;
+    if (elem.get_int64().get(iv) == simdjson::SUCCESS)
+        return static_cast<int>(iv);
+    uint64_t uv = 0;
+    if (elem.get_uint64().get(uv) == simdjson::SUCCESS)
+        return static_cast<int>(uv);
+    double dv = 0.0;
+    if (elem.get_double().get(dv) == simdjson::SUCCESS)
+        return static_cast<int>(dv);
+    return def;
 }
 
-const rapidjson::Value& DictionaryHelper::getSubDictionary_json(const rapidjson::Value& root, int idx)
+simdjson::dom::element DictionaryHelper::getSubDictionary_json(const simdjson::dom::element& root, const char* key)
 {
-    return root[idx];
+    if (!key || !root.is_object())
+        return nullElement();
+    simdjson::dom::element elem;
+    if (root[key].get(elem) == simdjson::SUCCESS)
+        return elem;
+    return nullElement();
 }
 
-int DictionaryHelper::getIntValue_json(const rapidjson::Value& root, const char* key, int def)
+simdjson::dom::element DictionaryHelper::getSubDictionary_json(const simdjson::dom::element& root,
+                                                               const char* key,
+                                                               int idx)
 {
-    int nRet = def;
-    do
+    if (!key || idx < 0 || !root.is_object())
+        return nullElement();
+    simdjson::dom::array arr;
+    if (root[key].get_array().get(arr) == simdjson::SUCCESS && static_cast<size_t>(idx) < arr.size())
     {
-        AX_BREAK_IF(root.IsNull());
-        AX_BREAK_IF(!root.HasMember(key));
-        AX_BREAK_IF(root[key].IsNull());
-        nRet = root[key].GetInt();
-    } while (0);
-
-    return nRet;
+        simdjson::dom::element elem;
+        if (arr.at(static_cast<size_t>(idx)).get(elem) == simdjson::SUCCESS)
+            return elem;
+    }
+    return nullElement();
 }
 
-float DictionaryHelper::getFloatValue_json(const rapidjson::Value& root, const char* key, float def)
+simdjson::dom::element DictionaryHelper::getSubDictionary_json(const simdjson::dom::element& root, int idx)
 {
-    float fRet = def;
-    do
+    if (idx < 0 || !root.is_array())
+        return nullElement();
+    simdjson::dom::array arr;
+    if (root.get_array().get(arr) == simdjson::SUCCESS && static_cast<size_t>(idx) < arr.size())
     {
-        AX_BREAK_IF(root.IsNull());
-        AX_BREAK_IF(!root.HasMember(key));
-        AX_BREAK_IF(root[key].IsNull());
-        fRet = (float)root[key].GetDouble();
-    } while (0);
-
-    return fRet;
+        simdjson::dom::element elem;
+        if (arr.at(static_cast<size_t>(idx)).get(elem) == simdjson::SUCCESS)
+            return elem;
+    }
+    return nullElement();
 }
 
-bool DictionaryHelper::getBooleanValue_json(const rapidjson::Value& root, const char* key, bool def)
+int DictionaryHelper::getIntValue_json(const simdjson::dom::element& root, const char* key, int def)
 {
-    bool bRet = def;
-    do
-    {
-        AX_BREAK_IF(root.IsNull());
-        AX_BREAK_IF(!root.HasMember(key));
-        AX_BREAK_IF(root[key].IsNull());
-        bRet = root[key].GetBool();
-    } while (0);
-
-    return bRet;
+    if (!key || !root.is_object())
+        return def;
+    simdjson::dom::element elem;
+    if (root[key].get(elem) != simdjson::SUCCESS || elem.is_null())
+        return def;
+    return elementToInt(elem, def);
 }
 
-const char* DictionaryHelper::getStringValue_json(const rapidjson::Value& root, const char* key, const char* def)
+float DictionaryHelper::getFloatValue_json(const simdjson::dom::element& root, const char* key, float def)
 {
-    const char* sRet = def;
-    do
-    {
-        AX_BREAK_IF(root.IsNull());
-        AX_BREAK_IF(!root.HasMember(key));
-        AX_BREAK_IF(root[key].IsNull());
-        sRet = root[key].GetString();
-    } while (0);
-
-    return sRet;
+    if (!key || !root.is_object())
+        return def;
+    simdjson::dom::element elem;
+    if (root[key].get(elem) != simdjson::SUCCESS || elem.is_null())
+        return def;
+    double dv = 0.0;
+    if (elem.get_double().get(dv) == simdjson::SUCCESS)
+        return static_cast<float>(dv);
+    return def;
 }
 
-int DictionaryHelper::getArrayCount_json(const rapidjson::Value& root, const char* key, int def)
+bool DictionaryHelper::getBooleanValue_json(const simdjson::dom::element& root, const char* key, bool def)
 {
-    int nRet = def;
-    do
-    {
-        AX_BREAK_IF(root.IsNull());
-        AX_BREAK_IF(!root.HasMember(key));
-        AX_BREAK_IF(root[key].IsNull());
-        nRet = (int)(root[key].Size());
-    } while (0);
-
-    return nRet;
+    if (!key || !root.is_object())
+        return def;
+    simdjson::dom::element elem;
+    if (root[key].get(elem) != simdjson::SUCCESS || elem.is_null())
+        return def;
+    bool bv = false;
+    if (elem.get_bool().get(bv) == simdjson::SUCCESS)
+        return bv;
+    return def;
 }
 
-int DictionaryHelper::getIntValueFromArray_json(const rapidjson::Value& root, const char* arrayKey, int idx, int def)
+const char* DictionaryHelper::getStringValue_json(const simdjson::dom::element& root, const char* key, const char* def)
 {
-    int nRet = def;
-    do
-    {
-        AX_BREAK_IF(root.IsNull());
-        AX_BREAK_IF(!root.HasMember(arrayKey));
-        AX_BREAK_IF(root[arrayKey].IsNull());
-        AX_BREAK_IF(root[arrayKey][idx].IsNull());
-        nRet = root[arrayKey][idx].GetInt();
-    } while (0);
-
-    return nRet;
+    if (!key || !root.is_object())
+        return def;
+    simdjson::dom::element elem;
+    if (root[key].get(elem) != simdjson::SUCCESS || elem.is_null())
+        return def;
+    const char* sv = nullptr;
+    if (elem.get_c_str().get(sv) == simdjson::SUCCESS)
+        return sv;
+    return def;
 }
 
-float DictionaryHelper::getFloatValueFromArray_json(const rapidjson::Value& root,
+int DictionaryHelper::getArrayCount_json(const simdjson::dom::element& root, const char* key, int def)
+{
+    if (!key || !root.is_object())
+        return def;
+    simdjson::dom::array arr;
+    if (root[key].get_array().get(arr) == simdjson::SUCCESS)
+        return static_cast<int>(arr.size());
+    return def;
+}
+
+int DictionaryHelper::getIntValueFromArray_json(const simdjson::dom::element& root,
+                                                const char* arrayKey,
+                                                int idx,
+                                                int def)
+{
+    if (!arrayKey || idx < 0 || !root.is_object())
+        return def;
+    simdjson::dom::array arr;
+    if (root[arrayKey].get_array().get(arr) != simdjson::SUCCESS || static_cast<size_t>(idx) >= arr.size())
+        return def;
+    simdjson::dom::element elem;
+    if (arr.at(static_cast<size_t>(idx)).get(elem) != simdjson::SUCCESS || elem.is_null())
+        return def;
+    return elementToInt(elem, def);
+}
+
+float DictionaryHelper::getFloatValueFromArray_json(const simdjson::dom::element& root,
                                                     const char* arrayKey,
                                                     int idx,
                                                     float def)
 {
-    float fRet = def;
-    do
-    {
-        AX_BREAK_IF(root.IsNull());
-        AX_BREAK_IF(root[arrayKey].IsNull());
-        AX_BREAK_IF(root[arrayKey][idx].IsNull());
-        fRet = (float)root[arrayKey][idx].GetDouble();
-    } while (0);
-
-    return fRet;
+    if (!arrayKey || idx < 0 || !root.is_object())
+        return def;
+    simdjson::dom::array arr;
+    if (root[arrayKey].get_array().get(arr) != simdjson::SUCCESS || static_cast<size_t>(idx) >= arr.size())
+        return def;
+    simdjson::dom::element elem;
+    if (arr.at(static_cast<size_t>(idx)).get(elem) != simdjson::SUCCESS || elem.is_null())
+        return def;
+    double dv = 0.0;
+    if (elem.get_double().get(dv) == simdjson::SUCCESS)
+        return static_cast<float>(dv);
+    return def;
 }
 
-bool DictionaryHelper::getBoolValueFromArray_json(const rapidjson::Value& root, const char* arrayKey, int idx, bool def)
+bool DictionaryHelper::getBoolValueFromArray_json(const simdjson::dom::element& root,
+                                                  const char* arrayKey,
+                                                  int idx,
+                                                  bool def)
 {
-    bool bRet = def;
-    do
-    {
-        AX_BREAK_IF(root.IsNull());
-        AX_BREAK_IF(root[arrayKey].IsNull());
-        AX_BREAK_IF(root[arrayKey][idx].IsNull());
-        bRet = root[arrayKey][idx].GetBool();
-    } while (0);
-
-    return bRet;
+    if (!arrayKey || idx < 0 || !root.is_object())
+        return def;
+    simdjson::dom::array arr;
+    if (root[arrayKey].get_array().get(arr) != simdjson::SUCCESS || static_cast<size_t>(idx) >= arr.size())
+        return def;
+    simdjson::dom::element elem;
+    if (arr.at(static_cast<size_t>(idx)).get(elem) != simdjson::SUCCESS || elem.is_null())
+        return def;
+    bool bv = false;
+    if (elem.get_bool().get(bv) == simdjson::SUCCESS)
+        return bv;
+    return def;
 }
 
-const char* DictionaryHelper::getStringValueFromArray_json(const rapidjson::Value& root,
+const char* DictionaryHelper::getStringValueFromArray_json(const simdjson::dom::element& root,
                                                            const char* arrayKey,
                                                            int idx,
                                                            const char* def)
 {
-    const char* sRet = def;
-    do
-    {
-        AX_BREAK_IF(root.IsNull());
-        AX_BREAK_IF(root[arrayKey].IsNull());
-        AX_BREAK_IF(root[arrayKey][idx].IsNull());
-        sRet = root[arrayKey][idx].GetString();
-    } while (0);
-
-    return sRet;
+    if (!arrayKey || idx < 0 || !root.is_object())
+        return def;
+    simdjson::dom::array arr;
+    if (root[arrayKey].get_array().get(arr) != simdjson::SUCCESS || static_cast<size_t>(idx) >= arr.size())
+        return def;
+    simdjson::dom::element elem;
+    if (arr.at(static_cast<size_t>(idx)).get(elem) != simdjson::SUCCESS || elem.is_null())
+        return def;
+    const char* sv = nullptr;
+    if (elem.get_c_str().get(sv) == simdjson::SUCCESS)
+        return sv;
+    return def;
 }
 
-const rapidjson::Value& DictionaryHelper::getDictionaryFromArray_json(const rapidjson::Value& root,
-                                                                      const char* key,
-                                                                      int idx)
+simdjson::dom::element DictionaryHelper::getDictionaryFromArray_json(const simdjson::dom::element& root,
+                                                                     const char* key,
+                                                                     int idx)
 {
-    return root[key][idx];
+    return getSubDictionary_json(root, key, idx);
 }
 
-bool DictionaryHelper::checkObjectExist_json(const rapidjson::Value& root)
+bool DictionaryHelper::checkObjectExist_json(const simdjson::dom::element& root)
 {
-    bool bRet = false;
-    do
-    {
-        AX_BREAK_IF(root.IsNull());
-        bRet = true;
-    } while (0);
-
-    return bRet;
+    return !root.is_null();
 }
 
-bool DictionaryHelper::checkObjectExist_json(const rapidjson::Value& root, const char* key)
+bool DictionaryHelper::checkObjectExist_json(const simdjson::dom::element& root, const char* key)
 {
-    bool bRet = false;
-    do
-    {
-        AX_BREAK_IF(root.IsNull());
-        bRet = root.HasMember(key);
-    } while (0);
-
-    return bRet;
+    if (!key || !root.is_object())
+        return false;
+    simdjson::dom::element elem;
+    return root[key].get(elem) == simdjson::SUCCESS;
 }
 
-bool DictionaryHelper::checkObjectExist_json(const rapidjson::Value& root, int index)
+bool DictionaryHelper::checkObjectExist_json(const simdjson::dom::element& root, int index)
 {
-    bool bRet = false;
-    do
-    {
-        AX_BREAK_IF(root.IsNull());
-        AX_BREAK_IF(!root.IsArray());
-        AX_BREAK_IF(index < 0 || root.Size() <= (unsigned int)index);
-        bRet = true;
-    } while (0);
-
-    return bRet;
+    if (index < 0 || !root.is_array())
+        return false;
+    simdjson::dom::array arr;
+    if (root.get_array().get(arr) == simdjson::SUCCESS)
+        return static_cast<size_t>(index) < arr.size();
+    return false;
 }
 
 }  // namespace ax::ext

@@ -126,7 +126,7 @@ void CheckBoxReader::setPropsFromBinary(ax::ui::Widget* widget, CocoLoader* coco
     this->endSetBasicProperties(widget);
 }
 
-void CheckBoxReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson::Value& options)
+void CheckBoxReader::setPropsFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
 {
     WidgetReader::setPropsFromJsonDictionary(widget, options);
 
@@ -138,7 +138,7 @@ void CheckBoxReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson:
     hackAssets.resize(5);
 
     // load background image
-    const rapidjson::Value& backGroundDic = DICTOOL->getSubDictionary_json(options, P_BackGroundBoxData);
+    const simdjson::dom::element& backGroundDic = DICTOOL->getSubDictionary_json(options, P_BackGroundBoxData);
     int backGroundType                    = DICTOOL->getIntValue_json(backGroundDic, P_ResourceType);
     std::string backGroundTexturePath =
         this->getResourcePath(backGroundDic, P_Path, (Widget::TextureResType)backGroundType);
@@ -147,7 +147,7 @@ void CheckBoxReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson:
     hackAssets[0] = backGroundTexturePath;
 
     // load background selected image
-    const rapidjson::Value& backGroundSelectedDic =
+    const simdjson::dom::element& backGroundSelectedDic =
         DICTOOL->getSubDictionary_json(options, P_BackGroundBoxSelectedData);
     int backGroundSelectedType = DICTOOL->getIntValue_json(backGroundSelectedDic, P_ResourceType);
     std::string backGroundSelectedTexturePath =
@@ -156,14 +156,14 @@ void CheckBoxReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson:
                                             (Widget::TextureResType)backGroundSelectedType);
     hackAssets[1] = backGroundSelectedTexturePath;
     // load frontCross image
-    const rapidjson::Value& frontCrossDic = DICTOOL->getSubDictionary_json(options, P_FrontCrossData);
+    const simdjson::dom::element& frontCrossDic = DICTOOL->getSubDictionary_json(options, P_FrontCrossData);
     int frontCrossType                    = DICTOOL->getIntValue_json(frontCrossDic, P_ResourceType);
     std::string frontCrossFileName =
         this->getResourcePath(frontCrossDic, P_Path, (Widget::TextureResType)frontCrossType);
     checkBox->loadTextureFrontCross(frontCrossFileName, (Widget::TextureResType)frontCrossType);
     hackAssets[2] = frontCrossFileName;
     // load backGroundBoxDisabledData
-    const rapidjson::Value& backGroundDisabledDic =
+    const simdjson::dom::element& backGroundDisabledDic =
         DICTOOL->getSubDictionary_json(options, P_BackGroundBoxDisabledData);
     int backGroundDisabledType = DICTOOL->getIntValue_json(backGroundDisabledDic, P_ResourceType);
     std::string backGroundDisabledFileName =
@@ -171,7 +171,7 @@ void CheckBoxReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson:
     checkBox->loadTextureBackGroundDisabled(backGroundDisabledFileName, (Widget::TextureResType)backGroundDisabledType);
     hackAssets[3] = backGroundDisabledFileName;
     /// load frontCrossDisabledData
-    const rapidjson::Value& frontCrossDisabledDic = DICTOOL->getSubDictionary_json(options, P_FrontCrossDisabledData);
+    const simdjson::dom::element& frontCrossDisabledDic = DICTOOL->getSubDictionary_json(options, P_FrontCrossDisabledData);
     int frontCrossDisabledType                    = DICTOOL->getIntValue_json(frontCrossDisabledDic, P_ResourceType);
     std::string frontCrossDisabledFileName =
         this->getResourcePath(frontCrossDisabledDic, P_Path, (Widget::TextureResType)frontCrossDisabledType);

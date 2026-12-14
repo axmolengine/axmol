@@ -25,8 +25,6 @@
 #include "lua-bindings/runtime/LuaEngine.h"
 #include "lua-bindings/runtime/axlua_adapter.h"
 #include "lua-bindings/adapters/sceneext/CustomGUIReader.h"
-#include "rapidjson/writer.h"
-#include "rapidjson/stringbuffer.h"
 
 namespace ax::ext
 {
@@ -86,18 +84,16 @@ void CustomGUIReader::init(std::string& className, int createFunc, int setPropsF
 
 void CustomGUIReader::setCustomProps(std::string_view classType,
                                      ax::Object* widget,
-                                     const rapidjson::Value& customOptions)
+                                     const simdjson::dom::element& customOptions)
 {
     if (_setPropsFunc != 0)
     {
-        rapidjson::StringBuffer buffer;
-        rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
-        customOptions.Accept(writer);
+        const auto jsonStr = simdjson::minify(customOptions);
 
         auto stack = LuaEngine::getInstance()->getLuaStack();
         stack->pushString(classType);
         stack->pushObject(widget, "ax.Object");
-        stack->pushString(buffer.GetString(), static_cast<int>(buffer.GetSize()));
+        stack->pushString(jsonStr.data(), static_cast<int>(jsonStr.size()));
         stack->executeFunctionByHandler(_setPropsFunc, 3);
     }
 }

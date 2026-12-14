@@ -94,7 +94,7 @@ bool ActionObject::isPlaying()
     return _bPlaying;
 }
 
-void ActionObject::initWithDictionary(const rapidjson::Value& dic, Object* root)
+void ActionObject::initWithDictionary(const simdjson::dom::element& dic, Object* root)
 {
     setName(DICTOOL->getStringValue_json(dic, "name"));
     setLoop(DICTOOL->getBooleanValue_json(dic, "loop"));
@@ -105,7 +105,7 @@ void ActionObject::initWithDictionary(const rapidjson::Value& dic, Object* root)
     {
         ActionNode* actionNode = new ActionNode();
         actionNode->autorelease();
-        const rapidjson::Value& actionNodeDic = DICTOOL->getDictionaryFromArray_json(dic, "actionnodelist", i);
+        const simdjson::dom::element& actionNodeDic = DICTOOL->getDictionaryFromArray_json(dic, "actionnodelist", i);
         actionNode->initWithDictionary(actionNodeDic, root);
         actionNode->setUnitTime(getUnitTime());
         _actionNodeList.pushBack(actionNode);

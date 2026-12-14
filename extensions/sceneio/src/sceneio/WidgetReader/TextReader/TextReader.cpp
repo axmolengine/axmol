@@ -112,7 +112,7 @@ void TextReader::setPropsFromBinary(ax::ui::Widget* widget, CocoLoader* cocoLoad
     this->endSetBasicProperties(widget);
 }
 
-void TextReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson::Value& options)
+void TextReader::setPropsFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
 {
     WidgetReader::setPropsFromJsonDictionary(widget, options);
 
