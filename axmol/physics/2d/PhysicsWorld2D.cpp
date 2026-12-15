@@ -568,14 +568,6 @@ void PhysicsWorld2D::dispatchContactEvents()
      * @brief Helper lambda to resolve Colliders from ShapeIds and manage the ContactEvent2D lifecycle.
      */
     auto&& dispatch = [this](b2ShapeId idA, b2ShapeId idB, ContactEvent2D::EventCode code) {
-        // End-touch events (contact and sensor) are documented to possibly
-        // reference a shape that has since been destroyed -- e.g. by
-        // destroying a body/shape between world steps, which is the normal,
-        // recommended time to do so. Dereferencing such an id without
-        // checking validity first trips b2GetShape's internal
-        // generation-mismatch assert. See the doc comments on
-        // b2ContactEndTouchEvent / b2SensorEndTouchEvent ("@see
-        // b2Shape_IsValid").
         if (!b2Shape_IsValid(idA) || !b2Shape_IsValid(idB))
             return;
 
