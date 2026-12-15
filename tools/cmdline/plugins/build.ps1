@@ -137,6 +137,7 @@ if ($is_axmol_engine -and $is_android) {
             'fairygui-tests' = 'tests/fairygui-tests'
             'live2d-tests'   = 'tests/live2d-tests'
             'unit-tests'     = 'tests/unit-tests'
+            'lua-tests'      = 'tests/lua-tests'
         }
         if (!$builtin_projects.Contains($cmake_target)) {
             throw "Unknown builtin project '$cmake_target' for Android."

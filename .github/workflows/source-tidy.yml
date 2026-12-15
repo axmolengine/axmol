@@ -133,7 +133,7 @@ jobs:
       run: echo "clang-format skipped for this caller event."
 
     # Checkout correct branch
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
       if: ${{ steps.pp.outputs.should_run == 'true' }}
       with:
         repository: ${{ steps.pp.outputs.head_repo }}

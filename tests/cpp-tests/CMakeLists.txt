@@ -4,14 +4,10 @@ set(APP_NAME cpp-tests)
 
 project(${APP_NAME})
 
-# Compute dispatch test shaders read storage buffers and need compute-capable GLSL/ESSL profiles.
-set_source_files_properties(
-  "${CMAKE_CURRENT_SOURCE_DIR}/Source/Shaders/compute_dispatch_cs.hlsl"
-  "${CMAKE_CURRENT_SOURCE_DIR}/Source/Shaders/compute_dispatch_vs.hlsl"
-  "${CMAKE_CURRENT_SOURCE_DIR}/Source/Shaders/compute_dispatch_ps.hlsl"
-  PROPERTIES
-    AXSLCC_TARGETS "gl-430;gles-310;d3d11;d3d12;vk;mtl"
-)
+# Mark the shaders that need more than the default axslcc target profile.
+# Shared with lua-tests, which compiles this shader directory on Android.
+include(${CMAKE_CURRENT_LIST_DIR}/../common/shaders.cmake)
+ax_shader_profile_overrides("${CMAKE_CURRENT_SOURCE_DIR}/Source/Shaders")
 
 if(NOT DEFINED BUILD_ENGINE_DONE)
   if(XCODE)

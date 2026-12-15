@@ -31,9 +31,9 @@
 #    define LOG_TAG   "luajc"
 #    define LOGD(...) __android_log_print(ANDROID_LOG_DEBUG, LOG_TAG, __VA_ARGS__)
 
-extern "C" {
+// axlua_adapter.h is a C++ header (namespaces, string_view, templates) and must
+// not be included from inside an extern "C" block.
 #    include "lua-bindings/runtime/axlua_adapter.h"
-}
 
 LuaJavaBridge::CallInfo::~CallInfo()
 {
