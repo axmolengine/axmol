@@ -7,7 +7,7 @@
  ****************************************************************************/
 
 #include <doctest.h>
-#include <cstdint>
+#include <stdint.h>
 #include <string>
 #include <string_view>
 #include "axmol/base/JsonWriter.h"
