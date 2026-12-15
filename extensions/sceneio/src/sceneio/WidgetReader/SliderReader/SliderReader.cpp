@@ -149,7 +149,7 @@ void SliderReader::setPropsFromBinary(ax::ui::Widget* widget, CocoLoader* cocoLo
     this->endSetBasicProperties(widget);
 }
 
-void SliderReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson::Value& options)
+void SliderReader::setPropsFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
 {
     WidgetReader::setPropsFromJsonDictionary(widget, options);
 
@@ -161,9 +161,9 @@ void SliderReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson::V
     slider->setPercent(DICTOOL->getIntValue_json(options, P_Percent));
 
     //        bool bt = DICTOOL->checkObjectExist_json(options, P_BarFileName);
-    float barLength                          = DICTOOL->getFloatValue_json(options, P_Length, 290);
-    const rapidjson::Value& imageFileNameDic = DICTOOL->getSubDictionary_json(options, P_BarFileNameData);
-    int imageFileNameType                    = DICTOOL->getIntValue_json(imageFileNameDic, P_ResourceType);
+    float barLength                                = DICTOOL->getFloatValue_json(options, P_Length, 290);
+    const simdjson::dom::element& imageFileNameDic = DICTOOL->getSubDictionary_json(options, P_BarFileNameData);
+    int imageFileNameType                          = DICTOOL->getIntValue_json(imageFileNameDic, P_ResourceType);
     std::string imageFileName =
         this->getResourcePath(imageFileNameDic, P_Path, (Widget::TextureResType)imageFileNameType);
     slider->loadBarTexture(imageFileName, (Widget::TextureResType)imageFileNameType);
@@ -174,26 +174,26 @@ void SliderReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson::V
     }
 
     // loading normal slider ball texture
-    const rapidjson::Value& normalDic = DICTOOL->getSubDictionary_json(options, P_BallNormalData);
-    int normalType                    = DICTOOL->getIntValue_json(normalDic, P_ResourceType);
-    imageFileName                     = this->getResourcePath(normalDic, P_Path, (Widget::TextureResType)normalType);
+    const simdjson::dom::element& normalDic = DICTOOL->getSubDictionary_json(options, P_BallNormalData);
+    int normalType                          = DICTOOL->getIntValue_json(normalDic, P_ResourceType);
+    imageFileName = this->getResourcePath(normalDic, P_Path, (Widget::TextureResType)normalType);
     slider->loadSlidBallTextureNormal(imageFileName, (Widget::TextureResType)normalType);
 
     // loading slider ball press texture
-    const rapidjson::Value& pressedDic = DICTOOL->getSubDictionary_json(options, P_BallPressedData);
-    int pressedType                    = DICTOOL->getIntValue_json(pressedDic, P_ResourceType);
-    std::string pressedFileName        = this->getResourcePath(pressedDic, P_Path, (Widget::TextureResType)pressedType);
+    const simdjson::dom::element& pressedDic = DICTOOL->getSubDictionary_json(options, P_BallPressedData);
+    int pressedType                          = DICTOOL->getIntValue_json(pressedDic, P_ResourceType);
+    std::string pressedFileName = this->getResourcePath(pressedDic, P_Path, (Widget::TextureResType)pressedType);
     slider->loadSlidBallTexturePressed(pressedFileName, (Widget::TextureResType)pressedType);
 
     // loading slider ball disable texture
-    const rapidjson::Value& disabledDic = DICTOOL->getSubDictionary_json(options, P_BallDisabledData);
-    int disabledType                    = DICTOOL->getIntValue_json(disabledDic, P_ResourceType);
+    const simdjson::dom::element& disabledDic = DICTOOL->getSubDictionary_json(options, P_BallDisabledData);
+    int disabledType                          = DICTOOL->getIntValue_json(disabledDic, P_ResourceType);
     std::string disabledFileName = this->getResourcePath(disabledDic, P_Path, (Widget::TextureResType)disabledType);
     slider->loadSlidBallTextureDisabled(disabledFileName, (Widget::TextureResType)disabledType);
 
     // load slider progress texture
-    const rapidjson::Value& progressBarDic = DICTOOL->getSubDictionary_json(options, P_ProgressBarData);
-    int progressBarType                    = DICTOOL->getIntValue_json(progressBarDic, P_ResourceType);
+    const simdjson::dom::element& progressBarDic = DICTOOL->getSubDictionary_json(options, P_ProgressBarData);
+    int progressBarType                          = DICTOOL->getIntValue_json(progressBarDic, P_ResourceType);
     std::string progressBarFileName =
         this->getResourcePath(progressBarDic, P_Path, (Widget::TextureResType)progressBarType);
     slider->loadProgressBarTexture(progressBarFileName, (Widget::TextureResType)progressBarType);

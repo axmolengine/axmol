@@ -10,13 +10,23 @@
 #pragma once
 
 #include <stdint.h>
-#include "rapidjson/document-wrapper.h"
 #include "sceneext/SceneExtMacros.h"
 
 #pragma pack(4)
 
 namespace ax::ext
 {
+
+enum CocoValueType
+{
+    kNullType   = 0,
+    kFalseType  = 1,
+    kTrueType   = 2,
+    kObjectType = 3,
+    kArrayType  = 4,
+    kStringType = 5,
+    kNumberType = 6
+};
 
 class CocoLoader;
 
@@ -51,7 +61,7 @@ public:
     uint32_t m_ChildArray;
 
 public:
-    rapidjson::Type GetType(CocoLoader* pCoco);
+    CocoValueType GetType(CocoLoader* pCoco);
     char* GetName(CocoLoader* pCoco);
     char* GetValue(CocoLoader* pCoco);
     int GetChildNum();

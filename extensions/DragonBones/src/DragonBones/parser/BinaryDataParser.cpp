@@ -57,9 +57,9 @@ TimelineData* BinaryDataParser::_parseBinaryTimeline(TimelineType type, unsigned
     return timeline;
 }
 
-void BinaryDataParser::_parseVertices(const rapidjson::Value& rawData, VerticesData& vertices)
+void BinaryDataParser::_parseVertices(const simdjson::dom::element& rawData, VerticesData& vertices)
 {
-    vertices.offset = rawData[OFFSET].GetUint();
+    vertices.offset = _getUint(rawData[OFFSET].value_unsafe());
 
     const auto weightOffset = _intArray[vertices.offset + (unsigned)BinaryOffset::MeshWeightOffset];
     if (weightOffset >= 0)
@@ -89,12 +89,12 @@ void BinaryDataParser::_parseVertices(const rapidjson::Value& rawData, VerticesD
     }
 }
 
-void BinaryDataParser::_parseMesh(const rapidjson::Value& rawData, MeshDisplayData& mesh)
+void BinaryDataParser::_parseMesh(const simdjson::dom::element& rawData, MeshDisplayData& mesh)
 {
     _parseVertices(rawData, mesh.vertices);
 }
 
-AnimationData* BinaryDataParser::_parseAnimation(const rapidjson::Value& rawData)
+AnimationData* BinaryDataParser::_parseAnimation(const simdjson::dom::element& rawData)
 {
     const auto animation  = BaseObject::borrowObject<AnimationData>();
     animation->frameCount = std::max(_getNumber(rawData, DURATION, 1), 1);
@@ -109,85 +109,96 @@ AnimationData* BinaryDataParser::_parseAnimation(const rapidjson::Value& rawData
     }
 
     // Offsets.
-    const auto& offsets         = rawData[OFFSET];
-    animation->frameIntOffset   = offsets[0].GetUint();
-    animation->frameFloatOffset = offsets[1].GetUint();
-    animation->frameOffset      = offsets[2].GetUint();
+    simdjson::dom::array offsets;
+    if (rawData[OFFSET].get_array().get(offsets) == simdjson::SUCCESS)
+    {
+        animation->frameIntOffset   = _getUint(offsets.at(0).value_unsafe());
+        animation->frameFloatOffset = _getUint(offsets.at(1).value_unsafe());
+        animation->frameOffset      = _getUint(offsets.at(2).value_unsafe());
+    }
 
     _animation = animation;
 
-    if (rawData.HasMember(ACTION))
+    simdjson::dom::element elem;
+    if (rawData[ACTION].get(elem) == simdjson::SUCCESS)
     {
-        animation->actionTimeline = _parseBinaryTimeline(TimelineType::Action, rawData[ACTION].GetUint());
+        animation->actionTimeline = _parseBinaryTimeline(TimelineType::Action, _getUint(elem));
     }
 
-    if (rawData.HasMember(Z_ORDER))
+    if (rawData[Z_ORDER].get(elem) == simdjson::SUCCESS)
     {
-        animation->zOrderTimeline = _parseBinaryTimeline(TimelineType::ZOrder, rawData[Z_ORDER].GetUint());
+        animation->zOrderTimeline = _parseBinaryTimeline(TimelineType::ZOrder, _getUint(elem));
     }
 
-    if (rawData.HasMember(BONE))
+    simdjson::dom::object rawTimelinesObj;
+    if (rawData[BONE].get_object().get(rawTimelinesObj) == simdjson::SUCCESS)
     {
-        const auto& rawTimeliness = rawData[BONE];
-        for (auto iterator = rawTimeliness.MemberBegin(); iterator != rawTimeliness.MemberEnd(); ++iterator)
+        for (auto [key, val] : rawTimelinesObj)
         {
-            const auto bone = _armature->getBone(iterator->name.GetString());
+            const auto bone = _armature->getBone(std::string{key});
             if (bone == nullptr)
             {
                 continue;
             }
 
-            const auto& rawTimelines = *&(iterator->value);
-            for (size_t i = 0, l = rawTimelines.Size(); i < l; i += 2)
+            simdjson::dom::array rawTimelines;
+            if (val.get_array().get(rawTimelines) == simdjson::SUCCESS)
             {
-                const auto timelineType   = (TimelineType)rawTimelines[i].GetInt();
-                const auto timelineOffset = rawTimelines[i + 1].GetUint();
-                const auto timeline       = _parseBinaryTimeline(timelineType, timelineOffset);
-                _animation->addBoneTimeline(bone, timeline);
+                for (size_t i = 0, l = rawTimelines.size(); i < l; i += 2)
+                {
+                    const auto timelineType   = (TimelineType)_getInt(rawTimelines.at(i).value_unsafe());
+                    const auto timelineOffset = _getUint(rawTimelines.at(i + 1).value_unsafe());
+                    const auto timeline       = _parseBinaryTimeline(timelineType, timelineOffset);
+                    _animation->addBoneTimeline(bone, timeline);
+                }
             }
         }
     }
 
-    if (rawData.HasMember(SLOT))
+    if (rawData[SLOT].get_object().get(rawTimelinesObj) == simdjson::SUCCESS)
     {
-        const auto& rawTimeliness = rawData[SLOT];
-        for (auto iterator = rawTimeliness.MemberBegin(); iterator != rawTimeliness.MemberEnd(); ++iterator)
+        for (auto [key, val] : rawTimelinesObj)
         {
-            const auto slot = _armature->getSlot(iterator->name.GetString());
+            const auto slot = _armature->getSlot(std::string{key});
             if (slot == nullptr)
             {
                 continue;
             }
 
-            const auto& rawTimelines = *&(iterator->value);
-            for (size_t i = 0, l = rawTimelines.Size(); i < l; i += 2)
+            simdjson::dom::array rawTimelines;
+            if (val.get_array().get(rawTimelines) == simdjson::SUCCESS)
             {
-                const auto timelineType   = (TimelineType)rawTimelines[i].GetInt();
-                const auto timelineOffset = rawTimelines[i + 1].GetUint();
-                const auto timeline       = _parseBinaryTimeline(timelineType, timelineOffset);
-                _animation->addSlotTimeline(slot, timeline);
+                for (size_t i = 0, l = rawTimelines.size(); i < l; i += 2)
+                {
+                    const auto timelineType   = (TimelineType)_getInt(rawTimelines.at(i).value_unsafe());
+                    const auto timelineOffset = _getUint(rawTimelines.at(i + 1).value_unsafe());
+                    const auto timeline       = _parseBinaryTimeline(timelineType, timelineOffset);
+                    _animation->addSlotTimeline(slot, timeline);
+                }
             }
         }
     }
 
-    if (rawData.HasMember(CONSTRAINT))
+    if (rawData[CONSTRAINT].get_object().get(rawTimelinesObj) == simdjson::SUCCESS)
     {
-        const auto& rawTimeliness = rawData[CONSTRAINT];
-        for (auto iterator = rawTimeliness.MemberBegin(); iterator != rawTimeliness.MemberEnd(); ++iterator)
+        for (auto [key, val] : rawTimelinesObj)
         {
-            const auto constraint = _armature->getConstraint(iterator->name.GetString());
+            const auto constraint = _armature->getConstraint(std::string{key});
             if (constraint == nullptr)
             {
                 continue;
             }
 
-            const auto& rawTimelines = *&(iterator->value);
-            for (size_t i = 0, l = rawTimelines.Size(); i < l; i += 2)
+            simdjson::dom::array rawTimelines;
+            if (val.get_array().get(rawTimelines) == simdjson::SUCCESS)
             {
-                const auto timelineType   = (TimelineType)rawTimelines[i].GetInt();
-                const auto timelineOffset = rawTimelines[i + 1].GetUint();
-                const auto timeline       = _parseBinaryTimeline(timelineType, timelineOffset);
-                _animation->addConstraintTimeline(constraint, timeline);
+                for (size_t i = 0, l = rawTimelines.size(); i < l; i += 2)
+                {
+                    const auto timelineType   = (TimelineType)_getInt(rawTimelines.at(i).value_unsafe());
+                    const auto timelineOffset = _getUint(rawTimelines.at(i + 1).value_unsafe());
+                    const auto timeline       = _parseBinaryTimeline(timelineType, timelineOffset);
+                    _animation->addConstraintTimeline(constraint, timeline);
+                }
             }
         }
     }
@@ -197,17 +208,22 @@ AnimationData* BinaryDataParser::_parseAnimation(const rapidjson::Value& rawData
     return animation;
 }
 
-void BinaryDataParser::_parseArray(const rapidjson::Value& rawData)
+void BinaryDataParser::_parseArray(const simdjson::dom::element& rawData)
 {
-    const auto& offsets = rawData[OFFSET];
-
-    _data->binary   = _binary;
-    _data->intArray = _intArray = (int16_t*)(_binary + _binaryOffset + offsets[0].GetUint());
-    _data->floatArray = _floatArray = (float*)(_binary + _binaryOffset + offsets[2].GetUint());
-    _data->frameIntArray = _frameIntArray = (int16_t*)(_binary + _binaryOffset + offsets[4].GetUint());
-    _data->frameFloatArray = _frameFloatArray = (float*)(_binary + _binaryOffset + offsets[6].GetUint());
-    _data->frameArray = _frameArray = (int16_t*)(_binary + _binaryOffset + offsets[8].GetUint());
-    _data->timelineArray = _timelineArray = (uint16_t*)(_binary + _binaryOffset + offsets[10].GetUint());
+    simdjson::dom::array offsets;
+    if (rawData[OFFSET].get_array().get(offsets) == simdjson::SUCCESS)
+    {
+        _data->binary   = _binary;
+        _data->intArray = _intArray = (int16_t*)(_binary + _binaryOffset + _getUint(offsets.at(0).value_unsafe()));
+        _data->floatArray = _floatArray = (float*)(_binary + _binaryOffset + _getUint(offsets.at(2).value_unsafe()));
+        _data->frameIntArray            = _frameIntArray =
+            (int16_t*)(_binary + _binaryOffset + _getUint(offsets.at(4).value_unsafe()));
+        _data->frameFloatArray = _frameFloatArray =
+            (float*)(_binary + _binaryOffset + _getUint(offsets.at(6).value_unsafe()));
+        _data->frameArray = _frameArray = (int16_t*)(_binary + _binaryOffset + _getUint(offsets.at(8).value_unsafe()));
+        _data->timelineArray            = _timelineArray =
+            (uint16_t*)(_binary + _binaryOffset + _getUint(offsets.at(10).value_unsafe()));
+    }
 }
 
 DragonBonesData* BinaryDataParser::parseDragonBonesData(const char* rawData, float scale)
@@ -222,8 +238,12 @@ DragonBonesData* BinaryDataParser::parseDragonBonesData(const char* rawData, flo
 
     const auto headerLength = (size_t)(((uint32_t*)(rawData + 8))[0]);
     const auto headerBytes  = rawData + 8 + 4;
-    rapidjson::Document document;
-    document.Parse(headerBytes, headerLength);
+    simdjson::padded_string padded(headerBytes, headerLength);
+    simdjson::dom::element document;
+    if (_docParser.parse(padded).get(document) != simdjson::SUCCESS)
+    {
+        return nullptr;
+    }
 
     _binaryOffset = 8 + 4 + headerLength;
     _binary       = rawData;

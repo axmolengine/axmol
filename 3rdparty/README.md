@@ -219,11 +219,6 @@
 - Version: 1.13
 - License: MIT
 
-## rapidjson
-- [![Upstream](https://img.shields.io/github/v/tag/Tencent/rapidjson?label=Upstream)](https://github.com/Tencent/rapidjson)
-- Version: 1.1.0-24b5e7a (until Feb 5, 2025)
-- License: MIT
-
 ## recast
 - Upstream: [![Upstream](https://img.shields.io/github/v/tag/recastnavigation/recastnavigation?label=Upstream)](https://github.com/recastnavigation/recastnavigation) 
 - Version: 1.6.0, with dtCrowd::getEditableAgentAnim

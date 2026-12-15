@@ -25,7 +25,7 @@ public:
     virtual ~BaseTriggerCondition(void);
     virtual bool init();
     virtual bool detect();
-    virtual void serialize(const rapidjson::Value& val);
+    virtual void serialize(const simdjson::dom::element& val);
     virtual void serialize(::ax::ext::CocoLoader* cocoLoader, ::ax::ext::stExpCocoNode* cocoNode);
     virtual void removeAll();
 };
@@ -39,7 +39,7 @@ public:
     virtual ~BaseTriggerAction(void);
     virtual bool init();
     virtual void done();
-    virtual void serialize(const rapidjson::Value& val);
+    virtual void serialize(const simdjson::dom::element& val);
     virtual void serialize(::ax::ext::CocoLoader* cocoLoader, ::ax::ext::stExpCocoNode* cocoNode);
     virtual void removeAll();
 };
@@ -55,7 +55,7 @@ public:
     virtual bool detect();
     virtual void done();
     virtual void removeAll();
-    virtual void serialize(const rapidjson::Value& val);
+    virtual void serialize(const simdjson::dom::element& val);
     virtual void serialize(::ax::ext::CocoLoader* cocoLoader, ::ax::ext::stExpCocoNode* cocoNode);
     unsigned int getId();
     void setEnabled(bool enabled);

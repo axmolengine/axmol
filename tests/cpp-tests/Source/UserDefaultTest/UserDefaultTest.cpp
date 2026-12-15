@@ -16,8 +16,6 @@
 
 #include "axmol/tlx/format.hpp"
 
-using namespace std;
-
 using namespace ax;
 
 UserDefaultTests::UserDefaultTests()

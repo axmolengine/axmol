@@ -84,7 +84,7 @@ void ScrollViewReader::setPropsFromBinary(ax::ui::Widget* widget, CocoLoader* co
     scrollView->setInnerContainerSize(Size(innerWidth, innerHeight));
 }
 
-void ScrollViewReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson::Value& options)
+void ScrollViewReader::setPropsFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
 {
     LayoutReader::setPropsFromJsonDictionary(widget, options);
 

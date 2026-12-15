@@ -123,15 +123,15 @@ void ImageViewReader::setPropsFromBinary(ax::ui::Widget* widget, CocoLoader* coc
     this->endSetBasicProperties(widget);
 }
 
-void ImageViewReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson::Value& options)
+void ImageViewReader::setPropsFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
 {
     WidgetReader::setPropsFromJsonDictionary(widget, options);
 
     ImageView* imageView = static_cast<ImageView*>(widget);
 
-    const rapidjson::Value& imageFileNameDic = DICTOOL->getSubDictionary_json(options, P_FileNameData);
-    int imageFileNameType                    = DICTOOL->getIntValue_json(imageFileNameDic, P_ResourceType);
-    std::string_view imageFilePath           = DICTOOL->getStringValue_json(imageFileNameDic, P_Path);
+    const simdjson::dom::element& imageFileNameDic = DICTOOL->getSubDictionary_json(options, P_FileNameData);
+    int imageFileNameType                          = DICTOOL->getIntValue_json(imageFileNameDic, P_ResourceType);
+    std::string_view imageFilePath                 = DICTOOL->getStringValue_json(imageFileNameDic, P_Path);
 
     if (!imageFilePath.empty())
     {

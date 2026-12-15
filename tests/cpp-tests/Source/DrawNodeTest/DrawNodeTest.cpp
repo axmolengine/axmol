@@ -17,7 +17,6 @@ SPDX-License-Identifier: MIT
 
 USING_NS_AX;
 USING_NS_AX_EXT;
-using namespace std;
 
 // clang-format off
 Vec2 vertices1[] = {
@@ -1586,7 +1585,7 @@ void DrawNodeBaseTest::update(float dt)
     drawNode->clear();
 }
 
-string DrawNodeBaseTest::title() const
+std::string DrawNodeBaseTest::title() const
 {
     return "";
 }
@@ -1716,12 +1715,12 @@ void DrawNodeMorphTest_SolidPolygon::onEnter()
     flagGUI = 1;
 }
 
-string DrawNodeMorphTest_SolidPolygon::title() const
+std::string DrawNodeMorphTest_SolidPolygon::title() const
 {
     return "Morphing";
 }
 
-string DrawNodeMorphTest_SolidPolygon::subtitle() const
+std::string DrawNodeMorphTest_SolidPolygon::subtitle() const
 {
     return "Solid Polygons";
 }
@@ -1842,12 +1841,12 @@ void DrawNodeMorphTest_Polygon::onEnter()
     flagGUI = 1;
 }
 
-string DrawNodeMorphTest_Polygon::title() const
+std::string DrawNodeMorphTest_Polygon::title() const
 {
     return "Morphing";
 }
 
-string DrawNodeMorphTest_Polygon::subtitle() const
+std::string DrawNodeMorphTest_Polygon::subtitle() const
 {
     return "Polygons";
 }
@@ -1906,12 +1905,12 @@ void DrawNodePictureTest::update(float dt)
     } while (sph_yy[sph_la] != 0);
 }
 
-string DrawNodePictureTest::title() const
+std::string DrawNodePictureTest::title() const
 {
     return "Example: Picture";
 }
 
-string DrawNodePictureTest::subtitle() const
+std::string DrawNodePictureTest::subtitle() const
 {
     return "Another Polygon Test";
 }
@@ -1985,12 +1984,12 @@ void DrawNodeJellyFishTest::update(float dt)
     DrawFrame();
 }
 
-string DrawNodeJellyFishTest::title() const
+std::string DrawNodeJellyFishTest::title() const
 {
     return "Example: JellyFish";
 }
 
-string DrawNodeJellyFishTest::subtitle() const
+std::string DrawNodeJellyFishTest::subtitle() const
 {
     return "drawPoints Test";
 }
@@ -2034,12 +2033,12 @@ void DrawNodeLineDrawTest::onEnter()
     DrawNodeBaseTest::onEnter();
 }
 
-string DrawNodeLineDrawTest::title() const
+std::string DrawNodeLineDrawTest::title() const
 {
     return "lineDraw Test";
 }
 
-string DrawNodeLineDrawTest::subtitle() const
+std::string DrawNodeLineDrawTest::subtitle() const
 {
     return "";
 }
@@ -2092,12 +2091,12 @@ void DrawNodePieTest::onEnter()
     DrawNodeBaseTest::onEnter();
 }
 
-string DrawNodePieTest::title() const
+std::string DrawNodePieTest::title() const
 {
     return "drawPie";
 }
 
-string DrawNodePieTest::subtitle() const
+std::string DrawNodePieTest::subtitle() const
 {
     return "Fill, Outline, Line, Semi, Semi (filled), FillWithLine";
 }
@@ -2131,12 +2130,12 @@ void DrawNodeMethodsTest::onEnter()
     flagGUI = 1;
 }
 
-string DrawNodeMethodsTest::title() const
+std::string DrawNodeMethodsTest::title() const
 {
     return "draw<Primitive> Full Test";
 }
 
-string DrawNodeMethodsTest::subtitle() const
+std::string DrawNodeMethodsTest::subtitle() const
 {
     return "Thickness,Scales,Rotation,Positions,DrawOrder,Transform";
 }
@@ -2765,12 +2764,12 @@ void DrawNodeAxmolTest2::drawAllv2(DrawNode* drawNode, bool _drawOrder)
     drawNode->drawLine(Vec2(0.0f, 0.0f), Vec2(size.width, size.height - 20), Color::yellow);
 }
 
-string DrawNodeAxmolTest2::title() const
+std::string DrawNodeAxmolTest2::title() const
 {
     return "DrawNode PreserveDrawOrder";
 }
 
-string DrawNodeAxmolTest2::subtitle() const
+std::string DrawNodeAxmolTest2::subtitle() const
 {
     return "";
 }
@@ -2802,12 +2801,12 @@ DrawNodePolygonTest::DrawNodePolygonTest()
     drawNode->setLocalTransformEnabled(false);
 }
 
-string DrawNodePolygonTest::title() const
+std::string DrawNodePolygonTest::title() const
 {
     return "Polygon Test";
 }
 
-string DrawNodePolygonTest::subtitle() const
+std::string DrawNodePolygonTest::subtitle() const
 {
     return "";
 }
@@ -2840,12 +2839,12 @@ DrawNodeCircleTest::DrawNodeCircleTest()
     drawNode->setLocalTransformEnabled(false);
 }
 
-string DrawNodeCircleTest::title() const
+std::string DrawNodeCircleTest::title() const
 {
     return "Circle Test";
 }
 
-string DrawNodeCircleTest::subtitle() const
+std::string DrawNodeCircleTest::subtitle() const
 {
     return "Axmol,  '3...20', '48'-Corner";
 }
@@ -2868,12 +2867,12 @@ DrawNodeCornerRectTest::DrawNodeCornerRectTest()
     drawNode->drawCornerRect(Vec2(250, 70), Vec2(450, 150), color2, 70, crLB, crLT, crRT, crRB);
 }
 
-string DrawNodeCornerRectTest::title() const
+std::string DrawNodeCornerRectTest::title() const
 {
     return "drawCornerRect Test";
 }
 
-string DrawNodeCornerRectTest::subtitle() const
+std::string DrawNodeCornerRectTest::subtitle() const
 {
     return "DrawNode::CornerMode::Bevel/Round";
 }
@@ -2896,19 +2895,19 @@ DrawNodeSolidCornerRectTest::DrawNodeSolidCornerRectTest()
     drawNode->drawSolidCornerRect(Vec2(250, 70), Vec2(450, 150), fillColor, borderColor, 70, crLB, crLT, crRT, crRB);
 }
 
-string DrawNodeSolidCornerRectTest::title() const
+std::string DrawNodeSolidCornerRectTest::title() const
 {
     return "drawSolidCornerRect Test";
 }
 
-string DrawNodeSolidCornerRectTest::subtitle() const
+std::string DrawNodeSolidCornerRectTest::subtitle() const
 {
     return "DrawNode::CornerMode::Bevel/Round";
 }
 
 DrawNodeSolidCircleTest::DrawNodeSolidCircleTest()
 {
-    static string text = "drawSolidCircle (fast)";
+    static std::string text = "drawSolidCircle (fast)";
 
     showCircles();
 
@@ -2988,12 +2987,12 @@ void DrawNodeSolidCircleTest::showCircles()
     }
 }
 
-string DrawNodeSolidCircleTest::title() const
+std::string DrawNodeSolidCircleTest::title() const
 {
     return "SolidCircle Stress Test";
 }
 
-string DrawNodeSolidCircleTest::subtitle() const
+std::string DrawNodeSolidCircleTest::subtitle() const
 {
     std::string subsstring = std::to_string(objects);
     subsstring.append(" Circles");
@@ -3082,12 +3081,12 @@ void DrawNodeIssueTester::update(float dt)
     DrawNodeBaseTest::update(dt);
 }
 
-string DrawNodeIssueTester::title() const
+std::string DrawNodeIssueTester::title() const
 {
     return "Playground";
 }
 
-string DrawNodeIssueTester::subtitle() const
+std::string DrawNodeIssueTester::subtitle() const
 {
     return "";
 }
@@ -3121,12 +3120,12 @@ DrawNodeSpLinesTest::DrawNodeSpLinesTest()
     scheduleUpdate();
 }
 
-string DrawNodeSpLinesTest::title() const
+std::string DrawNodeSpLinesTest::title() const
 {
     return "Testing SpLines";
 }
 
-string DrawNodeSpLinesTest::subtitle() const
+std::string DrawNodeSpLinesTest::subtitle() const
 {
     return "";
 }
@@ -3237,12 +3236,12 @@ bool DrawNodeSpLinesOpenClosedTest::onPointerDown(PointerEvent* event)
     return true;
 }
 
-string DrawNodeSpLinesOpenClosedTest::title() const
+std::string DrawNodeSpLinesOpenClosedTest::title() const
 {
     return "Testing open/closed SpLines";
 }
 
-string DrawNodeSpLinesOpenClosedTest::subtitle() const
+std::string DrawNodeSpLinesOpenClosedTest::subtitle() const
 {
     return "Tap screen to add (more) control points";
 }
@@ -3321,12 +3320,12 @@ void DrawNodeSideEffectTest::update(float dt)
     issue3094->drawSolidRect({7, 7}, {8, 8}, {0, 0, 1, 1}, 1.0f, {0, 1, 0, 1});
 }
 
-string DrawNodeSideEffectTest::title() const
+std::string DrawNodeSideEffectTest::title() const
 {
     return "Side effect tests";
 }
 
-string DrawNodeSideEffectTest::subtitle() const
+std::string DrawNodeSideEffectTest::subtitle() const
 {
     return "e.g. Issue 3094; ax::Label underline/strikethrough test";
 }
@@ -3366,12 +3365,12 @@ DrawNodeGameOfLifeTest::~DrawNodeGameOfLifeTest()
     delete[] age;
 }
 
-string DrawNodeGameOfLifeTest::title() const
+std::string DrawNodeGameOfLifeTest::title() const
 {
     return "Performance: drawPoints";
 }
 
-string DrawNodeGameOfLifeTest::subtitle() const
+std::string DrawNodeGameOfLifeTest::subtitle() const
 {
     return "\"Conway’s Game of Life\"";
 }
@@ -3461,12 +3460,12 @@ CandyMixEeffect::CandyMixEeffect()
     scheduleUpdate();
 }
 
-string CandyMixEeffect::title() const
+std::string CandyMixEeffect::title() const
 {
     return "Performance: Candy Mix";
 }
 
-string CandyMixEeffect::subtitle() const
+std::string CandyMixEeffect::subtitle() const
 {
     return "";
 }

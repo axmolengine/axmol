@@ -33,9 +33,7 @@
 #include "extensions/ExtensionExport.h"
 #include "axmol/network/Downloader.h"
 #include "axmol/platform/FileUtils.h"
-
-#include "rapidjson/rapidjson.h"
-#include "rapidjson/document.h"
+#include "axmol/base/json.h"
 
 NS_AX_EXT_BEGIN
 
@@ -123,10 +121,10 @@ protected:
      */
     Manifest(std::string_view manifestUrl = "");
 
-    /** @brief Load the json file into local json object
+    /** @brief Load the json file into a simdjson document
      * @param url Url of the json file
      */
-    void loadJson(std::string_view url);
+    bool loadJson(std::string_view url, simdjson::dom::parser& parser, simdjson::dom::element& outDoc);
 
     /** @brief Parse the version file information into this manifest
      * @param versionUrl Url of the local version file
@@ -166,13 +164,13 @@ protected:
      */
     void prependSearchPaths();
 
-    void loadVersion(const rapidjson::Document& json);
+    void loadVersion(const simdjson::dom::element& json);
 
-    void loadManifest(const rapidjson::Document& json);
+    void loadManifest(const simdjson::dom::element& json);
 
     void saveToFile(std::string_view filepath);
 
-    Asset parseAsset(std::string_view path, const rapidjson::Value& json);
+    Asset parseAsset(std::string_view path, const simdjson::dom::element& json);
 
     void clear();
 
@@ -242,8 +240,6 @@ private:
 
     //! All search paths
     std::vector<std::string> _searchPaths;
-
-    rapidjson::Document _json;
 };
 
 NS_AX_EXT_END

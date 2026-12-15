@@ -21,8 +21,6 @@ SPDX-License-Identifier: MIT
 
 #include <vector>
 
-using namespace std;
-
 namespace ax
 {
 
@@ -61,7 +59,7 @@ void PlistSpriteSheetLoader::load(std::string_view filePath, SpriteFrameCache& c
 
         // remove .xxx
         const auto startPos = texturePath.find_last_of('.');
-        if (startPos != string::npos)
+        if (startPos != std::string::npos)
         {
             texturePath = texturePath.erase(startPos);
         }
@@ -130,7 +128,7 @@ void PlistSpriteSheetLoader::reload(std::string_view filePath, SpriteFrameCache&
 
         // remove .xxx
         const auto startPos = texturePath.find_last_of('.');
-        if (startPos != string::npos)
+        if (startPos != std::string::npos)
         {
             texturePath = texturePath.erase(startPos);
         }

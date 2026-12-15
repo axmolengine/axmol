@@ -28,8 +28,6 @@ SPDX-License-Identifier: MIT
 #include "axmol/rhi/GraphicsCore.h"
 #include "axmol/base/Profiling.h"
 
-using namespace std;
-
 namespace ax
 {
 

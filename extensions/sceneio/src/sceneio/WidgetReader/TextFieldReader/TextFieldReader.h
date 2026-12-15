@@ -40,7 +40,7 @@ public:
     static TextFieldReader* getInstance();
     static void destroyInstance();
 
-    virtual void setPropsFromJsonDictionary(ax::ui::Widget* widget, const rapidjson::Value& options);
+    virtual void setPropsFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options);
     virtual void setPropsFromBinary(ax::ui::Widget* widget, CocoLoader* cocoLoader, stExpCocoNode* pCocoNode);
     flatbuffers::Offset<flatbuffers::Table> createOptionsWithFlatBuffers(pugi::xml_node objectData,
                                                                          flatbuffers::FlatBufferBuilder* builder);

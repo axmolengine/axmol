@@ -6,11 +6,10 @@
  */
 
 #include "CubismJson.hpp"
+#include <stdio.h>
 #include <stdlib.h>
 #include "Type/csmString.hpp"
 #include "CubismDebug.hpp"
-
-using namespace std; // for strtof
 
 //------------ LIVE2D NAMESPACE ------------
 namespace Live2D { namespace Cubism { namespace Framework { namespace Utils {

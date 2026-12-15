@@ -44,8 +44,6 @@
 #include "axmol/rhi/Buffer.h"
 #include "axmol/rhi/GraphicsCore.h"
 
-using namespace std;
-
 namespace ax
 {
 

@@ -29,9 +29,9 @@ public:
     static WidgetReader* getInstance();
     static void destroyInstance();
 
-    void setPropsFromJsonDictionary(ax::ui::Widget* widget, const rapidjson::Value& options) override;
+    void setPropsFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options) override;
 
-    virtual void setColorPropsFromJsonDictionary(ax::ui::Widget* widget, const rapidjson::Value& options);
+    virtual void setColorPropsFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options);
 
     void setPropsFromBinary(ax::ui::Widget* widget, CocoLoader* cocoLoader, stExpCocoNode* pCocoNode) override;
 
@@ -45,10 +45,10 @@ public:
     /**/
 
 protected:
-    std::string getResourcePath(const rapidjson::Value& dict,
+    std::string getResourcePath(const simdjson::dom::element& dict,
                                 std::string_view key,
                                 ax::ui::Widget::TextureResType texType);
-    void setAnchorPointForWidget(ax::ui::Widget* widget, const rapidjson::Value& options);
+    void setAnchorPointForWidget(ax::ui::Widget* widget, const simdjson::dom::element& options);
 
     std::string getResourcePath(CocoLoader* cocoLoader,
                                 stExpCocoNode* pCocoNode,

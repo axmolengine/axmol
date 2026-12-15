@@ -102,7 +102,7 @@ void TextAtlasReader::setPropsFromBinary(ax::ui::Widget* widget, CocoLoader* coc
     this->endSetBasicProperties(widget);
 }
 
-void TextAtlasReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson::Value& options)
+void TextAtlasReader::setPropsFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
 {
     WidgetReader::setPropsFromJsonDictionary(widget, options);
 
@@ -115,8 +115,8 @@ void TextAtlasReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson
     //        bool ih = DICTOOL->checkObjectExist_json(options, P_ItemHeight);
     //        bool scm = DICTOOL->checkObjectExist_json(options, P_StartCharMap);
 
-    const rapidjson::Value& cmftDic = DICTOOL->getSubDictionary_json(options, P_CharMapFileData);
-    int cmfType                     = DICTOOL->getIntValue_json(cmftDic, P_ResourceType);
+    const simdjson::dom::element& cmftDic = DICTOOL->getSubDictionary_json(options, P_CharMapFileData);
+    int cmfType                           = DICTOOL->getIntValue_json(cmftDic, P_ResourceType);
     switch (cmfType)
     {
     case 0:
