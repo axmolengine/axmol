@@ -288,7 +288,10 @@ private:
                         float t,
                         Point& result);
     void _samplingEasingCurve(const simdjson::dom::element& curve, std::vector<float>& samples);
-    void _parseActionDataInFrame(const simdjson::dom::element& rawData, unsigned frameStart, BoneData* bone, SlotData* slot);
+    void _parseActionDataInFrame(const simdjson::dom::element& rawData,
+                                 unsigned frameStart,
+                                 BoneData* bone,
+                                 SlotData* slot);
     void _mergeActionFrame(const simdjson::dom::element& rawData,
                            unsigned frameStart,
                            ActionType type,
@@ -323,16 +326,30 @@ protected:
     virtual unsigned _parseTweenFrame(const simdjson::dom::element& rawData, unsigned frameStart, unsigned frameCount);
     virtual unsigned _parseActionFrame(const ActionFrame& rawData, unsigned frameStart, unsigned frameCount);
     virtual unsigned _parseZOrderFrame(const simdjson::dom::element& rawData, unsigned frameStart, unsigned frameCount);
-    virtual unsigned _parseBoneAllFrame(const simdjson::dom::element& rawData, unsigned frameStart, unsigned frameCount);
+    virtual unsigned _parseBoneAllFrame(const simdjson::dom::element& rawData,
+                                        unsigned frameStart,
+                                        unsigned frameCount);
     virtual unsigned _parseBoneTranslateFrame(const simdjson::dom::element& rawData,
                                               unsigned frameStart,
                                               unsigned frameCount);
-    virtual unsigned _parseBoneRotateFrame(const simdjson::dom::element& rawData, unsigned frameStart, unsigned frameCount);
-    virtual unsigned _parseBoneScaleFrame(const simdjson::dom::element& rawData, unsigned frameStart, unsigned frameCount);
-    virtual unsigned _parseSlotDisplayFrame(const simdjson::dom::element& rawData, unsigned frameStart, unsigned frameCount);
-    virtual unsigned _parseSlotColorFrame(const simdjson::dom::element& rawData, unsigned frameStart, unsigned frameCount);
-    virtual unsigned _parseSlotFFDFrame(const simdjson::dom::element& rawData, unsigned frameStart, unsigned frameCount);
-    virtual unsigned _parseIKConstraintFrame(const simdjson::dom::element& rawData, unsigned frameStart, unsigned frameCount);
+    virtual unsigned _parseBoneRotateFrame(const simdjson::dom::element& rawData,
+                                           unsigned frameStart,
+                                           unsigned frameCount);
+    virtual unsigned _parseBoneScaleFrame(const simdjson::dom::element& rawData,
+                                          unsigned frameStart,
+                                          unsigned frameCount);
+    virtual unsigned _parseSlotDisplayFrame(const simdjson::dom::element& rawData,
+                                            unsigned frameStart,
+                                            unsigned frameCount);
+    virtual unsigned _parseSlotColorFrame(const simdjson::dom::element& rawData,
+                                          unsigned frameStart,
+                                          unsigned frameCount);
+    virtual unsigned _parseSlotFFDFrame(const simdjson::dom::element& rawData,
+                                        unsigned frameStart,
+                                        unsigned frameCount);
+    virtual unsigned _parseIKConstraintFrame(const simdjson::dom::element& rawData,
+                                             unsigned frameStart,
+                                             unsigned frameCount);
     virtual const std::vector<ActionData*>& _parseActionData(const simdjson::dom::element& rawData,
                                                              ActionType type,
                                                              BoneData* bone,

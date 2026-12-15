@@ -90,7 +90,10 @@ public:
     ActionObject* stopActionByName(std::string_view jsonName, std::string_view actionName);
 
     /*init properties with json dictionary*/
-    void initWithDictionary(std::string_view jsonName, const simdjson::dom::element& dic, Object* root, int version = 1600);
+    void initWithDictionary(std::string_view jsonName,
+                            const simdjson::dom::element& dic,
+                            Object* root,
+                            int version = 1600);
     void initWithBinary(std::string_view file, Object* root, CocoLoader* cocoLoader, stExpCocoNode* pCocoNode);
 
     /**

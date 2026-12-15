@@ -434,7 +434,7 @@ Node* CSLoader::loadNodeWithContent(std::string_view content)
 
     // decode node tree
     const simdjson::dom::element& subJson = DICTOOL->getSubDictionary_json(doc, NODE);
-    Node* root                      = loadNode(subJson);
+    Node* root                            = loadNode(subJson);
     root->release();
 
     return root;
@@ -449,17 +449,17 @@ Node* CSLoader::loadNode(const simdjson::dom::element& json)
     if (func != nullptr)
     {
         const simdjson::dom::element& options = DICTOOL->getSubDictionary_json(json, OPTIONS);
-        node                            = func(options);
+        node                                  = func(options);
 
         // component
         if (node)
         {
             const simdjson::dom::element& components = DICTOOL->getSubDictionary_json(options, COMPONENTS);
-            int componentSize                  = DICTOOL->getArrayCount_json(options, COMPONENTS, 0);
+            int componentSize                        = DICTOOL->getArrayCount_json(options, COMPONENTS, 0);
             for (int i = 0; i < componentSize; ++i)
             {
                 const simdjson::dom::element& dic = DICTOOL->getSubDictionary_json(components, COMPONENTS, i);
-                Component* component        = loadComponent(dic);
+                Component* component              = loadComponent(dic);
                 if (component)
                 {
                     node->addComponent(component);
@@ -474,7 +474,7 @@ Node* CSLoader::loadNode(const simdjson::dom::element& json)
         for (int i = 0; i < length; i++)
         {
             const simdjson::dom::element& dic = DICTOOL->getSubDictionary_json(json, CHILDREN, i);
-            Node* child                 = loadNode(dic);
+            Node* child                       = loadNode(dic);
             if (child)
             {
                 PageView* pageView = dynamic_cast<PageView*>(node);

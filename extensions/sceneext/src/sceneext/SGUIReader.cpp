@@ -166,7 +166,7 @@ Widget* GUIReader::widgetFromJsonFile(const char* fileName)
     JsonDocument jsonDict;
     jsonpath = fileName;
     //    jsonpath = CCFileUtils::getInstance()->fullPathForFilename(fileName);
-    size_t pos = jsonpath.find_last_of('/');
+    size_t pos    = jsonpath.find_last_of('/');
     m_strFilePath = jsonpath.substr(0, pos + 1);
     simdjson::PaddedString contentStr;
     FileUtils::getInstance()->getContents(jsonpath, &contentStr);
@@ -474,7 +474,7 @@ Widget* WidgetPropertiesReader0250::createWidget(const simdjson::dom::element& d
         GUIReader::getInstance()->storeFileDesignSize(fileName, Size(fileDesignWidth, fileDesignHeight));
     }
     const simdjson::dom::element& widgetTree = DICTOOL->getSubDictionary_json(data, "widgetTree");
-    Widget* widget                     = widgetFromJsonDictionary(widgetTree);
+    Widget* widget                           = widgetFromJsonDictionary(widgetTree);
 
     /* *********temp********* */
     if (widget->getContentSize().equals(Size::zero))
@@ -497,8 +497,8 @@ Widget* WidgetPropertiesReader0250::createWidget(const simdjson::dom::element& d
 
 Widget* WidgetPropertiesReader0250::widgetFromJsonDictionary(const simdjson::dom::element& data)
 {
-    Widget* widget                    = nullptr;
-    const char* classname             = DICTOOL->getStringValue_json(data, "classname");
+    Widget* widget                          = nullptr;
+    const char* classname                   = DICTOOL->getStringValue_json(data, "classname");
     const simdjson::dom::element& uiOptions = DICTOOL->getSubDictionary_json(data, "options");
     if (classname && strcmp(classname, "Button") == 0)
     {
@@ -575,7 +575,7 @@ Widget* WidgetPropertiesReader0250::widgetFromJsonDictionary(const simdjson::dom
     for (int i = 0; i < childrenCount; i++)
     {
         const simdjson::dom::element& subData = DICTOOL->getDictionaryFromArray_json(data, "children", i);
-        Widget* child                   = widgetFromJsonDictionary(subData);
+        Widget* child                         = widgetFromJsonDictionary(subData);
         if (child)
         {
             widget->addChild(child);
@@ -585,7 +585,8 @@ Widget* WidgetPropertiesReader0250::widgetFromJsonDictionary(const simdjson::dom
     return widget;
 }
 
-void WidgetPropertiesReader0250::setPropsForWidgetFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
+void WidgetPropertiesReader0250::setPropsForWidgetFromJsonDictionary(Widget* widget,
+                                                                     const simdjson::dom::element& options)
 {
     bool ignoreSizeExsit = DICTOOL->checkObjectExist_json(options, "ignoreSize");
     if (ignoreSizeExsit)
@@ -652,7 +653,8 @@ void WidgetPropertiesReader0250::setColorPropsForWidgetFromJsonDictionary(Widget
     widget->setFlippedY(flipY);
 }
 
-void WidgetPropertiesReader0250::setPropsForButtonFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
+void WidgetPropertiesReader0250::setPropsForButtonFromJsonDictionary(Widget* widget,
+                                                                     const simdjson::dom::element& options)
 {
     setPropsForWidgetFromJsonDictionary(widget, options);
     ax::ui::Button* button = static_cast<Button*>(widget);
@@ -743,7 +745,8 @@ void WidgetPropertiesReader0250::setPropsForButtonFromJsonDictionary(Widget* wid
     setColorPropsForWidgetFromJsonDictionary(widget, options);
 }
 
-void WidgetPropertiesReader0250::setPropsForCheckBoxFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
+void WidgetPropertiesReader0250::setPropsForCheckBoxFromJsonDictionary(Widget* widget,
+                                                                       const simdjson::dom::element& options)
 {
     setPropsForWidgetFromJsonDictionary(widget, options);
     CheckBox* checkBox                     = static_cast<CheckBox*>(widget);
@@ -793,7 +796,8 @@ void WidgetPropertiesReader0250::setPropsForCheckBoxFromJsonDictionary(Widget* w
     setColorPropsForWidgetFromJsonDictionary(widget, options);
 }
 
-void WidgetPropertiesReader0250::setPropsForImageViewFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
+void WidgetPropertiesReader0250::setPropsForImageViewFromJsonDictionary(Widget* widget,
+                                                                        const simdjson::dom::element& options)
 {
     setPropsForWidgetFromJsonDictionary(widget, options);
     ax::ui::ImageView* imageView = static_cast<ImageView*>(widget);
@@ -854,7 +858,8 @@ void WidgetPropertiesReader0250::setPropsForImageViewFromJsonDictionary(Widget* 
     setColorPropsForWidgetFromJsonDictionary(widget, options);
 }
 
-void WidgetPropertiesReader0250::setPropsForLabelFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
+void WidgetPropertiesReader0250::setPropsForLabelFromJsonDictionary(Widget* widget,
+                                                                    const simdjson::dom::element& options)
 {
     setPropsForWidgetFromJsonDictionary(widget, options);
     ax::ui::Text* label       = static_cast<ax::ui::Text*>(widget);
@@ -925,7 +930,8 @@ void WidgetPropertiesReader0250::setPropsForLabelAtlasFromJsonDictionary(Widget*
     setColorPropsForWidgetFromJsonDictionary(widget, options);
 }
 
-void WidgetPropertiesReader0250::setPropsForLayoutFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
+void WidgetPropertiesReader0250::setPropsForLayoutFromJsonDictionary(Widget* widget,
+                                                                     const simdjson::dom::element& options)
 {
     setPropsForWidgetFromJsonDictionary(widget, options);
     Layout* containerWidget = static_cast<Layout*>(widget);
@@ -1009,7 +1015,8 @@ void WidgetPropertiesReader0250::setPropsForScrollViewFromJsonDictionary(Widget*
     setColorPropsForWidgetFromJsonDictionary(widget, options);
 }
 
-void WidgetPropertiesReader0250::setPropsForSliderFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
+void WidgetPropertiesReader0250::setPropsForSliderFromJsonDictionary(Widget* widget,
+                                                                     const simdjson::dom::element& options)
 {
     setPropsForWidgetFromJsonDictionary(widget, options);
     ax::ui::Slider* slider = static_cast<ax::ui::Slider*>(widget);
@@ -1092,7 +1099,8 @@ void WidgetPropertiesReader0250::setPropsForSliderFromJsonDictionary(Widget* wid
     setColorPropsForWidgetFromJsonDictionary(widget, options);
 }
 
-void WidgetPropertiesReader0250::setPropsForTextFieldFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
+void WidgetPropertiesReader0250::setPropsForTextFieldFromJsonDictionary(Widget* widget,
+                                                                        const simdjson::dom::element& options)
 {
     setPropsForWidgetFromJsonDictionary(widget, options);
     auto textField = static_cast<ax::ui::InputField*>(widget);
@@ -1195,9 +1203,10 @@ void WidgetPropertiesReader0250::setPropsForAllWidgetFromJsonDictionary(WidgetRe
                                                                         const simdjson::dom::element& /*options*/)
 {}
 
-void WidgetPropertiesReader0250::setPropsForAllCustomWidgetFromJsonDictionary(std::string_view /*classType*/,
-                                                                              ax::ui::Widget* /*widget*/,
-                                                                              const simdjson::dom::element& /*customOptions*/)
+void WidgetPropertiesReader0250::setPropsForAllCustomWidgetFromJsonDictionary(
+    std::string_view /*classType*/,
+    ax::ui::Widget* /*widget*/,
+    const simdjson::dom::element& /*customOptions*/)
 {}
 
 Widget* WidgetPropertiesReader0250::createWidgetFromBinary(CocoLoader* /*cocoLoader*/,
@@ -1247,7 +1256,7 @@ Widget* WidgetPropertiesReader0300::createWidget(const simdjson::dom::element& d
         GUIReader::getInstance()->storeFileDesignSize(fileName, Size(fileDesignWidth, fileDesignHeight));
     }
     const simdjson::dom::element& widgetTree = DICTOOL->getSubDictionary_json(data, "widgetTree");
-    Widget* widget                     = widgetFromJsonDictionary(widgetTree);
+    Widget* widget                           = widgetFromJsonDictionary(widgetTree);
 
     /* *********temp********* */
     if (widget->getContentSize().equals(Size::zero))
@@ -1506,9 +1515,9 @@ void WidgetPropertiesReader0300::setPropsForAllCustomWidgetFromBinary(std::strin
 
 Widget* WidgetPropertiesReader0300::widgetFromJsonDictionary(const simdjson::dom::element& data)
 {
-    const char* classname             = DICTOOL->getStringValue_json(data, "classname");
+    const char* classname                   = DICTOOL->getStringValue_json(data, "classname");
     const simdjson::dom::element& uiOptions = DICTOOL->getSubDictionary_json(data, "options");
-    Widget* widget                    = this->createGUI(classname);
+    Widget* widget                          = this->createGUI(classname);
     //    AXLOGD("classname = {}", classname);
     std::string readerName = this->getWidgetReaderClassName(classname);
 
@@ -1548,7 +1557,7 @@ Widget* WidgetPropertiesReader0300::widgetFromJsonDictionary(const simdjson::dom
     for (int i = 0; i < childrenCount; i++)
     {
         const simdjson::dom::element& subData = DICTOOL->getDictionaryFromArray_json(data, "children", i);
-        ax::ui::Widget* child           = widgetFromJsonDictionary(subData);
+        ax::ui::Widget* child                 = widgetFromJsonDictionary(subData);
         if (child)
         {
             PageView* pageView = dynamic_cast<PageView*>(widget);
@@ -1590,9 +1599,10 @@ void WidgetPropertiesReader0300::setPropsForAllWidgetFromJsonDictionary(WidgetRe
     reader->setPropsFromJsonDictionary(widget, options);
 }
 
-void WidgetPropertiesReader0300::setPropsForAllCustomWidgetFromJsonDictionary(std::string_view classType,
-                                                                              ax::ui::Widget* widget,
-                                                                              const simdjson::dom::element& customOptions)
+void WidgetPropertiesReader0300::setPropsForAllCustomWidgetFromJsonDictionary(
+    std::string_view classType,
+    ax::ui::Widget* widget,
+    const simdjson::dom::element& customOptions)
 {
     GUIReader* guiReader = GUIReader::getInstance();
 

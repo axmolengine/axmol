@@ -66,9 +66,7 @@ public:
     void addEventListenerWithFixedPriority(ax::EventListener* listener, int fixedPriority);
 
 private:
-    void buildJson(::ax::ext::CocoLoader* pCocoLoader,
-                   ::ax::ext::stExpCocoNode* pCocoNode,
-                   std::string& outJson);
+    void buildJson(::ax::ext::CocoLoader* pCocoLoader, ::ax::ext::stExpCocoNode* pCocoNode, std::string& outJson);
 
 private:
     static TriggerMng* _sharedTriggerMng;

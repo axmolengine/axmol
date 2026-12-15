@@ -1109,7 +1109,7 @@ void DataReaderHelper::addDataFromJsonCache(std::string_view fileContent, DataIn
     for (int i = 0; i < length; i++)
     {
         const simdjson::dom::element& armatureDic = DICTOOL->getSubDictionary_json(json, ARMATURE_DATA, i);
-        ArmatureData* armatureData          = decodeArmature(armatureDic, dataInfo);
+        ArmatureData* armatureData                = decodeArmature(armatureDic, dataInfo);
 
         if (dataInfo->asyncStruct)
         {
@@ -1129,7 +1129,7 @@ void DataReaderHelper::addDataFromJsonCache(std::string_view fileContent, DataIn
     for (int i = 0; i < length; i++)
     {
         const simdjson::dom::element& animationDic = DICTOOL->getSubDictionary_json(json, ANIMATION_DATA, i);
-        AnimationData* animationData         = decodeAnimation(animationDic, dataInfo);
+        AnimationData* animationData               = decodeAnimation(animationDic, dataInfo);
 
         if (dataInfo->asyncStruct)
         {
@@ -1148,7 +1148,7 @@ void DataReaderHelper::addDataFromJsonCache(std::string_view fileContent, DataIn
     for (int i = 0; i < length; i++)
     {
         const simdjson::dom::element& textureDic = DICTOOL->getSubDictionary_json(json, TEXTURE_DATA, i);
-        TextureData* textureData           = decodeTexture(textureDic);
+        TextureData* textureData                 = decodeTexture(textureDic);
 
         if (dataInfo->asyncStruct)
         {
@@ -1223,7 +1223,7 @@ ArmatureData* DataReaderHelper::decodeArmature(const simdjson::dom::element& jso
     for (int i = 0; i < length; i++)
     {
         const simdjson::dom::element& dic = DICTOOL->getSubDictionary_json(json, BONE_DATA, i);  // json[BONE_DATA][i];
-        BoneData* boneData          = decodeBone(dic, dataInfo);
+        BoneData* boneData                = decodeBone(dic, dataInfo);
         armatureData->addBoneData(boneData);
         boneData->release();
     }
@@ -1255,7 +1255,7 @@ BoneData* DataReaderHelper::decodeBone(const simdjson::dom::element& json, DataI
     for (int i = 0; i < length; i++)
     {
         const simdjson::dom::element& dic = DICTOOL->getSubDictionary_json(json, DISPLAY_DATA, i);
-        DisplayData* displayData    = decodeBoneDisplay(dic, dataInfo);
+        DisplayData* displayData          = decodeBoneDisplay(dic, dataInfo);
         boneData->addDisplayData(displayData);
         displayData->release();
     }
@@ -1360,7 +1360,7 @@ AnimationData* DataReaderHelper::decodeAnimation(const simdjson::dom::element& j
     for (int i = 0; i < length; i++)
     {
         const simdjson::dom::element& dic = DICTOOL->getSubDictionary_json(json, MOVEMENT_DATA, i);
-        MovementData* movementData  = decodeMovement(dic, dataInfo);
+        MovementData* movementData        = decodeMovement(dic, dataInfo);
         aniData->addMovement(movementData);
         movementData->release();
     }
@@ -1395,7 +1395,7 @@ MovementData* DataReaderHelper::decodeMovement(const simdjson::dom::element& jso
     int length = DICTOOL->getArrayCount_json(json, MOVEMENT_BONE_DATA);
     for (int i = 0; i < length; i++)
     {
-        const simdjson::dom::element& dic        = DICTOOL->getSubDictionary_json(json, MOVEMENT_BONE_DATA, i);
+        const simdjson::dom::element& dic  = DICTOOL->getSubDictionary_json(json, MOVEMENT_BONE_DATA, i);
         MovementBoneData* movementBoneData = decodeMovementBone(dic, dataInfo);
         movementData->addMovementBoneData(movementBoneData);
         movementBoneData->release();
@@ -1421,7 +1421,7 @@ MovementBoneData* DataReaderHelper::decodeMovementBone(const simdjson::dom::elem
     for (int i = 0; i < length; i++)
     {
         const simdjson::dom::element& dic = DICTOOL->getSubDictionary_json(json, FRAME_DATA, i);
-        FrameData* frameData        = decodeFrame(dic, dataInfo);
+        FrameData* frameData              = decodeFrame(dic, dataInfo);
 
         movementBoneData->addFrameData(frameData);
         frameData->release();
@@ -1539,7 +1539,7 @@ TextureData* DataReaderHelper::decodeTexture(const simdjson::dom::element& json)
     for (int i = 0; i < length; i++)
     {
         const simdjson::dom::element& dic = DICTOOL->getSubDictionary_json(json, CONTOUR_DATA, i);
-        ContourData* contourData    = decodeContour(dic);
+        ContourData* contourData          = decodeContour(dic);
         textureData->contourDataList.pushBack(contourData);
         contourData->release();
     }
@@ -1588,10 +1588,10 @@ void DataReaderHelper::decodeNode(BaseData* node, const simdjson::dom::element& 
         if (DICTOOL->checkObjectExist_json(json, 0))
         {
             const simdjson::dom::element& colorDic = DICTOOL->getSubDictionary_json(json, 0);
-            node->a                          = DICTOOL->getIntValue_json(colorDic, A_ALPHA, 255);
-            node->r                          = DICTOOL->getIntValue_json(colorDic, A_RED, 255);
-            node->g                          = DICTOOL->getIntValue_json(colorDic, A_GREEN, 255);
-            node->b                          = DICTOOL->getIntValue_json(colorDic, A_BLUE, 255);
+            node->a                                = DICTOOL->getIntValue_json(colorDic, A_ALPHA, 255);
+            node->r                                = DICTOOL->getIntValue_json(colorDic, A_RED, 255);
+            node->g                                = DICTOOL->getIntValue_json(colorDic, A_GREEN, 255);
+            node->b                                = DICTOOL->getIntValue_json(colorDic, A_BLUE, 255);
 
             node->isUseColorInfo = true;
         }

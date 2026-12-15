@@ -88,7 +88,9 @@ public:
 class SCNEXT_API WidgetPropertiesReader : public ax::Object
 {
 public:
-    virtual ax::ui::Widget* createWidget(const simdjson::dom::element& dic, const char* fullPath, const char* fileName) = 0;
+    virtual ax::ui::Widget* createWidget(const simdjson::dom::element& dic,
+                                         const char* fullPath,
+                                         const char* fileName) = 0;
 
     virtual ax::ui::Widget* widgetFromJsonDictionary(const simdjson::dom::element& data)       = 0;
     virtual void setPropsForAllWidgetFromJsonDictionary(WidgetReaderProtocol* reader,
@@ -149,13 +151,15 @@ public:
 
     virtual void setPropsForWidgetFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options);
 
-    virtual void setColorPropsForWidgetFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options);
+    virtual void setColorPropsForWidgetFromJsonDictionary(ax::ui::Widget* widget,
+                                                          const simdjson::dom::element& options);
     virtual void setPropsForButtonFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options);
     virtual void setPropsForCheckBoxFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options);
     virtual void setPropsForImageViewFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options);
     virtual void setPropsForLabelFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options);
     virtual void setPropsForLabelAtlasFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options);
-    virtual void setPropsForLabelBMFontFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options);
+    virtual void setPropsForLabelBMFontFromJsonDictionary(ax::ui::Widget* widget,
+                                                          const simdjson::dom::element& options);
     virtual void setPropsForLoadingBarFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options);
     virtual void setPropsForSliderFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options);
     virtual void setPropsForTextFieldFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options);

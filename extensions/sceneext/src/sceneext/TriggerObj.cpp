@@ -133,7 +133,7 @@ void TriggerObj::serialize(const simdjson::dom::element& val)
     for (int i = 0; i < count; ++i)
     {
         const simdjson::dom::element& subDict = DICTOOL->getSubDictionary_json(val, "conditions", i);
-        const char* classname           = DICTOOL->getStringValue_json(subDict, "classname");
+        const char* classname                 = DICTOOL->getStringValue_json(subDict, "classname");
         if (classname == nullptr)
         {
             continue;
@@ -156,7 +156,7 @@ void TriggerObj::serialize(const simdjson::dom::element& val)
     for (int i = 0; i < count; ++i)
     {
         const simdjson::dom::element& subDict = DICTOOL->getSubDictionary_json(val, "actions", i);
-        const char* classname           = DICTOOL->getStringValue_json(subDict, "classname");
+        const char* classname                 = DICTOOL->getStringValue_json(subDict, "classname");
         if (classname == nullptr)
         {
             continue;
@@ -177,7 +177,7 @@ void TriggerObj::serialize(const simdjson::dom::element& val)
     for (int i = 0; i < length; ++i)
     {
         const simdjson::dom::element& sub = DICTOOL->getSubDictionary_json(val, "events", i);
-        int event                   = DICTOOL->getIntValue_json(sub, "id");
+        int event                         = DICTOOL->getIntValue_json(sub, "id");
         if (event < 0)
         {
             continue;

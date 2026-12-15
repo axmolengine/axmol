@@ -329,7 +329,7 @@ void LayoutReader::setPropsFromJsonDictionary(Widget* widget, const simdjson::do
     panel->setBackGroundColor(Color32(cr, cg, cb, co));
 
     const simdjson::dom::element& imageFileNameDic = DICTOOL->getSubDictionary_json(options, P_BackGroundImageData);
-    int imageFileNameType                    = DICTOOL->getIntValue_json(imageFileNameDic, P_ResourceType);
+    int imageFileNameType                          = DICTOOL->getIntValue_json(imageFileNameDic, P_ResourceType);
     std::string imageFileName =
         this->getResourcePath(imageFileNameDic, P_Path, (Widget::TextureResType)imageFileNameType);
     panel->setBackGroundImage(imageFileName, (Widget::TextureResType)imageFileNameType);

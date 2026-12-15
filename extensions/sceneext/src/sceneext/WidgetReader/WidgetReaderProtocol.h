@@ -39,7 +39,7 @@ class SCNEXT_API WidgetReaderProtocol
 {
 public:
     virtual ~WidgetReaderProtocol();
-    virtual void setPropsFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options)  = 0;
+    virtual void setPropsFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options)    = 0;
     virtual void setPropsFromBinary(ax::ui::Widget* widget, CocoLoader* cocoLoader, stExpCocoNode* pCocoNode) = 0;
     virtual void setPropsFromProtocolBuffers(
         ax::ui::Widget* widget,

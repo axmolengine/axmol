@@ -183,7 +183,7 @@ ActionTimeline* ActionTimelineCache::loadAnimationActionWithContent(std::string_
     for (int i = 0; i < timelineLength; i++)
     {
         const simdjson::dom::element& dic = DICTOOL->getSubDictionary_json(json, TIMELINES, i);
-        Timeline* timeline          = loadTimeline(dic);
+        Timeline* timeline                = loadTimeline(dic);
 
         if (timeline)
             action->addTimeline(timeline);

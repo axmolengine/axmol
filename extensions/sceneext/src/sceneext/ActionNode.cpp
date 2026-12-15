@@ -75,7 +75,7 @@ void ActionNode::initWithDictionary(const simdjson::dom::element& dic, Object* r
     for (int i = 0; i < actionFrameCount; i++)
     {
         const simdjson::dom::element& actionFrameDic = DICTOOL->getDictionaryFromArray_json(dic, "actionframelist", i);
-        int frameInex                          = DICTOOL->getIntValue_json(actionFrameDic, "frameid");
+        int frameInex                                = DICTOOL->getIntValue_json(actionFrameDic, "frameid");
 
         int frameTweenType = DICTOOL->getIntValue_json(actionFrameDic, "tweenType");
 

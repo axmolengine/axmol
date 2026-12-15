@@ -199,8 +199,8 @@ void WidgetReader::setPropsFromJsonDictionary(Widget* widget, const simdjson::do
     if (layout)
     {
         const simdjson::dom::element& layoutParameterDic = DICTOOL->getSubDictionary_json(options, P_LayoutParameter);
-        int paramType                              = DICTOOL->getIntValue_json(layoutParameterDic, P_Type);
-        LayoutParameter* parameter                 = nullptr;
+        int paramType                                    = DICTOOL->getIntValue_json(layoutParameterDic, P_Type);
+        LayoutParameter* parameter                       = nullptr;
         switch (paramType)
         {
         case 0:

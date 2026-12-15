@@ -654,7 +654,8 @@ void JSONDataParser::_parseMesh(const simdjson::dom::element& rawData, MeshDispl
     _intArray[meshOffset + (unsigned)BinaryOffset::MeshFloatOffset]   = vertexOffset;
     for (size_t i = 0, l = triangleCount * 3; i < l; ++i)
     {
-        _intArray[meshOffset + (unsigned)BinaryOffset::MeshVertexIndices + i] = _getUint(rawTriangles.at(i).value_unsafe());
+        _intArray[meshOffset + (unsigned)BinaryOffset::MeshVertexIndices + i] =
+            _getUint(rawTriangles.at(i).value_unsafe());
     }
 
     _floatArray.resize(_floatArray.size() + vertexCount * 2 + vertexCount * 2);
@@ -1243,7 +1244,9 @@ unsigned JSONDataParser::_parseFrame(const simdjson::dom::element& rawData, unsi
     return frameOffset;
 }
 
-unsigned JSONDataParser::_parseTweenFrame(const simdjson::dom::element& rawData, unsigned frameStart, unsigned frameCount)
+unsigned JSONDataParser::_parseTweenFrame(const simdjson::dom::element& rawData,
+                                          unsigned frameStart,
+                                          unsigned frameCount)
 {
     const auto frameOffset = _parseFrame(rawData, frameStart, frameCount);
 
@@ -1330,7 +1333,9 @@ unsigned JSONDataParser::_parseActionFrame(const ActionFrame& frame, unsigned fr
     return frameOffset;
 }
 
-unsigned JSONDataParser::_parseZOrderFrame(const simdjson::dom::element& rawData, unsigned frameStart, unsigned frameCount)
+unsigned JSONDataParser::_parseZOrderFrame(const simdjson::dom::element& rawData,
+                                           unsigned frameStart,
+                                           unsigned frameCount)
 {
     const auto frameOffset = _parseFrame(rawData, frameStart, frameCount);
 
@@ -1401,7 +1406,9 @@ unsigned JSONDataParser::_parseZOrderFrame(const simdjson::dom::element& rawData
     return frameOffset;
 }
 
-unsigned JSONDataParser::_parseBoneAllFrame(const simdjson::dom::element& rawData, unsigned frameStart, unsigned frameCount)
+unsigned JSONDataParser::_parseBoneAllFrame(const simdjson::dom::element& rawData,
+                                            unsigned frameStart,
+                                            unsigned frameCount)
 {
     _helpTransform.identity();
     simdjson::dom::element rawTransform;
@@ -1494,7 +1501,9 @@ unsigned JSONDataParser::_parseBoneRotateFrame(const simdjson::dom::element& raw
     return frameOffset;
 }
 
-unsigned JSONDataParser::_parseBoneScaleFrame(const simdjson::dom::element& rawData, unsigned frameStart, unsigned frameCount)
+unsigned JSONDataParser::_parseBoneScaleFrame(const simdjson::dom::element& rawData,
+                                              unsigned frameStart,
+                                              unsigned frameCount)
 {
     const auto frameOffset = _parseTweenFrame(rawData, frameStart, frameCount);
 
@@ -1528,7 +1537,9 @@ unsigned JSONDataParser::_parseSlotDisplayFrame(const simdjson::dom::element& ra
     return frameOffset;
 }
 
-unsigned JSONDataParser::_parseSlotColorFrame(const simdjson::dom::element& rawData, unsigned frameStart, unsigned frameCount)
+unsigned JSONDataParser::_parseSlotColorFrame(const simdjson::dom::element& rawData,
+                                              unsigned frameStart,
+                                              unsigned frameCount)
 {
     const auto frameOffset = _parseTweenFrame(rawData, frameStart, frameCount);
     auto colorOffset       = -1;
@@ -1582,7 +1593,9 @@ unsigned JSONDataParser::_parseSlotColorFrame(const simdjson::dom::element& rawD
     return frameOffset;
 }
 
-unsigned JSONDataParser::_parseSlotFFDFrame(const simdjson::dom::element& rawData, unsigned frameStart, unsigned frameCount)
+unsigned JSONDataParser::_parseSlotFFDFrame(const simdjson::dom::element& rawData,
+                                            unsigned frameStart,
+                                            unsigned frameCount)
 {
     const auto frameFloatOffset = _frameFloatArray.size();
     const auto frameOffset      = _parseTweenFrame(rawData, frameStart, frameCount);

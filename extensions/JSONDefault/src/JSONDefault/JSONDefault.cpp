@@ -116,25 +116,24 @@ void JSONDefault::lazyInit()
 }
 
 template <typename T>
-static T getNumericValue(const tlx::string_map<std::variant<bool, int64_t, uint64_t, float, double, std::string>>& values,
-                         const char* key,
-                         T defaultValue)
+static T getNumericValue(
+    const tlx::string_map<std::variant<bool, int64_t, uint64_t, float, double, std::string>>& values,
+    const char* key,
+    T defaultValue)
 {
     if (!key)
         return defaultValue;
     auto it = values.find(std::string_view{key});
     if (it == values.end())
         return defaultValue;
-    return std::visit(
-        [defaultValue](const auto& v) -> T {
-            using V = std::decay_t<decltype(v)>;
-            if constexpr (std::is_same_v<V, int64_t> || std::is_same_v<V, uint64_t> || std::is_same_v<V, float> ||
-                          std::is_same_v<V, double>)
-                return static_cast<T>(v);
-            else
-                return defaultValue;
-        },
-        it->second);
+    return std::visit([defaultValue](const auto& v) -> T {
+        using V = std::decay_t<decltype(v)>;
+        if constexpr (std::is_same_v<V, int64_t> || std::is_same_v<V, uint64_t> || std::is_same_v<V, float> ||
+                      std::is_same_v<V, double>)
+            return static_cast<T>(v);
+        else
+            return defaultValue;
+    }, it->second);
 }
 
 template <typename T>
@@ -291,17 +290,15 @@ void JSONDefault::flush(bool pretty /*= false*/)
         writer.writeStartObject();
         for (const auto& [k, v] : _values)
         {
-            std::visit(
-                [&writer, &k](const auto& val) {
-                    using V = std::decay_t<decltype(val)>;
-                    if constexpr (std::is_same_v<V, bool>)
-                        writer.writeBool(k, val);
-                    else if constexpr (std::is_same_v<V, std::string>)
-                        writer.writeString(k, val);
-                    else
-                        writer.writeNumber(k, val);
-                },
-                v);
+            std::visit([&writer, &k](const auto& val) {
+                using V = std::decay_t<decltype(val)>;
+                if constexpr (std::is_same_v<V, bool>)
+                    writer.writeBool(k, val);
+                else if constexpr (std::is_same_v<V, std::string>)
+                    writer.writeString(k, val);
+                else
+                    writer.writeNumber(k, val);
+            }, v);
         }
         writer.writeEndObject();
         FileUtils::getInstance()->writeStringToFile(static_cast<std::string_view>(writer), _filePath);

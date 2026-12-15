@@ -213,13 +213,16 @@ void BinaryDataParser::_parseArray(const simdjson::dom::element& rawData)
     simdjson::dom::array offsets;
     if (rawData[OFFSET].get_array().get(offsets) == simdjson::SUCCESS)
     {
-        _data->binary          = _binary;
-        _data->intArray        = _intArray        = (int16_t*)(_binary + _binaryOffset + _getUint(offsets.at(0).value_unsafe()));
-        _data->floatArray      = _floatArray      = (float*)(_binary + _binaryOffset + _getUint(offsets.at(2).value_unsafe()));
-        _data->frameIntArray   = _frameIntArray   = (int16_t*)(_binary + _binaryOffset + _getUint(offsets.at(4).value_unsafe()));
-        _data->frameFloatArray = _frameFloatArray = (float*)(_binary + _binaryOffset + _getUint(offsets.at(6).value_unsafe()));
-        _data->frameArray      = _frameArray      = (int16_t*)(_binary + _binaryOffset + _getUint(offsets.at(8).value_unsafe()));
-        _data->timelineArray   = _timelineArray   = (uint16_t*)(_binary + _binaryOffset + _getUint(offsets.at(10).value_unsafe()));
+        _data->binary   = _binary;
+        _data->intArray = _intArray = (int16_t*)(_binary + _binaryOffset + _getUint(offsets.at(0).value_unsafe()));
+        _data->floatArray = _floatArray = (float*)(_binary + _binaryOffset + _getUint(offsets.at(2).value_unsafe()));
+        _data->frameIntArray            = _frameIntArray =
+            (int16_t*)(_binary + _binaryOffset + _getUint(offsets.at(4).value_unsafe()));
+        _data->frameFloatArray = _frameFloatArray =
+            (float*)(_binary + _binaryOffset + _getUint(offsets.at(6).value_unsafe()));
+        _data->frameArray = _frameArray = (int16_t*)(_binary + _binaryOffset + _getUint(offsets.at(8).value_unsafe()));
+        _data->timelineArray            = _timelineArray =
+            (uint16_t*)(_binary + _binaryOffset + _getUint(offsets.at(10).value_unsafe()));
     }
 }
 

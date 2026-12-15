@@ -139,7 +139,7 @@ void CheckBoxReader::setPropsFromJsonDictionary(Widget* widget, const simdjson::
 
     // load background image
     const simdjson::dom::element& backGroundDic = DICTOOL->getSubDictionary_json(options, P_BackGroundBoxData);
-    int backGroundType                    = DICTOOL->getIntValue_json(backGroundDic, P_ResourceType);
+    int backGroundType                          = DICTOOL->getIntValue_json(backGroundDic, P_ResourceType);
     std::string backGroundTexturePath =
         this->getResourcePath(backGroundDic, P_Path, (Widget::TextureResType)backGroundType);
     checkBox->loadTextureBackGround(backGroundTexturePath, (Widget::TextureResType)backGroundType);
@@ -157,7 +157,7 @@ void CheckBoxReader::setPropsFromJsonDictionary(Widget* widget, const simdjson::
     hackAssets[1] = backGroundSelectedTexturePath;
     // load frontCross image
     const simdjson::dom::element& frontCrossDic = DICTOOL->getSubDictionary_json(options, P_FrontCrossData);
-    int frontCrossType                    = DICTOOL->getIntValue_json(frontCrossDic, P_ResourceType);
+    int frontCrossType                          = DICTOOL->getIntValue_json(frontCrossDic, P_ResourceType);
     std::string frontCrossFileName =
         this->getResourcePath(frontCrossDic, P_Path, (Widget::TextureResType)frontCrossType);
     checkBox->loadTextureFrontCross(frontCrossFileName, (Widget::TextureResType)frontCrossType);
@@ -171,8 +171,9 @@ void CheckBoxReader::setPropsFromJsonDictionary(Widget* widget, const simdjson::
     checkBox->loadTextureBackGroundDisabled(backGroundDisabledFileName, (Widget::TextureResType)backGroundDisabledType);
     hackAssets[3] = backGroundDisabledFileName;
     /// load frontCrossDisabledData
-    const simdjson::dom::element& frontCrossDisabledDic = DICTOOL->getSubDictionary_json(options, P_FrontCrossDisabledData);
-    int frontCrossDisabledType                    = DICTOOL->getIntValue_json(frontCrossDisabledDic, P_ResourceType);
+    const simdjson::dom::element& frontCrossDisabledDic =
+        DICTOOL->getSubDictionary_json(options, P_FrontCrossDisabledData);
+    int frontCrossDisabledType = DICTOOL->getIntValue_json(frontCrossDisabledDic, P_ResourceType);
     std::string frontCrossDisabledFileName =
         this->getResourcePath(frontCrossDisabledDic, P_Path, (Widget::TextureResType)frontCrossDisabledType);
     checkBox->loadTextureFrontCrossDisabled(frontCrossDisabledFileName, (Widget::TextureResType)frontCrossDisabledType);

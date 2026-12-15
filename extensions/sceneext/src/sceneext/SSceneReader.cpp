@@ -225,7 +225,9 @@ std::string SceneReader::getComponentClassName(std::string_view name)
     return comName;
 }
 
-Node* SceneReader::createObject(const simdjson::dom::element& dict, ax::Node* parent, AttachComponentType attachComponent)
+Node* SceneReader::createObject(const simdjson::dom::element& dict,
+                                ax::Node* parent,
+                                AttachComponentType attachComponent)
 {
     const char* className = DICTOOL->getStringValue_json(dict, "classname");
     if (strcmp(className, "CCNode") == 0)

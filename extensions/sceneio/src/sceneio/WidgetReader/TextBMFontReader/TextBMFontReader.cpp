@@ -94,7 +94,7 @@ void TextBMFontReader::setPropsFromJsonDictionary(Widget* widget, const simdjson
     TextBMFont* labelBMFont = static_cast<TextBMFont*>(widget);
 
     const simdjson::dom::element& cmftDic = DICTOOL->getSubDictionary_json(options, P_FileNameData);
-    int cmfType                     = DICTOOL->getIntValue_json(cmftDic, P_ResourceType);
+    int cmfType                           = DICTOOL->getIntValue_json(cmftDic, P_ResourceType);
     switch (cmfType)
     {
     case 0:
