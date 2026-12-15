@@ -11,8 +11,6 @@ SPDX-License-Identifier: MIT
 ****************************************************************************/
 #include "axmol/base/Profiling.h"
 
-using namespace std;
-
 namespace ax
 {
 
@@ -101,7 +99,7 @@ void ProfilingTimer::reset()
     totalTime     = 0;
     minTime       = 100000000;
     maxTime       = 0;
-    _startTime    = chrono::high_resolution_clock::now();
+    _startTime    = std::chrono::high_resolution_clock::now();
 }
 
 void ProfilingBeginTimingBlock(const char* timerName)
@@ -116,13 +114,13 @@ void ProfilingBeginTimingBlock(const char* timerName)
     timer->numberOfCalls++;
 
     // should be the last instruction in order to be more reliable
-    timer->_startTime = chrono::high_resolution_clock::now();
+    timer->_startTime = std::chrono::high_resolution_clock::now();
 }
 
 void ProfilingEndTimingBlock(const char* timerName)
 {
     // should be the 1st instruction in order to be more reliable
-    auto now = chrono::high_resolution_clock::now();
+    auto now = std::chrono::high_resolution_clock::now();
 
     Profiler* p           = Profiler::getInstance();
     ProfilingTimer* timer = p->_activeTimers.at(timerName);
@@ -130,7 +128,7 @@ void ProfilingEndTimingBlock(const char* timerName)
     AXASSERT(timer, "CCProfilingTimer  not found");
 
     int32_t duration =
-        static_cast<int32_t>(chrono::duration_cast<chrono::microseconds>(now - timer->_startTime).count());
+        static_cast<int32_t>(std::chrono::duration_cast<std::chrono::microseconds>(now - timer->_startTime).count());
 
     timer->totalTime += duration;
     timer->_averageTime1 = (timer->_averageTime1 + duration) / 2.0f;

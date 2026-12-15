@@ -28,8 +28,6 @@
 #include "axmol/renderer/RenderConsts.h"
 #include "axmol/math/Mat4.h"
 
-using namespace std;
-
 namespace ax
 {
 

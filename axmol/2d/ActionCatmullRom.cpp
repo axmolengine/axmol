@@ -22,8 +22,6 @@
 
 #include <iterator>
 
-using namespace std;
-
 namespace ax
 {
 
@@ -53,7 +51,7 @@ bool PointArray::initWithCapacity(ssize_t capacity)
 
 PointArray* PointArray::clone() const
 {
-    vector<Vec2> newArray = _controlPoints;
+    std::vector<Vec2> newArray = _controlPoints;
 
     PointArray* points = new PointArray();
     points->initWithCapacity(10);
@@ -75,7 +73,7 @@ const std::vector<Vec2>& PointArray::getControlPoints() const
     return _controlPoints;
 }
 
-void PointArray::setControlPoints(vector<Vec2> controlPoints)
+void PointArray::setControlPoints(std::vector<Vec2> controlPoints)
 {
     _controlPoints = std::move(controlPoints);
 }
@@ -103,7 +101,7 @@ void PointArray::replaceControlPoint(const Vec2& controlPoint, ssize_t index)
 
 void PointArray::removeControlPointAtIndex(ssize_t index)
 {
-    vector<Vec2>::iterator iter = std::next(_controlPoints.begin(), index);
+    std::vector<Vec2>::iterator iter = std::next(_controlPoints.begin(), index);
     _controlPoints.erase(iter);
 }
 
@@ -119,7 +117,7 @@ ssize_t PointArray::count() const
 
 PointArray* PointArray::reverse() const
 {
-    vector<Vec2> newArray;
+    std::vector<Vec2> newArray;
     newArray.reserve(_controlPoints.size());
     for (auto iter = _controlPoints.rbegin(), iterRend = _controlPoints.rend(); iter != iterRend; ++iter)
     {

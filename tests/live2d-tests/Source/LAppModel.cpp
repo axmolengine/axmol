@@ -24,7 +24,6 @@
 #include "axmol/renderer/Texture2D.h"
 #include "axmol/renderer/TextureCache.h"
 
-using namespace std;
 using namespace Csm;
 using namespace Csm::Constant;
 using namespace Csm::DefaultParameterId;

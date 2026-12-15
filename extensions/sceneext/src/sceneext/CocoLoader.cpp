@@ -9,7 +9,7 @@
 #include "sceneext/CocoLoader.h"
 #include "zlib.h"
 
-using namespace std;
+#include <string.h>
 
 namespace ax::ext
 {

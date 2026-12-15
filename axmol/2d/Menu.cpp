@@ -22,8 +22,6 @@ SPDX-License-Identifier: MIT
 #include <limits>
 #include <vector>
 
-using namespace std;
-
 namespace ax
 {
 
@@ -513,8 +511,8 @@ void Menu::alignItemsInRows(int rows, va_list args)
 
 void Menu::alignItemsInRowsWithArray(const ValueVector& columns)
 {
-    vector<int> columnWidths;
-    vector<int> columnHeights;
+    std::vector<int> columnWidths;
+    std::vector<int> columnHeights;
 
     int width        = -10;
     int columnHeight = -5;
