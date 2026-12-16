@@ -36,6 +36,7 @@ void DepthStencilStateImpl::reset()
 {
     __state->disableDepthTest();
     __state->disableStencilTest();
+    __state->stencilMask(0xFF);
 }
 
 void DepthStencilStateImpl::apply(unsigned int stencilReferenceValue) const
@@ -85,7 +86,10 @@ void DepthStencilStateImpl::apply(unsigned int stencilReferenceValue) const
         }
     }
     else
+    {
         __state->disableStencilTest();
+        __state->stencilMask(0xFF);
+    }
 
     CHECK_GL_ERROR_DEBUG();
 }

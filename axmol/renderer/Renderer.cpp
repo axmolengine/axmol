@@ -546,7 +546,7 @@ rhi::StencilOp Renderer::getStencilDepthPassOp() const
 
 rhi::CompareFunc Renderer::getStencilCompareFunc() const
 {
-    return _dsDesc.depthCompareFunc;
+    return _dsDesc.frontFaceStencil.stencilCompareFunc;
 }
 
 unsigned int Renderer::getStencilReadMask() const
