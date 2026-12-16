@@ -67,19 +67,19 @@ void DepthStencilStateGL::apply(unsigned int stencilReferenceValueFront, unsigne
         }
         else
         {
-            __gl->stencilFuncFront(UtilsGL::toGLComareFunction(_depthStencilInfo.backFaceStencil.stencilCompareFunction),
-                                  (GLint)stencilReferenceValueBack, _depthStencilInfo.backFaceStencil.readMask);
-            __gl->stencilFuncBack(UtilsGL::toGLComareFunction(_depthStencilInfo.frontFaceStencil.stencilCompareFunction),
-                                 (GLint)stencilReferenceValueFront, _depthStencilInfo.frontFaceStencil.readMask);
+            __gl->stencilFuncFront(UtilsGL::toGLComareFunction(_depthStencilInfo.frontFaceStencil.stencilCompareFunction),
+                                  (GLint)stencilReferenceValueFront, _depthStencilInfo.frontFaceStencil.readMask);
+            __gl->stencilFuncBack(UtilsGL::toGLComareFunction(_depthStencilInfo.backFaceStencil.stencilCompareFunction),
+                                 (GLint)stencilReferenceValueBack, _depthStencilInfo.backFaceStencil.readMask);
 
             __gl->stencilOpFront(
-                UtilsGL::toGLStencilOperation(_depthStencilInfo.backFaceStencil.stencilFailureOperation),
-                UtilsGL::toGLStencilOperation(_depthStencilInfo.backFaceStencil.depthFailureOperation),
-                UtilsGL::toGLStencilOperation(_depthStencilInfo.backFaceStencil.depthStencilPassOperation));
-            __gl->stencilOpBack(
                 UtilsGL::toGLStencilOperation(_depthStencilInfo.frontFaceStencil.stencilFailureOperation),
                 UtilsGL::toGLStencilOperation(_depthStencilInfo.frontFaceStencil.depthFailureOperation),
                 UtilsGL::toGLStencilOperation(_depthStencilInfo.frontFaceStencil.depthStencilPassOperation));
+            __gl->stencilOpBack(
+                UtilsGL::toGLStencilOperation(_depthStencilInfo.backFaceStencil.stencilFailureOperation),
+                UtilsGL::toGLStencilOperation(_depthStencilInfo.backFaceStencil.depthFailureOperation),
+                UtilsGL::toGLStencilOperation(_depthStencilInfo.backFaceStencil.depthStencilPassOperation));
 
             __gl->stencilMaskBack(_depthStencilInfo.backFaceStencil.writeMask);
             __gl->stencilMaskFront(_depthStencilInfo.frontFaceStencil.writeMask);
