@@ -310,9 +310,7 @@ bool GraphicsContextImpl::updateSurface(SurfaceHandle /*surface*/, uint32_t widt
 
     // Since the window size can be zero when minimized, delay rebuilding until it returns to normal state
     if (width == 0 || height == 0)
-    {
         return true;
-    }
 
     if (width == _screenWidth && height == _screenHeight)
         return true;

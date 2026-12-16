@@ -318,6 +318,10 @@ void GraphicsContextImpl::createDescriptorHeaps()
 
 bool GraphicsContextImpl::updateSurface(SurfaceHandle /*surface*/, uint32_t width, uint32_t height)
 {
+    // Since the window size can be zero when minimized, delay rebuilding until it returns to normal state
+    if (width == 0 || height == 0)
+        return true;
+
     // For D3D12, surface is HWND; if resized, mark for swapchain resize
     if (_screenWidth == width && _screenHeight == height)
         return true;
