@@ -568,6 +568,9 @@ void PhysicsWorld2D::dispatchContactEvents()
      * @brief Helper lambda to resolve Colliders from ShapeIds and manage the ContactEvent2D lifecycle.
      */
     auto&& dispatch = [this](b2ShapeId idA, b2ShapeId idB, ContactEvent2D::EventCode code) {
+        if (!b2Shape_IsValid(idA) || !b2Shape_IsValid(idB))
+            return;
+
         auto colliderA = static_cast<Collider2D*>(b2Shape_GetUserData(idA));
         auto colliderB = static_cast<Collider2D*>(b2Shape_GetUserData(idB));
 
