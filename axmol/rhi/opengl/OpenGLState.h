@@ -45,7 +45,7 @@
 // GLES 3.1 compute commands, so supported EGL platforms resolve them at
 // runtime. iOS OpenGLES and WebGL remain on the CPU fallback.
 #if (!AX_GLES_PROFILE && (AX_TARGET_PLATFORM == AX_PLATFORM_WIN32 || AX_TARGET_PLATFORM == AX_PLATFORM_LINUX)) || \
-    (AX_GLES_PROFILE && (AX_TARGET_PLATFORM == AX_PLATFORM_WIN32 || AX_TARGET_PLATFORM == AX_PLATFORM_ANDROID))
+    (AX_GLES_PROFILE && (AX_TARGET_PLATFORM == AX_PLATFORM_ANDROID))
 #    define AX_GL_HAS_COMPUTE 1
 #else
 #    define AX_GL_HAS_COMPUTE 0

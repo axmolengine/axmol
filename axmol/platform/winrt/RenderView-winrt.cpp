@@ -357,7 +357,6 @@ RenderView::~RenderView()
         _coreInput.Dispatcher().StopProcessEvents();
     if (_inputLoopWorker)
         _inputLoopWorker.Cancel();
-    destroyRenderSurface();
 
     AX_ASSERT(this == s_renderView);
     s_renderView = nullptr;
@@ -478,89 +477,9 @@ SurfaceHandle RenderView::getNativeDisplay() const
     return winrt::get_abi(_panel.get());
 }
 
-void RenderView::createRenderSurface()
-{
-#if AX_ENABLE_GL
-    if (!rhi::GraphicsCore::isOpenGL())
-        return;
-
-    if (!_eglSurfaceProvider)
-        _eglSurfaceProvider = std::make_unique<EGLSurfaceProvider>();
-
-    if (_eglSurface == EGL_NO_SURFACE)
-    {
-        // The app can configure the SwapChainPanel which may boost performance.
-        // By default, this template uses the default configuration.
-        _eglSurface = _eglSurfaceProvider->createSurface(_panel.get(), nullptr, nullptr);
-    }
-#endif
-}
-
-void RenderView::destroyRenderSurface()
-{
-#if AX_ENABLE_GL
-    if (!rhi::GraphicsCore::isOpenGL())
-        return;
-
-    if (_eglSurfaceProvider)
-        _eglSurfaceProvider->destroySurface(_eglSurface);
-
-    _eglSurface = EGL_NO_SURFACE;
-#endif
-}
-
-void RenderView::recoverFromLostDevice()
-{
-#if AX_ENABLE_GL
-    if (rhi::GraphicsCore::isOpenGL())
-    {
-        Concurrency::critical_section::scoped_lock lock(_eglSurfaceCriticalSection);
-        destroyRenderSurface();
-        if (_eglSurfaceProvider)
-            _eglSurfaceProvider->reset();
-        createRenderSurface();
-    }
-#endif
-}
-
 void RenderView::terminateApp()
 {
-#if AX_ENABLE_GL
-    if (rhi::GraphicsCore::isOpenGL())
-    {
-        Concurrency::critical_section::scoped_lock lock(_eglSurfaceCriticalSection);
-        destroyRenderSurface();
-        if (_eglSurfaceProvider)
-            _eglSurfaceProvider->cleanup();
-    }
-#endif
     Windows::UI::Xaml::Application::Current().Exit();
-}
-
-void RenderView::makeSurfaceCurrent()
-{
-#if AX_ENABLE_GL
-    if (rhi::GraphicsCore::isOpenGL() && _eglSurfaceProvider && _eglSurface != EGL_NO_SURFACE)
-        _eglSurfaceProvider->makeCurrent(_eglSurface);
-#endif
-}
-
-bool RenderView::swapSurfaceBuffers()
-{
-#if AX_ENABLE_GL
-    if (rhi::GraphicsCore::isOpenGL())
-    {
-        EGLBoolean result = GL_FALSE;
-        {
-            Concurrency::critical_section::scoped_lock lock(_eglSurfaceCriticalSection);
-            if (_eglSurfaceProvider)
-                result = _eglSurfaceProvider->swapBuffers(_eglSurface);
-        }
-
-        return result == GL_TRUE;
-    }
-#endif
-    return true;
 }
 
 void RenderView::setIMEKeyboardState(bool bOpen)
@@ -726,12 +645,9 @@ void RenderView::handleWindowResized()
 
 void RenderView::updateRenderScale()
 {
-    if (!rhi::GraphicsCore::isOpenGL())
-        _renderScale = Application::getContextAttrs().renderScaleMode == RenderScaleMode::Physical
-                           ? (_dpi > 0 ? _dpi / 96.0f /* 96.0f: Standard DPI baseline */ : 1.0f)
-                           : 1.0f;
-    else
-        _renderScale = 1.0f;
+    _renderScale = Application::getContextAttrs().renderScaleMode == RenderScaleMode::Physical
+                       ? (_dpi > 0 ? _dpi / 96.0f /* 96.0f: Standard DPI baseline */ : 1.0f)
+                       : 1.0f;
 
     InputSystem::getInstance()->setInputScale(_renderScale);
 }

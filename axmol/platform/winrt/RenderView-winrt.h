@@ -20,7 +20,6 @@ SPDX-License-Identifier: MIT
 #include <concurrent_queue.h>
 #include <string>
 #include <memory>
-#include <concrt.h>
 
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Graphics.Display.h>
@@ -28,10 +27,6 @@ SPDX-License-Identifier: MIT
 #include <winrt/Windows.UI.Xaml.Controls.h>
 #include <winrt/Windows.UI.Core.h>
 #include <winrt/Windows.UI.Input.Core.h>
-
-#if AX_ENABLE_GL
-#    include "axmol/platform/winrt/EGLSurfaceProvider.h"
-#endif
 
 using namespace winrt;
 
@@ -94,12 +89,7 @@ public:
     void setDPI(float dpi);
     float getDPI() { return _dpi; }
 
-    void createRenderSurface();
-    void destroyRenderSurface();
-    void recoverFromLostDevice();
     void terminateApp();
-    void makeSurfaceCurrent();
-    bool swapSurfaceBuffers();
     // static function
     /**
     @brief    get the shared main open gl window
@@ -170,12 +160,6 @@ protected:
     winrt::agile_ref<Windows::UI::Xaml::Controls::SwapChainPanel> _panel;
     Windows::UI::Core::CoreIndependentInputSource _coreInput{nullptr};
     Windows::Foundation::IAsyncAction _inputLoopWorker{nullptr};
-
-#if AX_ENABLE_GL
-    std::unique_ptr<EGLSurfaceProvider> _eglSurfaceProvider;
-    EGLSurface _eglSurface{EGL_NO_SURFACE};
-    Concurrency::critical_section _eglSurfaceCriticalSection{};
-#endif
 
     // keyboard support
     std::unordered_map<int, KeyboardEvent::KeyCode> _keyCodeMap;

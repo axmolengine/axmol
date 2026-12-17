@@ -405,14 +405,6 @@ if(AX_WITH_KCP)
   ax_add_3rd(${kcp_SOURCE_DIR} TARGETS kcp)
 endif()
 
-if(WIN32 AND AX_GLES_PROFILE)
-  if(WINRT)
-    ax_add_3rd(angle TARGETS angle::GLESv2;angle::EGL)
-  else()
-    add_subdirectory(angle)
-  endif()
-endif()
-
 # tracy
 if(AX_PROFILER_BACKEND STREQUAL "TRACY")
   set(AX_WITH_TRACY ON CACHE BOOL "" FORCE)

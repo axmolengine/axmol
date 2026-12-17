@@ -19,21 +19,7 @@ SPDX-License-Identifier: MIT
 
 #    if AX_TARGET_PLATFORM == AX_PLATFORM_ANDROID
 #        include "glad/gles2.h"
-#    elif AX_TARGET_PLATFORM == AX_PLATFORM_WIN32
-#        if AX_GLES_PROFILE
-#            include "glad/gles2.h"
-#        else
-#            include "glad/gl.h"
-#        endif
-#    elif AX_TARGET_PLATFORM == AX_PLATFORM_WINRT
-#        define GL_GLEXT_PROTOTYPES 1
-#        include "EGL/egl.h"
-#        include "EGL/eglext.h"
-#        include "EGL/eglplatform.h"
-#        include "GLES2/gl2.h"
-#        include "GLES2/gl2ext.h"
-#        include "GLES3/gl3.h"
-#    elif AX_TARGET_PLATFORM == AX_PLATFORM_LINUX
+#    elif AX_TARGET_PLATFORM == AX_PLATFORM_WIN32 || AX_TARGET_PLATFORM == AX_PLATFORM_LINUX
 #        include "glad/gl.h"
 #    elif AX_TARGET_PLATFORM == AX_PLATFORM_WASM
 #        include "glad/gles2.h"
