@@ -58,6 +58,9 @@ set(AX_RENDER_API "auto" CACHE STRING "Specify axmol graphics render API (semico
 if(APPLE)
   # macOS / iOS
   set(_ax_valid_apis mtl gl)   # Metal + optional GL (desktop macOS)
+elseif(WINRT)
+  # Windows UWP / WinRT
+  set(_ax_valid_apis d3d11 d3d12)
 elseif(WIN32)
   # Windows
   set(_ax_valid_apis d3d11 d3d12 vk gl)
@@ -82,7 +85,7 @@ if(AX_RENDER_API STREQUAL "auto")
   elseif(ANDROID OR LINUX)
     set(AX_RENDER_API "vk;gl" CACHE STRING "" FORCE)
   elseif(WINRT)
-    set(AX_RENDER_API "d3d11;d3d12;gl" CACHE STRING "" FORCE)
+    set(AX_RENDER_API "d3d11;d3d12" CACHE STRING "" FORCE)
   elseif(WIN32)
     set(AX_RENDER_API "d3d11;d3d12;vk;gl" CACHE STRING "" FORCE)
   else() # WebAssembly and other platforms default to OpenGL
@@ -115,6 +118,10 @@ if(APPLE)
   set(AX_ENABLE_D3D11 0 CACHE BOOL "" FORCE)
   set(AX_ENABLE_D3D12 0 CACHE BOOL "" FORCE)
   set(AX_ENABLE_VK 0 CACHE BOOL "" FORCE)
+elseif(WINRT)
+  set(AX_ENABLE_MTL 0 CACHE BOOL "" FORCE)
+  set(AX_ENABLE_VK 0 CACHE BOOL "" FORCE)
+  set(AX_ENABLE_GL 0 CACHE BOOL "" FORCE)
 elseif(WIN32)
   set(AX_ENABLE_MTL 0 CACHE BOOL "" FORCE)
 elseif(ANDROID OR LINUX)
@@ -124,26 +131,20 @@ elseif(ANDROID OR LINUX)
 endif()
 
 if(AX_ENABLE_GL)
-  if(MACOSX OR LINUX)
+  if(WIN32 OR MACOSX OR LINUX)
     # Desktop OpenGL, no GLES profile needed
     unset(AX_GLES_PROFILE CACHE)
   else()
     set(_GLES_MIN_PROFILE 300)
     set(AX_GLES_PROFILE ${_GLES_MIN_PROFILE} CACHE STRING "")
-    if(WIN32 AND NOT WINRT)
-      # Win32 desktop OpenGL allows GLES profile = 0
-      if(AX_GLES_PROFILE GREATER 0 AND AX_GLES_PROFILE LESS _GLES_MIN_PROFILE)
-        set(AX_GLES_PROFILE ${_GLES_MIN_PROFILE} CACHE STRING "" FORCE)
-        message(AUTHOR_WARNING "AX_GLES_PROFILE was too low; forced to ${_GLES_MIN_PROFILE}")
-      endif()
-    else() # Win32 desktop OpenGL allows GLES profile = 0
-      # These platforms require GLES profile >= 300
-      if(NOT AX_GLES_PROFILE OR AX_GLES_PROFILE LESS _GLES_MIN_PROFILE)
-        set(AX_GLES_PROFILE ${_GLES_MIN_PROFILE} CACHE STRING "" FORCE)
-        message(AUTHOR_WARNING "AX_GLES_PROFILE was too low; forced to ${_GLES_MIN_PROFILE}")
-      endif()
+    # These platforms require GLES profile >= 300
+    if(NOT AX_GLES_PROFILE OR AX_GLES_PROFILE LESS _GLES_MIN_PROFILE)
+      set(AX_GLES_PROFILE ${_GLES_MIN_PROFILE} CACHE STRING "" FORCE)
+      message(AUTHOR_WARNING "AX_GLES_PROFILE was too low; forced to ${_GLES_MIN_PROFILE}")
     endif()
   endif()
+else()
+  unset(AX_GLES_PROFILE CACHE)
 endif()
 
 # Render notice

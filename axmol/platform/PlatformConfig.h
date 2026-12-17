@@ -131,19 +131,28 @@ SPDX-License-Identifier: MIT
 #define AX_HAS_USER_RHI (AX_ENABLE_GL || AX_ENABLE_VK || AX_ENABLE_D3D11 || AX_ENABLE_D3D12 || AX_ENABLE_MTL)
 
 // Platform defaults + forced disable
-#if AX_TARGET_PLATFORM == AX_PLATFORM_WIN32 || AX_TARGET_PLATFORM == AX_PLATFORM_WINRT
+#if AX_TARGET_PLATFORM == AX_PLATFORM_WIN32
 // Force disable unsupported
 #    undef AX_ENABLE_MTL
 #    define AX_ENABLE_MTL 0
-// WinRT also disables Vulkan
-#    if AX_TARGET_PLATFORM == AX_PLATFORM_WINRT
-#        undef AX_ENABLE_VK
-#        define AX_ENABLE_VK 0
-#    endif
 // Default fallback if user didn't specify
 #    if !AX_HAS_USER_RHI
 #        undef AX_ENABLE_GL
 #        define AX_ENABLE_GL 1
+#    endif
+
+#elif AX_TARGET_PLATFORM == AX_PLATFORM_WINRT
+// Force disable unsupported
+#    undef AX_ENABLE_MTL
+#    define AX_ENABLE_MTL 0
+#    undef AX_ENABLE_VK
+#    define AX_ENABLE_VK 0
+#    undef AX_ENABLE_GL
+#    define AX_ENABLE_GL 0
+// Default fallback if user didn't specify
+#    if !AX_HAS_USER_RHI
+#        undef AX_ENABLE_D3D11
+#        define AX_ENABLE_D3D11 1
 #    endif
 
 #elif AX_TARGET_PLATFORM == AX_PLATFORM_LINUX
@@ -203,22 +212,11 @@ SPDX-License-Identifier: MIT
 #    endif
 #endif
 
-/**
- * The goal of ANGLE is to allow users of multiple operating systems to seamlessly run WebGL and other OpenGL ES content
- * by translating OpenGL ES API calls to one of the hardware-supported APIs available for that platform.
- * repo: https://github.com/google/angle
- * windows: d3d9/d3d11/Desktop GL/Vulkan
- * macOS/iOS: Metal
- * Android: GLES/Vulkan
- * Linux: Desktop GL/Vulkan
- */
-
-// 0: indicate: not use GLES
-// mac/iOS/android use system builtin GL/GLES, not ANGLE
-// Windows: use ANGLE GLES
+// 0: Desktop OpenGL (Windows, Linux, macOS)
+// >= 300: OpenGL ES / WebGL (Android, iOS, tvOS, Wasm)
 #ifndef AX_GLES_PROFILE
-#    if AX_ENABLE_GL && (defined(__ANDROID__) || defined(_WIN32) || AX_TARGET_PLATFORM == AX_PLATFORM_IOS || \
-                         AX_TARGET_PLATFORM == AX_PLATFORM_TVOS)
+#    if AX_ENABLE_GL && (AX_TARGET_PLATFORM == AX_PLATFORM_ANDROID || AX_TARGET_PLATFORM == AX_PLATFORM_IOS || \
+                         AX_TARGET_PLATFORM == AX_PLATFORM_TVOS || AX_TARGET_PLATFORM == AX_PLATFORM_WASM)
 #        define AX_GLES_PROFILE 300
 #    else
 #        define AX_GLES_PROFILE 0

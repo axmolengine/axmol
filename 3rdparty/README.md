@@ -1,9 +1,4 @@
 # The axmol thirdparty libraries
-## angle
-- Upstream: https://github.com/google/angle
-- Version: 115.0.5790.173
-- License: BSD WITH The ANGLE Project Authors
-
 ## astcenc
 - [![Upstream](https://img.shields.io/github/v/release/ARM-software/astc-encoder?label=Upstream)](https://github.com/ARM-software/astc-encoder)
 - Version: 5.7.1

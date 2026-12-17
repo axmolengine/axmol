@@ -224,15 +224,7 @@ function(ax_sync_target_dlls ax_target)
     list(REMOVE_DUPLICATES all_depend_dlls)
   endif()
 
-  # windows angle binaries
-  if(AX_GLES_PROFILE)
-    list(APPEND all_depend_dlls
-      ${_AX_ROOT}/${_AX_THIRDPARTY_NAME}/angle/_x/lib/${PLATFORM_NAME}/${ARCH_ALIAS}/libGLESv2.dll
-      ${_AX_ROOT}/${_AX_THIRDPARTY_NAME}/angle/_x/lib/${PLATFORM_NAME}/${ARCH_ALIAS}/libEGL.dll
-    )
-  endif()
-
-  if(AX_GLES_PROFILE OR AX_ENABLE_D3D12 OR AX_ENABLE_D3D11)
+  if(AX_ENABLE_D3D12 OR AX_ENABLE_D3D11)
     find_windows_sdk_bin(_winsdk_bin_dir ${ARCH_ALIAS})
     list(APPEND all_depend_dlls "${_winsdk_bin_dir}/d3dcompiler_47.dll")
 
@@ -724,14 +716,6 @@ macro(ax_setup_winrt_sources)
       ${_AX_ROOT}/${_AX_THIRDPARTY_NAME}/curl/_x/lib/${PLATFORM_NAME}/${ARCH_ALIAS}/libcurl.dll
       "${_winsdk_bin_dir}/d3dcompiler_47.dll"
     )
-
-    # GLES on ANGLE
-    if(AX_ENABLE_GL)
-      list(APPEND prebuilt_dlls
-        ${_AX_ROOT}/${_AX_THIRDPARTY_NAME}/angle/_x/lib/${PLATFORM_NAME}/${ARCH_ALIAS}/libGLESv2.dll
-        ${_AX_ROOT}/${_AX_THIRDPARTY_NAME}/angle/_x/lib/${PLATFORM_NAME}/${ARCH_ALIAS}/libEGL.dll
-      )
-    endif()
 
     if(AX_ENABLE_D3D12)
       list(APPEND prebuilt_dlls "${_winsdk_bin_dir}/dxcompiler.dll")

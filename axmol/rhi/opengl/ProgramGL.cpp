@@ -139,21 +139,6 @@ void ProgramImpl::compileProgram()
     auto driver = axdrv;
     deleteUniformBuffers();
 
-#if defined(_WIN32) && AX_GLES_PROFILE
-    for (auto& uboInfo : _activeUniformBlockInfos)
-    {
-        const auto blockIndex = glGetUniformBlockIndex(_program, uboInfo.name.data());
-        uboInfo.runtimeIndex  = blockIndex == GL_INVALID_INDEX ? -1 : static_cast<int>(blockIndex);
-        if (blockIndex != GL_INVALID_INDEX)
-        {
-            glUniformBlockBinding(_program, blockIndex, uboInfo.binding);
-            CHECK_GL_ERROR_DEBUG();
-        }
-        else
-            AXLOGE("OpenGL uniform block '{}' was not found in linked program", uboInfo.name);
-        _uniformBuffers.push_back(driver->createBuffer(uboInfo.sizeBytes, BufferType::UNIFORM, BufferUsage::DYNAMIC));
-    }
-#else
     if (!_activeUniformBlockInfos.empty())
     {
         // Desktop GL or Android GLES, should use block size from driver
@@ -247,7 +232,6 @@ void ProgramImpl::compileProgram()
             }
         }
     }
-#endif
 }
 
 void ProgramImpl::bindUniformBuffers(const uint8_t* buffer, size_t bufferSize)

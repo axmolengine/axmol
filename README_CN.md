@@ -31,7 +31,7 @@ Axmol 是采用 MIT 许可证的开源跨平台游戏引擎，支持使用 C++ �
 | Windows | D3D11、D3D12、GL、Vulkan |
 | Linux | Vulkan、GL |
 | Android | Vulkan、GL |
-| WinUWP | D3D12、D3D11、GL |
+| WinUWP | D3D12、D3D11 |
 | iOS / macOS | Metal |
 
 GL 按平台指 OpenGL 或 OpenGL ES；WebAssembly 使用 WebGL。配置方式见[渲染构建选项](CMakeOptions.md)，进展见 [v3 路线图](https://github.com/axmolengine/axmol/discussions/2650)。上述 v3 能力不代表稳定版 v2 已支持。

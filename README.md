@@ -31,7 +31,7 @@ The following rendering backends are enabled by default on `dev`. A build can in
 | Windows | D3D11, D3D12, GL, Vulkan |
 | Linux | Vulkan, GL |
 | Android | Vulkan, GL |
-| WinUWP | D3D12, D3D11, GL |
+| WinUWP | D3D12, D3D11 |
 | iOS / macOS | Metal |
 
 GL refers to OpenGL or OpenGL ES depending on the platform. WebAssembly uses WebGL. See [rendering build options](CMakeOptions.md) for configuration and the [v3 roadmap](https://github.com/axmolengine/axmol/discussions/2650) for progress. These v3 capabilities do not describe the stable v2 release.

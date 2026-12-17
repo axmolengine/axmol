@@ -1060,14 +1060,8 @@ bool RenderView::initWithRect(std::string_view viewName, const ax::Rect& rect, f
 #if AX_GLES_PROFILE
         glfwWindowHint(GLFW_CLIENT_API, GLFW_OPENGL_ES_API);
         glfwWindowHint(GLFW_CONTEXT_CREATION_API, GLFW_EGL_CONTEXT_API);
-#    if AX_TARGET_PLATFORM == AX_PLATFORM_WIN32
-        // Prefer GLES 3.1 for compute and fall back to the engine minimum.
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
-#    else
         glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, AX_GLES_PROFILE / AX_GLES_PROFILE_DEN);
         glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, (AX_GLES_PROFILE % AX_GLES_PROFILE_DEN) / 10);
-#    endif
 #else
 #    if AX_TARGET_PLATFORM == AX_PLATFORM_WIN32 || AX_TARGET_PLATFORM == AX_PLATFORM_LINUX
         // Prefer a compute-capable context. Window creation retries with the
@@ -1129,15 +1123,6 @@ bool RenderView::initWithRect(std::string_view viewName, const ax::Rect& rect, f
         _glfwError.clear();
         glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
         glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
-        _mainWindow = createMainWindow();
-    }
-#elif AX_ENABLE_GL && AX_GLES_PROFILE && AX_TARGET_PLATFORM == AX_PLATFORM_WIN32
-    if (!_mainWindow && fallbackGL)
-    {
-        AXLOGD("OpenGL ES 3.1 context is unavailable; falling back to OpenGL ES 3.0");
-        _glfwError.clear();
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
         _mainWindow = createMainWindow();
     }
 #endif
@@ -1255,7 +1240,7 @@ bool RenderView::initWithRect(std::string_view viewName, const ax::Rect& rect, f
 #    if !defined(__EMSCRIPTEN__)
         glfwSwapInterval(contextAttrs.vsync ? 1 : 0);
 #    endif
-        // Will cause OpenGL error 0x0500 when use ANGLE-GLES on desktop
+        // Desktop OpenGL only (unsupported on OpenGL ES / WebGL)
 #    if !AX_GLES_PROFILE
         // Enable point size by default.
 #        if defined(GL_VERSION_2_0)

@@ -2154,7 +2154,7 @@ const void* OpenXRDriver::createGraphicsBinding()
 #    else
         AXLOGW(
             "[OpenXR] OpenGL graphics binding is unsupported for this platform/profile. "
-            "Windows ANGLE GLES and desktop OpenGL are not valid OpenXR backends in axmol.");
+            "Desktop OpenGL is not a valid OpenXR backend in axmol.");
         return nullptr;
 #    endif
     }
@@ -2266,7 +2266,7 @@ bool OpenXRDriver::checkGraphicsRequirements()
 #    else
         AXLOGW(
             "[OpenXR] OpenGL graphics requirements are unsupported for this platform/profile. "
-            "Windows ANGLE GLES and desktop OpenGL are not valid OpenXR backends in axmol.");
+            "Desktop OpenGL is not a valid OpenXR backend in axmol.");
         return false;
 #    endif
     }
