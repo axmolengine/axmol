@@ -57,8 +57,7 @@ void checkRotation(const Rigidbody3D* body, const Quat& expected)
 {
     // q and -q describe the same rotation
     const auto actual = body->getRotation();
-    const float dot =
-        actual.x * expected.x + actual.y * expected.y + actual.z * expected.z + actual.w * expected.w;
+    const float dot   = actual.x * expected.x + actual.y * expected.y + actual.z * expected.z + actual.w * expected.w;
     CHECK(std::abs(dot) == doctest::Approx(1.0f));
 }
 }  // namespace
