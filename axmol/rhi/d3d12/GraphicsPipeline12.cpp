@@ -15,7 +15,6 @@
 #include "axmol/rhi/ProgramState.h"
 #include "axmol/base/Logging.h"
 #include "axmol/tlx/hash.hpp"
-#include <cstring>
 
 namespace ax::rhi::d3d12
 {
