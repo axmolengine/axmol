@@ -12,7 +12,7 @@
 #include "LAppPal.hpp"
 
 #if AX_ENABLE_AUDIO
-#    include "audio/include/AudioEngine.h"
+#    include "axmol/audio/AudioEngine.h"
 #endif
 
 using namespace ax;

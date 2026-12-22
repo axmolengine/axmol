@@ -31,11 +31,7 @@ using namespace LAppDefine;
 using namespace ax::rhi;
 
 #if AX_ENABLE_AUDIO
-#include "audio/include/AudioEngine.h"
-using namespace ax::experimental;
-#elif USE_SIMPLE_AUDIO_ENGINE
-#include "audio/include/SimpleAudioEngine.h"
-using namespace CocosDenshion;
+#    include "axmol/audio/AudioEngine.h"
 #endif
 
 using namespace ax;
