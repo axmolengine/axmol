@@ -18,6 +18,13 @@ namespace ax::rhi::d3d12
 {
 static constexpr DXGI_FORMAT DEFAULT_SWAPCHAIN_FORMAT = DXGI_FORMAT_R8G8B8A8_UNORM;
 
+struct RenderTargetFormatDesc
+{
+    UINT numRenderTargets{0};
+    DXGI_FORMAT rtvFormats[D3D12_SIMULTANEOUS_RENDER_TARGET_COUNT]{};
+    DXGI_FORMAT dsvFormat{DXGI_FORMAT_UNKNOWN};
+};
+
 class GraphicsDeviceImpl;
 
 /**
@@ -55,6 +62,8 @@ public:
     void setLastFenceValue(uint64_t fenceValue) { _lastFenceValue = fenceValue; }
     uint64_t getLastFenceValue() const { return _lastFenceValue; }
 
+    const RenderTargetFormatDesc& getFormatDesc() const { return _formatDesc; }
+
 private:
     uint64_t _lastFenceValue{0};
     GraphicsDeviceImpl* _driver{nullptr};
@@ -67,6 +76,7 @@ private:
     D3D12_CPU_DESCRIPTOR_HANDLE _dsvHandle{};
 
     uint32_t _numRTVs{0};
+    RenderTargetFormatDesc _formatDesc{};
 };
 
 }  // namespace ax::rhi::d3d12

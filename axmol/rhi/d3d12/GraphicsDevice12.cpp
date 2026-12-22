@@ -416,7 +416,7 @@ void GraphicsDeviceImpl::initializeDevice()
     hr = _dxgiFactory->QueryInterface(IID_PPV_ARGS(&factory6));
     if (SUCCEEDED(hr))
     {
-        // IDXGIFactory6 is not availablee on all versions of windows 10, If it is available, use it
+        // IDXGIFactory6 is not available on all versions of windows 10. If it is available, use it
         // to enumerate the adapters based on the desired power preference.
         for (uint32_t adapterIndex = 0;; ++adapterIndex)
         {
@@ -424,31 +424,40 @@ void GraphicsDeviceImpl::initializeDevice()
                                                       IID_PPV_ARGS(adapter.ReleaseAndGetAddressOf()));
             if (FAILED(hr))  // when start with Visual Studio graphics debugging, will fail
                 break;
+
+            DXGI_ADAPTER_DESC1 desc{};
+            adapter->GetDesc1(&desc);
+
+            // Skip software adapters (e.g. Microsoft Basic Render Driver / WARP) during hardware enumeration
+            if ((desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) || (desc.VendorId == 0x1414 && desc.DeviceId == 0x8c))
+                continue;
+
             hr = D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&_device));
             if (SUCCEEDED(hr))
             {
                 _adapter = std::move(adapter);
                 break;
             }
+            AXLOGW("D3D12CreateDevice failed on adapter '{}' (vendor=0x{:04X}, device=0x{:04X}), hr=0x{:08X}",
+                   ntcvt::from_chars(desc.Description), desc.VendorId, desc.DeviceId, static_cast<uint32_t>(hr));
         }
     }
     else
     {  // fallback: win10 lower versions
         std::vector<std::pair<int, ComPtr<IDXGIAdapter1>>> adapters;
-        uint32_t adapterIndex{0};
         for (uint32_t adapterIndex = 0;; ++adapterIndex)
         {
             hr = _dxgiFactory->EnumAdapters1(adapterIndex, adapter.ReleaseAndGetAddressOf());
             if (FAILED(hr))
                 break;
 
-            DXGI_ADAPTER_DESC desc;
-            adapter->GetDesc(&desc);
+            DXGI_ADAPTER_DESC1 desc{};
+            adapter->GetDesc1(&desc);
 
             int score = 0;
 
-            // Skip Microsoft Basic Render Driver (software adapter)
-            if (desc.VendorId == 0x1414 && desc.DeviceId == 0x8c)
+            // Skip software adapters (e.g. Microsoft Basic Render Driver / WARP)
+            if ((desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) || (desc.VendorId == 0x1414 && desc.DeviceId == 0x8c))
                 continue;
 
             // 1. Base score by GPU type
@@ -476,22 +485,36 @@ void GraphicsDeviceImpl::initializeDevice()
                                  [](auto& lhs, auto& rhs) { return lhs.first < rhs.first; });
             }
 
-            for (auto& [_, adapter] : adapters)
+            for (auto& [_, candidate] : adapters)
             {
-                hr = D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&_device));
+                hr = D3D12CreateDevice(candidate.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&_device));
                 if (SUCCEEDED(hr))
                 {
-                    _adapter = std::move(adapter);
+                    _adapter = std::move(candidate);
                     break;
                 }
+                DXGI_ADAPTER_DESC1 desc{};
+                candidate->GetDesc1(&desc);
+                AXLOGW("D3D12CreateDevice failed on adapter '{}' (vendor=0x{:04X}, device=0x{:04X}), hr=0x{:08X}",
+                       ntcvt::from_chars(desc.Description), desc.VendorId, desc.DeviceId, static_cast<uint32_t>(hr));
             }
         }
     }
 
     if (!_adapter)
     {
+        AXLOGW("D3D12: No hardware adapter succeeded, falling back to default adapter.");
         _AXASSERT_HR(D3D12CreateDevice(nullptr, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&_device)));
         _AXASSERT_HR(_dxgiFactory->EnumAdapterByLuid(_device->GetAdapterLuid(), IID_PPV_ARGS(&_adapter)));
+
+        ComPtr<IDXGIAdapter1> adapter1;
+        DXGI_ADAPTER_DESC1 fallbackDesc{};
+        if (SUCCEEDED(_adapter.As(&adapter1)) && SUCCEEDED(adapter1->GetDesc1(&fallbackDesc)) &&
+            ((fallbackDesc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) ||
+             (fallbackDesc.VendorId == 0x1414 && fallbackDesc.DeviceId == 0x8c)))
+        {
+            AXLOGW("D3D12: Running on software adapter '{}' (WARP).", ntcvt::from_chars(fallbackDesc.Description));
+        }
     }
 
     // Create graphics queue

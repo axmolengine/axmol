@@ -217,8 +217,8 @@ GraphicsContextImpl::GraphicsContextImpl(GraphicsDeviceImpl* driver, SurfaceHand
     } while (false);
 #endif
 
-    if (FAILED(hr))
-        assert(false);  // fatalError("CreateSwapChain", hr);
+    if (FAILED(hr) || !swapchain)
+        dxutils::fatalError("CreateSwapChain"sv, hr);
 
     swapchain.As(&_swapchain);
 
@@ -485,19 +485,23 @@ void GraphicsContextImpl::endFrame()
 
     // Present
     hr = _swapchain->Present(_syncInterval, _presentFlags);
-    if (FAILED(hr))
+    if (hr == DXGI_ERROR_WAS_STILL_DRAWING)
     {
-        if (hr == DXGI_ERROR_DEVICE_REMOVED)
+        // Expected when presenting with DXGI_PRESENT_DO_NOT_WAIT while the queue is busy; skip this present.
+    }
+    else if (FAILED(hr))
+    {
+        if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET)
         {
             HRESULT reason = _device->GetDeviceRemovedReason();
-            AXLOGE("D3D12 Device remove reason: {}", reason);
+            AXLOGE("D3D12: SwapChain Present failed (hr=0x{:08X}), device removed reason=0x{:08X}",
+                   static_cast<uint32_t>(hr), static_cast<uint32_t>(reason));
         }
         else
         {
-            AXLOGE("SwapChain Present failed: hr=0x{:X}", hr);
+            AXLOGE("D3D12: SwapChain Present failed: hr=0x{:08X}", static_cast<uint32_t>(hr));            
         }
-
-        abort();
+        ::abort();
     }
 
     // Signal fence for this frame
@@ -645,7 +649,14 @@ void GraphicsContextImpl::updatePipelineState(const RenderTarget* rt,
     // Bind PSO & RootSignature
     uint32_t dirtyFlags = 0;
     auto rootSigInfo    = _graphicsPipeline->getRootSignature();
-    auto rootSig        = rootSigInfo->rootSig.Get();
+    auto pso            = _graphicsPipeline->getPipelineState();
+    if (!rootSigInfo || !rootSigInfo->rootSig || !pso)
+    {
+        _boundPSO = nullptr;
+        return;
+    }
+
+    auto rootSig = rootSigInfo->rootSig.Get();
     if (_boundRootSig != rootSig)
     {
         _currentCmdList->SetGraphicsRootSignature(rootSig);
@@ -653,7 +664,6 @@ void GraphicsContextImpl::updatePipelineState(const RenderTarget* rt,
         dirtyFlags |= 1;
     }
 
-    auto pso = _graphicsPipeline->getPipelineState();
     if (pso != _boundPSO)
     {
         _currentCmdList->SetPipelineState(pso);
@@ -713,6 +723,8 @@ void GraphicsContextImpl::setInstanceBuffer(Buffer* buffer)
 void GraphicsContextImpl::drawArrays(size_t start, size_t count, bool /*wireframe*/)
 {
     AXASSERT(_graphicsPipeline && _vertexBuffer, "Pipeline and vertex buffer must be set");
+    if (!_boundPSO || !_boundRootSig)
+        return;
 
     prepareDrawing(_currentCmdList);
 
@@ -722,6 +734,8 @@ void GraphicsContextImpl::drawArrays(size_t start, size_t count, bool /*wirefram
 void GraphicsContextImpl::drawArraysInstanced(size_t start, size_t count, int instanceCount, bool /*wireframe*/)
 {
     AXASSERT(_graphicsPipeline && _vertexBuffer, "Pipeline and vertex buffer must be set");
+    if (!_boundPSO || !_boundRootSig)
+        return;
 
     prepareDrawing(_currentCmdList);
 
@@ -732,6 +746,8 @@ void GraphicsContextImpl::drawArraysInstanced(size_t start, size_t count, int in
 void GraphicsContextImpl::drawElements(IndexFormat indexType, size_t count, size_t offset, bool /*wireframe*/)
 {
     AXASSERT(_graphicsPipeline && _vertexBuffer && _indexBuffer, "Pipeline, vertex and index buffers must be set");
+    if (!_boundPSO || !_boundRootSig)
+        return;
 
     prepareDrawing(_currentCmdList);
 
@@ -754,6 +770,8 @@ void GraphicsContextImpl::drawElementsInstanced(IndexFormat indexType,
                                                 bool /*wireframe*/)
 {
     AXASSERT(_graphicsPipeline && _vertexBuffer && _indexBuffer, "Pipeline, vertex and index buffers must be set");
+    if (!_boundPSO || !_boundRootSig)
+        return;
 
     prepareDrawing(_currentCmdList);
 

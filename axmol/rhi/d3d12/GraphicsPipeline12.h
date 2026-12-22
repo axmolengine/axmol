@@ -84,7 +84,7 @@ private:
 
     void updateBlendState(const BlendDesc& blendDesc);
     void updateRootSignature(ProgramImpl* program);
-    void updateGraphicsPipeline(const PipelineDesc& desc, ProgramImpl* program);
+    void updateGraphicsPipeline(const RenderTarget* rt, const PipelineDesc& desc, ProgramImpl* program);
 
 private:
     GraphicsDeviceImpl* _driver{nullptr};

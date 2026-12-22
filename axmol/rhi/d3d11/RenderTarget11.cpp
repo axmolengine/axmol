@@ -22,6 +22,7 @@ void RenderTargetImpl::cleanupResources()
 {
     for (auto& rtv : _rtvs)
         SafeRelease(rtv);
+    _rtvs.clear();
     SafeRelease(_dsv);
 
     RenderTarget::cleanupResources();
@@ -30,6 +31,8 @@ void RenderTargetImpl::cleanupResources()
 void RenderTargetImpl::setColorTexture(Texture* texture, int level, int index)
 {
     RenderTarget::setColorTexture(texture, level, index);
+    for (size_t i = _color.size(); i < _rtvs.size(); ++i)
+        SafeRelease(_rtvs[i]);
     _rtvs.resize(_color.size());
 }
 
@@ -57,14 +60,11 @@ void RenderTargetImpl::beginRenderPass(ID3D11DeviceContext* context)
                     _AXASSERT_HR(_device->CreateDepthStencilView(resource, nullptr, &_dsv));
                 }
             }
-
-            _rtvCuont = 1;
         }
         else
         {
             if (bitmask::any(_dirtyFlags, TargetBufferFlags::COLOR_ALL))
             {  // color attachments
-                _rtvCuont             = 0;
                 const auto colorCount = _color.size();
                 for (size_t i = 0; i < colorCount; ++i)
                 {
@@ -74,8 +74,6 @@ void RenderTargetImpl::beginRenderPass(ID3D11DeviceContext* context)
                         SafeRelease(_rtvs[i]);
                         if (textureInfo.texture)
                         {
-                            ++_rtvCuont;
-
                             auto texture = static_cast<TextureImpl*>(textureInfo.texture);
                             auto fmtInfo = dxutils::toDxgiFormatInfo(texture->getPixelFormat());
                             auto handle  = texture->internalHandle();
@@ -126,7 +124,7 @@ void RenderTargetImpl::beginRenderPass(ID3D11DeviceContext* context)
         _dirtyFlags = TargetBufferFlags::NONE;
     }
 
-    context->OMSetRenderTargets(_rtvCuont, _rtvs.data(), _dsv);
+    context->OMSetRenderTargets(static_cast<UINT>(_rtvs.size()), _rtvs.data(), _dsv);
 }
 
 bool RenderTargetImpl::rebuildSwapchainBuffers(IDXGISwapChain* swapchain,
