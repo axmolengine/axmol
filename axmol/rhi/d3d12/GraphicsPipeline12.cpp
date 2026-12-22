@@ -342,15 +342,17 @@ const DescriptorHandle* GraphicsPipelineImpl::getCustomSamplerBatch(const ::ax::
     return _activeRootSignature ? _activeRootSignature->customSamplerBatches.get(programState) : nullptr;
 }
 
-void GraphicsPipelineImpl::updateGraphicsPipeline(const RenderTarget* rt, const PipelineDesc& desc, ProgramImpl* program)
+void GraphicsPipelineImpl::updateGraphicsPipeline(const RenderTarget* rt,
+                                                  const PipelineDesc& desc,
+                                                  ProgramImpl* program)
 {
     static constexpr RenderTargetFormatDesc kDefaultRTFormats{
         1, {DEFAULT_SWAPCHAIN_FORMAT}, DXGI_FORMAT_D24_UNORM_S8_UINT};
-    const auto progId    = program->getProgramId();
+    const auto progId     = program->getProgramId();
     const auto& rtFormats = rt ? static_cast<const RenderTargetImpl*>(rt)->getFormatDesc() : kDefaultRTFormats;
-    auto key =
-        makePSOKey(desc.blendDesc, rtFormats, _dsState, progId, desc.vertexLayout->getHash(), _rasterDesc, _primitiveGroup);
-    auto it = _psoCache.find(key);
+    auto key = makePSOKey(desc.blendDesc, rtFormats, _dsState, progId, desc.vertexLayout->getHash(), _rasterDesc,
+                          _primitiveGroup);
+    auto it  = _psoCache.find(key);
     if (it != _psoCache.end())
     {
         _activePSO = it->second;

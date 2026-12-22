@@ -107,15 +107,9 @@ public:
         return _My_data._Myfirst == _My_data._Mylast;
     }
 
-    constexpr pointer data() noexcept /* strengthened */
-    {
-        return _Mypair._Myval2._Myfirst;
-    }
+    constexpr pointer data() noexcept /* strengthened */ { return _Mypair._Myval2._Myfirst; }
 
-    constexpr const_pointer data() const noexcept /* strengthened */
-    {
-        return _Mypair._Myval2._Myfirst;
-    }
+    constexpr const_pointer data() const noexcept /* strengthened */ { return _Mypair._Myval2._Myfirst; }
 
     constexpr size_type size() const noexcept
     {

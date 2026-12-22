@@ -499,7 +499,7 @@ void GraphicsContextImpl::endFrame()
         }
         else
         {
-            AXLOGE("D3D12: SwapChain Present failed: hr=0x{:08X}", static_cast<uint32_t>(hr));            
+            AXLOGE("D3D12: SwapChain Present failed: hr=0x{:08X}", static_cast<uint32_t>(hr));
         }
         ::abort();
     }

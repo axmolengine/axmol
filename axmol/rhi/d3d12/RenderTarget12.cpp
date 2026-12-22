@@ -130,9 +130,9 @@ void RenderTargetImpl::beginRenderPass(ID3D12GraphicsCommandList* cmd,
         {
             _numRTVs                     = 1;
             _formatDesc.numRenderTargets = 1;
-            auto fmtInfo = (!_color.empty() && _color[0])
-                               ? dxutils::toDxgiFormatInfo(_color[0].texture->getPixelFormat())
-                               : nullptr;
+            auto fmtInfo                 = (!_color.empty() && _color[0])
+                                               ? dxutils::toDxgiFormatInfo(_color[0].texture->getPixelFormat())
+                                               : nullptr;
             _formatDesc.rtvFormats[0] =
                 (fmtInfo && fmtInfo->format != DXGI_FORMAT_UNKNOWN) ? fmtInfo->format : DEFAULT_SWAPCHAIN_FORMAT;
         }
