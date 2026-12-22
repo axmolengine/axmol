@@ -60,7 +60,6 @@ private:
     ID3D11Device* _device{nullptr};
     tlx::inlined_vector<ID3D11RenderTargetView*, INITIAL_COLOR_CAPACITY> _rtvs{};
     ID3D11DepthStencilView* _dsv{nullptr};
-    uint32_t _rtvCuont{0};
 };
 
 /** @} */

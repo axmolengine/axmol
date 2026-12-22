@@ -11,6 +11,7 @@
 #include "axmol/rhi/d3d12/Program12.h"
 #include "axmol/rhi/d3d12/GraphicsContext12.h"
 #include "axmol/rhi/d3d12/GraphicsDevice12.h"
+#include "axmol/rhi/d3d12/RenderTarget12.h"
 #include "axmol/rhi/ProgramState.h"
 #include "axmol/base/Logging.h"
 #include "axmol/tlx/hash.hpp"
@@ -71,42 +72,33 @@ static inline D3D12_BLEND toD3DBlendFactorAlpha(BlendFactor f)
 }
 
 static inline uintptr_t makePSOKey(const rhi::BlendDesc& blendDesc,
+                                   const RenderTargetFormatDesc& rtFormats,
                                    const DepthStencilStateImpl* dsState,
                                    uint64_t programId,
                                    uint32_t vlHash,
-                                   D3D12_RASTERIZER_DESC& rs,
+                                   const D3D12_RASTERIZER_DESC& rs,
                                    PrimitiveGroup primitiveGroup)
 {
-    if constexpr (sizeof(void*) == 8)
+    struct HashMe
     {
-        struct HashMe
-        {
-            rhi::BlendDesc blend{};
-            uintptr_t dsHash;
-            uint64_t progId;
-        };
-        HashMe hashMe{.blend = blendDesc, .dsHash = dsState->getHash(), .progId = programId};
-        const auto rasterComp =
-            ((uint32_t)primitiveGroup << 16) | (rs.CullMode << 8) | (rs.FrontCounterClockwise ? 1 : 0);
-        const auto seed = (uint64_t)vlHash << 32 | (uint64_t)rasterComp;
+        rhi::BlendDesc blend;
+        RenderTargetFormatDesc rtFormats;
+        uintptr_t dsHash;
+        uint64_t progId;
+        uint32_t vlHash;
+        uint32_t rasterComp;
+    };
 
-        return tlx::hash_bytes(&hashMe, sizeof(hashMe), seed);
-    }
-    else
-    {
-        struct HashMe
-        {
-            rhi::BlendDesc blend{};
-            uintptr_t dsHash;
-            uint64_t progId;
-            uint32_t vlHash;
-        };
-        HashMe hashMe{.blend = blendDesc, .dsHash = dsState->getHash(), .progId = programId, .vlHash = vlHash};
-        const auto rasterComp =
-            ((uint32_t)primitiveGroup << 16) | (rs.CullMode << 8) | (rs.FrontCounterClockwise ? 1 : 0);
+    HashMe hashMe;
+    std::memset(&hashMe, 0, sizeof(hashMe));
+    hashMe.blend      = blendDesc;
+    hashMe.rtFormats  = rtFormats;
+    hashMe.dsHash     = dsState->getHash();
+    hashMe.progId     = programId;
+    hashMe.vlHash     = vlHash;
+    hashMe.rasterComp = ((uint32_t)primitiveGroup << 16) | (rs.CullMode << 8) | (rs.FrontCounterClockwise ? 1u : 0u);
 
-        return tlx::hash_bytes(&hashMe, sizeof(hashMe), rasterComp);
-    }
+    return tlx::hash_bytes(&hashMe, sizeof(hashMe), 0);
 }
 
 GraphicsPipelineImpl::GraphicsPipelineImpl(GraphicsDeviceImpl* driver) : _driver(driver)
@@ -143,11 +135,12 @@ void GraphicsPipelineImpl::initializePipelineDefaults()
     _rasterDesc.DepthClipEnable       = TRUE;
 }
 
-void GraphicsPipelineImpl::update(const RenderTarget* /*rt*/, const PipelineDesc& desc)
+void GraphicsPipelineImpl::update(const RenderTarget* rt, const PipelineDesc& desc)
 {
     if (!desc.programState || !desc.vertexLayout)
     {
         AXASSERT(false, "GraphicsPipelineImpl::update: invalid inputs");
+        _activePSO.Reset();
         return;
     }
 
@@ -155,7 +148,12 @@ void GraphicsPipelineImpl::update(const RenderTarget* /*rt*/, const PipelineDesc
 
     updateBlendState(desc.blendDesc);
     updateRootSignature(program);
-    updateGraphicsPipeline(desc, program);
+    if (!_activeRootSignature || !_activeRootSignature->rootSig)
+    {
+        _activePSO.Reset();
+        return;
+    }
+    updateGraphicsPipeline(rt, desc, program);
 }
 
 void GraphicsPipelineImpl::updateBlendState(const BlendDesc& blendDesc)
@@ -309,12 +307,27 @@ void GraphicsPipelineImpl::updateRootSignature(ProgramImpl* program)
     Microsoft::WRL::ComPtr<ID3DBlob> sigBlob;
     Microsoft::WRL::ComPtr<ID3DBlob> errBlob;
     HRESULT hr = D3D12SerializeRootSignature(&rsDesc, D3D_ROOT_SIGNATURE_VERSION_1, &sigBlob, &errBlob);
-    AXASSERT(SUCCEEDED(hr), "Failed to serialize root signature");
+    if (FAILED(hr) || !sigBlob)
+    {
+        std::string_view errText =
+            errBlob ? std::string_view(static_cast<const char*>(errBlob->GetBufferPointer()), errBlob->GetBufferSize())
+                    : "unknown error"sv;
+        AXLOGE("D3D12: Failed to serialize root signature, hr=0x{:08X}: {}", static_cast<uint32_t>(hr), errText);
+        AXASSERT(false, "Failed to serialize root signature");
+        _activeRootSignature = nullptr;
+        return;
+    }
 
     Microsoft::WRL::ComPtr<ID3D12RootSignature> rootSig;
     hr = _driver->getDevice()->CreateRootSignature(0, sigBlob->GetBufferPointer(), sigBlob->GetBufferSize(),
                                                    IID_PPV_ARGS(&rootSig));
-    AXASSERT(SUCCEEDED(hr), "Failed to create root signature");
+    if (FAILED(hr) || !rootSig)
+    {
+        AXLOGE("D3D12: Failed to create root signature, hr=0x{:08X}", static_cast<uint32_t>(hr));
+        AXASSERT(false, "Failed to create root signature");
+        _activeRootSignature = nullptr;
+        return;
+    }
 
     entry.rootSig = std::move(rootSig);
 
@@ -328,10 +341,16 @@ const DescriptorHandle* GraphicsPipelineImpl::getCustomSamplerBatch(const ::ax::
     return _activeRootSignature ? _activeRootSignature->customSamplerBatches.get(programState) : nullptr;
 }
 
-void GraphicsPipelineImpl::updateGraphicsPipeline(const PipelineDesc& desc, ProgramImpl* program)
+void GraphicsPipelineImpl::updateGraphicsPipeline(const RenderTarget* rt,
+                                                  const PipelineDesc& desc,
+                                                  ProgramImpl* program)
 {
-    const auto progId = program->getProgramId();
-    auto key = makePSOKey(desc.blendDesc, _dsState, progId, desc.vertexLayout->getHash(), _rasterDesc, _primitiveGroup);
+    static constexpr RenderTargetFormatDesc kDefaultRTFormats{
+        1, {DEFAULT_SWAPCHAIN_FORMAT}, DXGI_FORMAT_D24_UNORM_S8_UINT};
+    const auto progId     = program->getProgramId();
+    const auto& rtFormats = rt ? static_cast<const RenderTargetImpl*>(rt)->getFormatDesc() : kDefaultRTFormats;
+    auto key = makePSOKey(desc.blendDesc, rtFormats, _dsState, progId, desc.vertexLayout->getHash(), _rasterDesc,
+                          _primitiveGroup);
     auto it  = _psoCache.find(key);
     if (it != _psoCache.end())
     {
@@ -356,18 +375,27 @@ void GraphicsPipelineImpl::updateGraphicsPipeline(const PipelineDesc& desc, Prog
     psoDesc.DepthStencilState     = _dsState->getD3D12DepthStencilDesc();
     psoDesc.InputLayout           = vi;
     psoDesc.PrimitiveTopologyType = kPrimitiveTopologyTypes[(uint32_t)_primitiveGroup];
-    psoDesc.NumRenderTargets      = 1;
-    psoDesc.RTVFormats[0]         = DXGI_FORMAT_R8G8B8A8_UNORM;
-    psoDesc.DSVFormat             = DXGI_FORMAT_D24_UNORM_S8_UINT;
-    psoDesc.SampleDesc.Count      = 1;
-    psoDesc.SampleMask            = UINT_MAX;
+    psoDesc.NumRenderTargets      = rtFormats.numRenderTargets;
+    for (UINT i = 0; i < rtFormats.numRenderTargets; ++i)
+        psoDesc.RTVFormats[i] = rtFormats.rtvFormats[i];
+    psoDesc.DSVFormat = rtFormats.dsvFormat;
+    if (psoDesc.DSVFormat == DXGI_FORMAT_UNKNOWN)
+    {
+        psoDesc.DepthStencilState.DepthEnable   = FALSE;
+        psoDesc.DepthStencilState.StencilEnable = FALSE;
+    }
+    psoDesc.SampleDesc.Count = 1;
+    psoDesc.SampleMask       = UINT_MAX;
 
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pso;
     HRESULT hr = _driver->getDevice()->CreateGraphicsPipelineState(&psoDesc, IID_PPV_ARGS(&pso));
-    if (FAILED(hr))
+    if (FAILED(hr) || !pso)
     {
-        AXLOGE("Failed to create PSO, hr=0x{:08x}", static_cast<unsigned>(hr));
+        AXLOGE("D3D12: Failed to create PSO, hr=0x{:08X} (numRTVs={}, rtv0={}, dsv={})", static_cast<uint32_t>(hr),
+               psoDesc.NumRenderTargets, static_cast<int>(psoDesc.RTVFormats[0]), static_cast<int>(psoDesc.DSVFormat));
         AXASSERT(false, "Failed to create PSO");
+        _activePSO.Reset();
+        return;
     }
 
     _activePSO = pso;

@@ -881,22 +881,30 @@ void GraphicsContextImpl::prepareDrawing()
 void GraphicsContextImpl::endFrame()
 {
     HRESULT hr = _swapChain->Present(_syncInterval, _presentFlags);
-#ifdef NDEBUG
-    (void)hr;
-#else
-    if (FAILED(hr))
+    if (SUCCEEDED(hr))
     {
-        if (hr == DXGI_ERROR_DEVICE_REMOVED)
+        _lastPresentError = S_OK;
+        return;
+    }
+
+    if (hr == DXGI_ERROR_WAS_STILL_DRAWING)
+        return;
+
+    if (hr != _lastPresentError)
+    {
+        _lastPresentError = hr;
+        if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET)
         {
             auto device    = static_cast<GraphicsDeviceImpl*>(axdrv)->getDevice();
             HRESULT reason = device->GetDeviceRemovedReason();
-            AXLOGD("D3D11 Device remove reason: {}", reason);
+            AXLOGE("D3D11: SwapChain Present failed (hr=0x{:08X}), device removed reason=0x{:08X}",
+                   static_cast<uint32_t>(hr), static_cast<uint32_t>(reason));
         }
-        // else if (hr == DXGI_ERROR_WAS_STILL_DRAWING)
-        //{
-        // }
+        else
+        {
+            AXLOGE("D3D11: SwapChain Present failed: hr=0x{:08X}", static_cast<uint32_t>(hr));
+        }
     }
-#endif
 }
 
 void GraphicsContextImpl::submitCurrentFrameCommands(bool waitForCompletion)
