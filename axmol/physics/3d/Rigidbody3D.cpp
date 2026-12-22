@@ -403,16 +403,9 @@ void Rigidbody3D::setPosition(const Vec3& point, bool teleport)
     if (!isAttached())
         return;
 
-    // Preserve current rotation
-    JPH::BodyLockRead lock(_world->internalHandle().GetBodyLockInterface(), _bodyID);
-    if (!lock.Succeeded())
-        return;
-
-    JPH::Quat currentRotation = lock.GetBody().GetRotation();
-
+    // Keeps the current rotation. BodyInterface locks the body itself, so no body lock may be held here.
     auto activation = teleport ? JPH::EActivation::Activate : JPH::EActivation::DontActivate;
-    _world->internalHandle().GetBodyInterface().SetPositionAndRotation(_bodyID, jphutil::cast(point), currentRotation,
-                                                                       activation);
+    _world->internalHandle().GetBodyInterface().SetPosition(_bodyID, jphutil::cast(point), activation);
 }
 
 Vec3 Rigidbody3D::getPosition() const
@@ -428,16 +421,9 @@ void Rigidbody3D::setRotation(const Quat& rot, bool teleport)
     if (!isAttached())
         return;
 
-    // Preserve current position
-    JPH::BodyLockRead lock(_world->internalHandle().GetBodyLockInterface(), _bodyID);
-    if (!lock.Succeeded())
-        return;
-
-    JPH::RVec3 currentPosition = lock.GetBody().GetPosition();
-
+    // Keeps the current position. BodyInterface locks the body itself, so no body lock may be held here.
     auto activation = teleport ? JPH::EActivation::Activate : JPH::EActivation::DontActivate;
-    _world->internalHandle().GetBodyInterface().SetPositionAndRotation(_bodyID, currentPosition, jphutil::cast(rot),
-                                                                       activation);
+    _world->internalHandle().GetBodyInterface().SetRotation(_bodyID, jphutil::cast(rot), activation);
 }
 
 Quat Rigidbody3D::getRotation() const
