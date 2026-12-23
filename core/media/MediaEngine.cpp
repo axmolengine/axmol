@@ -25,7 +25,6 @@
 #include "MediaEngine.h"
 
 #include <algorithm>
-#include <cstdint>
 
 #if defined(WINAPI_FAMILY)
 #    if WINAPI_FAMILY == WINAPI_FAMILY_DESKTOP_APP && !defined(AXME_USE_IMFME)
