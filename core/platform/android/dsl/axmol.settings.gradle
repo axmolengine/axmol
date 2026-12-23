@@ -1,0 +1,24 @@
+// Shared settings logic for Axmol Android projects, applied from a project's settings.gradle
+// after the following gradle.ext properties are set:
+//   axEngineRoot      - absolute path of the Axmol engine (required)
+//   axAppModule       - name of the app gradle module, default: 'app'
+//   axRootProjectName - name of the root project, default: settingsDir.parentFile.name
+
+def engineRoot = gradle.ext.find('axEngineRoot')
+if (engineRoot == null || !new File(engineRoot as String, 'core/axmolver.h.in').isFile()) {
+    throw new GradleException("Invalid Axmol engine root: ${engineRoot}")
+}
+
+// AxmolUtils.getEngineRoot() reads the AX_ROOT system property before the env var
+System.setProperty('AX_ROOT', engineRoot)
+
+println("Using Axmol engine: ${engineRoot}")
+
+include ':libaxmol'
+project(':libaxmol').projectDir = new File(engineRoot as String, 'core/platform/android/libaxmol')
+
+def appModule = gradle.ext.find('axAppModule') ?: 'app'
+include ":${appModule}"
+project(":${appModule}").projectDir = new File(settingsDir, 'app')
+
+rootProject.name = gradle.ext.find('axRootProjectName') ?: settingsDir.parentFile.name
