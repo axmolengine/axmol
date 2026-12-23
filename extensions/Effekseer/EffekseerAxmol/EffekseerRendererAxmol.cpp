@@ -1076,7 +1076,7 @@ private:
                         return info.binding == samplerLoc.binding && info.space == samplerLoc.space;
                     });
                     if (sampler != samplers.end() && sampler->presetIndex < 0 &&
-                        !ps->getSamplerOverride(samplerLoc.binding))
+                        !ps->getSamplerOverride(samplerLoc.binding) && !sampler->samplerId)
                         return false;
                 }
             }
