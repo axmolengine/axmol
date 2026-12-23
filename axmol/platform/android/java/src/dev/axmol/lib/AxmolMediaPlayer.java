@@ -515,9 +515,6 @@ public class AxmolMediaPlayer extends DefaultRenderersFactory implements Player.
     @Override
     public void onVideoSizeChanged(VideoSize videoSize) {
         Log.d(TAG, String.format("[Individual]onVideoSizeChanged: (%d,%d)", videoSize.width, videoSize.height));
-
-        if (mPlayer != null)
-            handleVideoMetaChanged();
     }
 
     @Override

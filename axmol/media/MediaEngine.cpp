@@ -9,7 +9,7 @@
 #include "axmol/media/MediaEngine.h"
 
 #include <algorithm>
-#include <cstdint>
+#include <stdint.h>
 
 #if defined(__EMSCRIPTEN__)
 #    include "axmol/media/WasmMediaEngine.h"
