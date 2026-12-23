@@ -33,6 +33,7 @@ set(GAME_SOURCE
     Source/TestUtils.cpp
 
     Source/axmol/2d/ActionManagerTests.cpp
+    Source/axmol/2d/DrawNodeTests.cpp
     Source/axmol/2d/NodeTests.cpp
     Source/axmol/3d/TerrainTests.cpp
 

@@ -730,18 +730,33 @@ void DrawNode::_drawPolygon(const Vec2* verts,
 
     int vertex_count = 0;
 
+    // the points without consecutive duplicates (including the closing one): poly2tri throws an exception for an edge
+    // without length, and isConvex() doesn't see the direction of a corner with duplicates
+    std::vector<Vec2> points;
+    if (closedPolygon && !isconvex && fillColor.a > 0.0f && count >= 3)
+    {
+        points.reserve(count);
+        for (unsigned int i = 0; i < count; i++)
+        {
+            if (points.empty() || _vertices[i] != points.back())
+                points.emplace_back(_vertices[i]);
+        }
+        while (points.size() > 1 && points.back() == points.front())
+            points.pop_back();
+    }
+    const bool triangulate = points.size() >= 3 && !isConvex(points.data(), static_cast<int>(points.size()));
+
     // calculate the memory (important for correct drawing stuff)
-    if (closedPolygon && !isconvex && fillColor.a > 0.0f && !isConvex(_vertices.data(), count) && count >= 3)
+    if (triangulate)
     {
         std::vector<p2t::Point> p2pointsStorage;
-        p2pointsStorage.reserve(count);
+        p2pointsStorage.reserve(points.size());
         std::vector<p2t::Point*> p2points;
-        p2points.reserve(count);
+        p2points.reserve(points.size());
 
-        for (unsigned int i = 0; i < count - 1;
-             i++)  // count-1 is needed because of: _vertices[0] = _vertices[i < count]
+        for (auto&& point : points)
         {
-            p2points.emplace_back(&p2pointsStorage.emplace_back((float)_vertices[i].x, (float)_vertices[i].y));
+            p2points.emplace_back(&p2pointsStorage.emplace_back(point.x, point.y));
         }
         p2t::CDT cdt(p2points);
         cdt.Triangulate();
@@ -785,7 +800,7 @@ void DrawNode::_drawPolygon(const Vec2* verts,
 
     // start drawing...
     int ii = 0;
-    if (closedPolygon && !isconvex && fillColor.a > 0.0f && !isConvex(_vertices.data(), count) && count >= 3)
+    if (triangulate)
     {
         for (auto&& t : triangleList)
         {
