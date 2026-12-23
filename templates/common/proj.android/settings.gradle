@@ -1,14 +1,14 @@
-import java.nio.file.Paths
+// Prefer the engine embedded next to the project (../axmol); AX_ROOT env is only a fallback
+def engineRoot = [
+    new File(settingsDir, '../axmol'),
+    System.getenv('AX_ROOT')?.with { new File(it) }
+].find { it != null && new File(it, 'core/platform/android/dsl/axmol.settings.gradle').isFile() }
 
-def folder = new File("${settingsDir}/../axmol")
-if (folder.exists()) {
-    System.setProperty("AX_ROOT", folder.path)
-} else {
-    System.setProperty("AX_ROOT", "${System.env.AX_ROOT}")
+if (engineRoot == null) {
+    throw new GradleException("Axmol engine not found: neither ../axmol nor AX_ROOT=${System.getenv('AX_ROOT')}")
 }
 
-include ':libaxmol'
-project(':libaxmol').projectDir = new File(Paths.get("${System.properties.AX_ROOT}/core/platform/android/libaxmol").toUri())
-include ':Dummy'
-project(':Dummy').projectDir = new File(settingsDir, 'app')
-rootProject.name = "Dummy"
+gradle.ext.axEngineRoot = engineRoot.canonicalPath
+gradle.ext.axAppModule = 'Dummy'
+gradle.ext.axRootProjectName = 'Dummy'
+apply from: new File(engineRoot, 'core/platform/android/dsl/axmol.settings.gradle')

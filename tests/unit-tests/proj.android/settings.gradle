@@ -1,20 +1,14 @@
-import java.nio.file.Paths
-import java.nio.file.Files
+// Prefer the in-tree Axmol engine (this repository); AX_ROOT env is only a fallback,
+// so a stale environment variable cannot silently redirect the Android build.
+def engineRoot = [
+    settingsDir.toPath().resolve('../../..').normalize().toFile(),
+    System.getenv('AX_ROOT')?.with { new File(it) }
+].find { it != null && new File(it, 'core/platform/android/dsl/axmol.settings.gradle').isFile() }
 
-def ENGINE_ROOT=Paths.get("${System.env.AX_ROOT}")
-if(Files.exists(ENGINE_ROOT)) {
-    println("Determine ENGINE_JAVA_LIBPATH with system env var AX_ROOT")
-    ENGINE_ROOT = ENGINE_ROOT.toAbsolutePath().toString()
-}
-else {
-    println("Determine ENGINE_JAVA_LIBPATH with relative to settingsDir")
-    ENGINE_ROOT = settingsDir.getPath() + "/../../.."
+if (engineRoot == null) {
+    throw new GradleException("Axmol engine not found: neither in-tree nor AX_ROOT=${System.getenv('AX_ROOT')}")
 }
 
-def ENGINE_JAVA_LIBPATH = ENGINE_ROOT + '/core/platform/android/libaxmol';
-
-include ':libaxmol'
-project(':libaxmol').projectDir = new File(ENGINE_JAVA_LIBPATH)
-include ':UnitTests'
-project(':UnitTests').projectDir = new File(settingsDir, 'app')
-rootProject.name = "unit-tests"
+gradle.ext.axEngineRoot = engineRoot.absolutePath
+gradle.ext.axAppModule = 'UnitTests'
+apply from: new File(engineRoot, 'core/platform/android/dsl/axmol.settings.gradle')
