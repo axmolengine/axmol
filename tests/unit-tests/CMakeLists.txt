@@ -51,6 +51,8 @@ set(GAME_SOURCE
 
     Source/axmol/network/UriTests.cpp
 
+    Source/axmol/physics/3d/Rigidbody3DTests.cpp
+
     Source/axmol/platform/FileUtilsTests.cpp
 
     Source/axmol/rhi/RHIUtilsTests.cpp
