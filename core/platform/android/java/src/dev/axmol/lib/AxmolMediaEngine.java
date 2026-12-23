@@ -104,12 +104,12 @@ public class AxmolMediaEngine extends DefaultRenderersFactory implements Player.
      */
     public static final String TAG = "AxmolMediaEngine";
     public static Context sContext = null;
-    private ExoPlayer mPlayer;
-    private MediaCodecVideoRenderer mVideoRenderer;
-    private MediaFormat mOutputFormat;
+    private volatile ExoPlayer mPlayer;
+    private volatile MediaCodecVideoRenderer mVideoRenderer;
+    private volatile MediaFormat mOutputFormat;
     private boolean mAutoPlay = false;
     private boolean mLooping = false;
-    private long mNativeObj = 0; // native object address for send event to C++, weak ref
+    private volatile long mNativeObj = 0; // native object address for send event to C++, weak ref
 
     private boolean mPlaybackEnded = false;
     private AtomicInteger mState = new AtomicInteger(STATE_CLOSED);
@@ -121,7 +121,7 @@ public class AxmolMediaEngine extends DefaultRenderersFactory implements Player.
 
     public static native void nativeStoreVideoMeta(long mNativeObj, int outputX, int outputY, int videoX, int videoY, int cbcrOffset, int rotation, int videoPF);
 
-    public static native void nativeStoreLastVideoSample(long nativeObj, ByteBuffer sampleData, int sampleLen);
+    public static native void nativeStoreLastVideoSample(long nativeObj, ByteBuffer sampleData, int sampleOffset, int sampleLen);
 
     public static native void nativeStoreDuration(long nativeObj, double duration);
 
@@ -192,6 +192,7 @@ public class AxmolMediaEngine extends DefaultRenderersFactory implements Player.
         final AxmolMediaEngine mediaEngine = this;
         AxmolEngine.runOnUiThread(() -> {
             try {
+                mOutputFormat = null;
                 DataSource.Factory dataSourceFactory = new DefaultDataSource.Factory(sContext);
                 MediaSource mediaSource =
                     new ProgressiveMediaSource.Factory(dataSourceFactory)
@@ -219,6 +220,7 @@ public class AxmolMediaEngine extends DefaultRenderersFactory implements Player.
             final ExoPlayer player = mPlayer;
             mPlayer = null;
             final AxmolMediaEngine mediaEngine = this;
+            mOutputFormat = null;
             AxmolEngine.runOnUiThread(() -> {
                 mVideoRenderer.setOutput(null);
                 player.removeListener(mediaEngine);
@@ -323,85 +325,78 @@ public class AxmolMediaEngine extends DefaultRenderersFactory implements Player.
         }
     }
 
-    /* handle video informations changed
+    /* handle video metadata changed
      * Notes
-     * 1. About desired frame size bytes
-     *   a. stride > mOutputDim.x: means all frame bytes should pass to GPU(shader), and
-     *      desired frame size bytes is: stride * sliceHeight * 3 / 2
-     *   b. stride == mOutputDim.x: means we need discard Y plane aligned extra data, and
-     *      desired frame size bytes is: stride * sliceHeight + (mOutputDim.x / 2) * (mOutputDim.y / 2) * 2
-     * 2. About video frame size alignment
-     *   a. many devices may align 2, the sliceHeight == mOutputDim.y and stride == mOutputDim.x
-     *   b. H264: align 16 for both width and height
-     *      HEVC/H265: align 32 for both width and height
-     * 3. The cbcrOffset should be always stride * sliceHeight
+     * 1. Upload row stride is always represented by outputX = Math.max(rawWidth, stride),
+     *    while outputY stays at rawHeight so decoders that only provide height / 2 UV rows
+     *    do not fail bounds checks.
+     * 2. Native resolveYuv420FrameLayout handles I420 full-sliceHeight alignment and validates
+     *    bounds before GPU upload.
+     * 3. The nominal cbcrOffset is stride * sliceHeight.
      *   refer: https://github.com/axmolengine/axmol/issues/2101
      */
-    private void handleVideoMetaChanged() {
-        MediaFormat format = mOutputFormat;
-        if (format != null) {
-            // String mimeType = format.getString(MediaFormat.KEY_MIME); // =="video/raw"
-            // Note: some android 11 and older devices not response desired color format(NV12), instead will be YUV420P aka I420
-            // refer: https://github.com/axmolengine/axmol/issues/2049
-            int videoPF;
-            Integer colorFormat = format.getInteger(MediaFormat.KEY_COLOR_FORMAT);
-            switch (colorFormat) {
-                case MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar:
-                    videoPF = VIDEO_PF_NV12;
-                    break;
-                case MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar:
-                    videoPF = VIDEO_PF_I420;
-                    break;
-                default:
-                    videoPF = VIDEO_PF_NV12;
-                    Log.w(TAG, String.format("Unsupported color format: %d, video render may incorrect!", colorFormat));
-            }
-
-            String codec = format.getString(MediaFormat.KEY_CODECS_STRING);
-
-            // output dim
-            int outputX = format.getInteger(MediaFormat.KEY_WIDTH);
-            int outputY = format.getInteger(MediaFormat.KEY_HEIGHT);
-
-            int stride = 0;
-            int sliceHeight = 0;
-            if (format.containsKey(MediaFormat.KEY_STRIDE)) {
-                stride = format.getInteger(MediaFormat.KEY_STRIDE);
-            }
-            if (format.containsKey(MediaFormat.KEY_SLICE_HEIGHT)) {
-                sliceHeight = format.getInteger(MediaFormat.KEY_SLICE_HEIGHT);
-            }
-            Log.d(TAG, String.format("Frame stride and slice height: %dx%d", stride, sliceHeight));
-            stride = Math.max(outputX, stride);
-            sliceHeight = Math.max(outputY, sliceHeight);
-
-            int cbcrOffset = stride * sliceHeight;
-            int frameSizeBytes = 0;
-            if (stride > outputX) {
-                outputX = stride;
-                outputY = sliceHeight;
-                frameSizeBytes = cbcrOffset * 3 / 2;
-            } else frameSizeBytes = cbcrOffset + outputX / 2 * outputY;
-
-            // video dim
-            int videoX = format.containsKey(MediaFormat.KEY_CROP_LEFT)
-                && format.containsKey(MediaFormat.KEY_CROP_RIGHT) ? format.getInteger(MediaFormat.KEY_CROP_RIGHT) + 1
-                - format.getInteger(MediaFormat.KEY_CROP_LEFT) : outputX;
-            int videoY = format.containsKey(MediaFormat.KEY_CROP_TOP)
-                && format.containsKey(MediaFormat.KEY_CROP_BOTTOM) ? format.getInteger(MediaFormat.KEY_CROP_BOTTOM) + 1
-                - format.getInteger(MediaFormat.KEY_CROP_TOP) : outputY;
-
-            // video rotation
-            int rotation = format.containsKey(MediaFormat.KEY_ROTATION) ? format.getInteger(MediaFormat.KEY_ROTATION) : 0;
-
-            nativeStoreVideoMeta(mNativeObj, outputX, outputY, videoX, videoY, cbcrOffset, rotation, videoPF);
-
-            Log.d(TAG, String.format("Input format:%s, outputDim:%dx%d, videoDim:%dx%d, cbcrOffset:%d, frameSizeBytes:%d",
-                mVideoRenderer.getCodecName(),
-                outputX, outputY,
-                videoX, videoY,
-                cbcrOffset, frameSizeBytes));
+    private synchronized void handleVideoMetaChanged() {
+        final MediaFormat format = mOutputFormat;
+        if (format == null || mNativeObj == 0) {
+            return;
         }
+        // String mimeType = format.getString(MediaFormat.KEY_MIME); // =="video/raw"
+        // Note: some android 11 and older devices not response desired color format(NV12), instead will be YUV420P aka I420
+        // refer: https://github.com/axmolengine/axmol/issues/2049
+        int videoPF;
+        Integer colorFormat = format.getInteger(MediaFormat.KEY_COLOR_FORMAT);
+        switch (colorFormat) {
+            case MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible:
+            case MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar:
+                videoPF = VIDEO_PF_NV12;
+                break;
+            case MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar:
+                videoPF = VIDEO_PF_I420;
+                break;
+            default:
+                videoPF = VIDEO_PF_NV12;
+                Log.w(TAG, String.format("Unsupported color format: %d, video render may incorrect!", colorFormat));
+        }
+
+        // raw & stride/slice dims
+        int rawWidth = format.getInteger(MediaFormat.KEY_WIDTH);
+        int rawHeight = format.getInteger(MediaFormat.KEY_HEIGHT);
+
+        int stride = 0;
+        int sliceHeight = 0;
+        if (format.containsKey(MediaFormat.KEY_STRIDE)) {
+            stride = format.getInteger(MediaFormat.KEY_STRIDE);
+        }
+        if (format.containsKey(MediaFormat.KEY_SLICE_HEIGHT)) {
+            sliceHeight = format.getInteger(MediaFormat.KEY_SLICE_HEIGHT);
+        }
+        Log.d(TAG, String.format("Frame stride and slice height: %dx%d", stride, sliceHeight));
+        stride = Math.max(rawWidth, stride);
+        sliceHeight = Math.max(rawHeight, sliceHeight);
+
+        int outputX = stride;
+        int outputY = rawHeight;
+        int cbcrOffset = stride * sliceHeight;
+        int frameSizeBytes = cbcrOffset + (outputX / 2) * (outputY / 2) * 2;
+
+        // video dim (fall back to unpadded rawWidth/rawHeight when crop keys are absent)
+        int videoX = format.containsKey(MediaFormat.KEY_CROP_LEFT)
+            && format.containsKey(MediaFormat.KEY_CROP_RIGHT) ? format.getInteger(MediaFormat.KEY_CROP_RIGHT) + 1
+            - format.getInteger(MediaFormat.KEY_CROP_LEFT) : rawWidth;
+        int videoY = format.containsKey(MediaFormat.KEY_CROP_TOP)
+            && format.containsKey(MediaFormat.KEY_CROP_BOTTOM) ? format.getInteger(MediaFormat.KEY_CROP_BOTTOM) + 1
+            - format.getInteger(MediaFormat.KEY_CROP_TOP) : rawHeight;
+
+        // video rotation
+        int rotation = format.containsKey(MediaFormat.KEY_ROTATION) ? format.getInteger(MediaFormat.KEY_ROTATION) : 0;
+
+        nativeStoreVideoMeta(mNativeObj, outputX, outputY, videoX, videoY, cbcrOffset, rotation, videoPF);
+
+        Log.d(TAG, String.format("Input format:%s, outputDim:%dx%d, videoDim:%dx%d, cbcrOffset:%d, frameSizeBytes:%d",
+            mVideoRenderer != null ? mVideoRenderer.getCodecName() : "unknown",
+            outputX, outputY,
+            videoX, videoY,
+            cbcrOffset, frameSizeBytes));
     }
 
     /**
@@ -415,8 +410,15 @@ public class AxmolMediaEngine extends DefaultRenderersFactory implements Player.
             nativeEvent(EVENT_PLAYING);
         }
 
+        if (mNativeObj == 0) {
+            return;
+        }
+
         ByteBuffer tmpBuffer = codec.getOutputBuffer(index);
-        nativeStoreLastVideoSample(mNativeObj, tmpBuffer, tmpBuffer.remaining());
+        if (tmpBuffer == null) {
+            return;
+        }
+        nativeStoreLastVideoSample(mNativeObj, tmpBuffer, tmpBuffer.position(), tmpBuffer.remaining());
 
         AxmolEngine.runOnUiThread(new Runnable() {
             @Override
@@ -495,9 +497,6 @@ public class AxmolMediaEngine extends DefaultRenderersFactory implements Player.
     @Override
     public void onVideoSizeChanged(VideoSize videoSize) {
         Log.d(TAG, String.format("[Individual]onVideoSizeChanged: (%d,%d)", videoSize.width, videoSize.height));
-
-        if (mPlayer != null)
-            handleVideoMetaChanged();
     }
 
     @Override

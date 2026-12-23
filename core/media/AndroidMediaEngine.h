@@ -26,6 +26,9 @@
 #if defined(__ANDROID__)
 #    include "MediaEngine.h"
 
+#    include <atomic>
+#    include <mutex>
+
 namespace ax
 {
 
@@ -46,8 +49,8 @@ public:
     bool setLoop(bool bLooping) override;
     bool setRate(double fRate) override;
     bool setCurrentTime(double fSeekTimeInSec) override;
-    double getCurrentTime() override { return _currentTime; }
-    double getDuration() override { return _duration; }
+    double getCurrentTime() override { return _currentTime.load(std::memory_order_relaxed); }
+    double getDuration() override { return _duration.load(std::memory_order_relaxed); }
     bool play() override;
     bool pause() override;
     bool stop() override;
@@ -61,8 +64,8 @@ public:
         if (_onMediaEvent)
             _onMediaEvent(event);
     }
-    void _storeDuration(double duration) { _duration = duration; }
-    void _storeCurrentTime(double currentTime) { _currentTime = currentTime; }
+    void _storeDuration(double duration) { _duration.store(duration, std::memory_order_relaxed); }
+    void _storeCurrentTime(double currentTime) { _currentTime.store(currentTime, std::memory_order_relaxed); }
     void _storeLastVideoSample(const uint8_t* buf, size_t len);
     void _storeVideoMeta(int outputX, int outputY, int videoX, int videoY, int cbcrOffset, int rotation, int videoPF);
 
@@ -80,9 +83,11 @@ private:
     yasio::byte_buffer _frameBuffer1;  // for write
     yasio::byte_buffer _frameBuffer2;  // for read
     mutable std::mutex _frameBuffer1Mtx;
+    uint32_t _metaVersion{1};
+    uint32_t _lastLoggedSkipVersion{0};  // render thread only
 
-    double _currentTime{};
-    double _duration{};
+    std::atomic<double> _currentTime{0.0};
+    std::atomic<double> _duration{0.0};
 };
 
 struct AndroidMediaEngineFactory : public MediaEngineFactory

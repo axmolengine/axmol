@@ -151,7 +151,8 @@ public class MediaCodecVideoRenderer extends MediaCodecRenderer {
   /** The first frame was rendered. */
   @UnstableApi public static final int FIRST_FRAME_RENDERED = 3;
 
-  public static final int DESIRED_PIXEL_FORMAT = CodecCapabilities.COLOR_FormatYUV420Flexible; // desired pixel format: NV12
+  public static final int DESIRED_PIXEL_FORMAT = CodecCapabilities.COLOR_FormatYUV420SemiPlanar; // desired pixel format: NV12
+  private static final int FALLBACK_PIXEL_FORMAT = CodecCapabilities.COLOR_FormatYUV420Flexible;
   // #endregion ByteBufferMode
 
   private static final String TAG = "MediaCodecVideoRenderer";
@@ -188,7 +189,7 @@ public class MediaCodecVideoRenderer extends MediaCodecRenderer {
 
   private CodecMaxValues codecMaxValues;
   private boolean codecHandlesHdr10PlusOutOfBandMetadata;
-  @Nullable private VideoFrameProcessor output = null;
+  @Nullable private volatile VideoFrameProcessor output = null;
   private boolean haveReportedFirstFrameRenderedForCurrentSurface;
   private @C.VideoScalingMode int scalingMode;
   private int firstFrameState;
@@ -768,14 +769,55 @@ public class MediaCodecVideoRenderer extends MediaCodecRenderer {
             deviceNeedsNoPostProcessWorkaround,
             tunneling ? tunnelingAudioSessionId : C.AUDIO_SESSION_ID_UNSET);
 
-    mediaFormat.setInteger(MediaFormat.KEY_COLOR_FORMAT, DESIRED_PIXEL_FORMAT);
+    int colorFormat = getSupportedOutputColorFormat(codecInfo);
+    if (colorFormat != Format.NO_VALUE) {
+      mediaFormat.setInteger(MediaFormat.KEY_COLOR_FORMAT, colorFormat);
+    }
     maybeSetKeyAllowFrameDrop(mediaFormat);
+    // Media3 enables MediaCodec.CONFIGURE_FLAG_DETACHED_SURFACE on API 35+ when surface == null
+    // and codecInfo.detachedSurfaceSupported is true. That forces MediaCodec into Surface mode
+    // (backed by an internal detached surface) so getOutputBuffer() yields a 1-byte placeholder
+    // instead of YUV data or fails on some decoders. Pass a configuration-only MediaCodecInfo
+    // without capabilities so detachedSurfaceSupported is false while keeping the real
+    // codecInfo on MediaCodecRenderer.
+    MediaCodecInfo byteBufferCodecInfo =
+        codecInfo.detachedSurfaceSupported
+            ? MediaCodecInfo.newInstance(
+                codecInfo.name,
+                codecInfo.mimeType,
+                codecInfo.codecMimeType,
+                /* capabilities= */ null,
+                codecInfo.hardwareAccelerated,
+                codecInfo.softwareOnly,
+                codecInfo.vendor,
+                /* forceDisableAdaptive= */ false,
+                /* forceSecure= */ codecInfo.secure)
+            : codecInfo;
     return MediaCodecAdapter.Configuration.createForVideoDecoding(
-        codecInfo,
+        byteBufferCodecInfo,
         mediaFormat,
         format,
         null,
         crypto);
+  }
+
+  private static int getSupportedOutputColorFormat(MediaCodecInfo codecInfo) {
+    @Nullable CodecCapabilities capabilities = codecInfo.capabilities;
+    if (capabilities == null || supportsColorFormat(capabilities, DESIRED_PIXEL_FORMAT)) {
+      return DESIRED_PIXEL_FORMAT;
+    }
+    return supportsColorFormat(capabilities, FALLBACK_PIXEL_FORMAT)
+        ? FALLBACK_PIXEL_FORMAT
+        : Format.NO_VALUE;
+  }
+
+  private static boolean supportsColorFormat(CodecCapabilities capabilities, int colorFormat) {
+    for (int supportedColorFormat : capabilities.colorFormats) {
+      if (supportedColorFormat == colorFormat) {
+        return true;
+      }
+    }
+    return false;
   }
 
   @SuppressWarnings("InlinedApi") // VideoSink will check the API level
@@ -1380,11 +1422,16 @@ public class MediaCodecVideoRenderer extends MediaCodecRenderer {
    * @param presentationTimeUs The presentation time of the output buffer, in microseconds.
    */
   protected void renderOutputBuffer(MediaCodecAdapter codec, int index, long presentationTimeUs) {
-      assert this.output != null;
-      this.output.processVideoFrame(codec, index, presentationTimeUs);
-    TraceUtil.beginSection("releaseOutputBuffer");
-    codec.releaseOutputBuffer(index, false);
-    TraceUtil.endSection();
+    @Nullable VideoFrameProcessor processor = this.output;
+    try {
+      if (processor != null) {
+        processor.processVideoFrame(codec, index, presentationTimeUs);
+      }
+    } finally {
+      TraceUtil.beginSection("releaseOutputBuffer");
+      codec.releaseOutputBuffer(index, false);
+      TraceUtil.endSection();
+    }
     decoderCounters.renderedOutputBufferCount++;
     consecutiveDroppedFrameCount = 0;
 

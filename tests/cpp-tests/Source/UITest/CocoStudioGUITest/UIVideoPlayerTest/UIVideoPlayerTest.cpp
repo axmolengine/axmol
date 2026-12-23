@@ -42,6 +42,7 @@ VideoPlayerTests::VideoPlayerTests()
     ADD_TEST_CASE(VideoPlayerTest);
     ADD_TEST_CASE(SimpleVideoPlayerTest);
     ADD_TEST_CASE(VideoPlayerMissingSourceTest);
+    ADD_TEST_CASE(VideoPlayerNonAlignedSizeTest);
 }
 
 bool VideoPlayerTest::init()
@@ -690,4 +691,212 @@ void VideoPlayerMissingSourceTest::videoEventCallback(Object* sender, VideoPlaye
     default:
         break;
     }
+}
+
+// Non-16-Aligned Size Video Test
+
+bool VideoPlayerNonAlignedSizeTest::init()
+{
+    if (!UIScene::init())
+    {
+        return false;
+    }
+
+    _visibleRect = Director::getInstance()->getRenderView()->getVisibleRect();
+
+    const auto widgetSize = _widget->getContentSize();
+    const float centerX   = widgetSize.width * 0.5f;
+    const float centerY   = widgetSize.height * 0.5f - 8.0f;
+    const float leftX     = 16.0f;
+    const float rightX    = widgetSize.width - 16.0f;
+
+    MenuItemFont::setFontSize(12);
+
+    auto play614H264Item = createMenuFontWithColor(
+        "614x818 H264", AX_CALLBACK_1(VideoPlayerNonAlignedSizeTest::menuPlay614x818H264Callback, this));
+    play614H264Item->setAnchorPoint(Vec2::ANCHOR_MIDDLE_LEFT);
+    play614H264Item->setPosition(Vec2(leftX, centerY + 40.0f));
+
+    auto play640H264Item = createMenuFontWithColor(
+        "640x818 H264", AX_CALLBACK_1(VideoPlayerNonAlignedSizeTest::menuPlay640x818H264Callback, this));
+    play640H264Item->setAnchorPoint(Vec2::ANCHOR_MIDDLE_LEFT);
+    play640H264Item->setPosition(Vec2(leftX, centerY));
+
+    auto play614H265Item = createMenuFontWithColor(
+        "614x818 H265", AX_CALLBACK_1(VideoPlayerNonAlignedSizeTest::menuPlay614x818H265Callback, this));
+    play614H265Item->setAnchorPoint(Vec2::ANCHOR_MIDDLE_LEFT);
+    play614H265Item->setPosition(Vec2(leftX, centerY - 40.0f));
+
+    auto baselineItem = createMenuFontWithColor(
+        "1280x720 H264", AX_CALLBACK_1(VideoPlayerNonAlignedSizeTest::menuPlay1280x720BaselineCallback, this));
+    baselineItem->setAnchorPoint(Vec2::ANCHOR_MIDDLE_RIGHT);
+    baselineItem->setPosition(Vec2(rightX, centerY + 24.0f));
+
+    _stressSwitchItem = createMenuFontWithColor(
+        "Stress: OFF", AX_CALLBACK_1(VideoPlayerNonAlignedSizeTest::menuToggleStressSwitchCallback, this));
+    _stressSwitchItem->setAnchorPoint(Vec2::ANCHOR_MIDDLE_RIGHT);
+    _stressSwitchItem->setPosition(Vec2(rightX, centerY - 24.0f));
+
+    auto menu = Menu::create(play614H264Item, play640H264Item, play614H265Item, baselineItem, _stressSwitchItem,
+                             nullptr);
+    menu->setPosition(Vec2::ZERO);
+    _uiLayer->addChild(menu, 1);
+
+    _videoStateLabel = Label::createWithSystemFont("Event: IDLE | State: CLOSED | 0.00/0.00s", "Arial", 11);
+    _videoStateLabel->setAnchorPoint(Vec2::ANCHOR_MIDDLE);
+    _videoStateLabel->setPosition(Vec2(centerX, widgetSize.height - 54.0f));
+    _videoStateLabel->setTextColor(Color4B::YELLOW);
+    _uiLayer->addChild(_videoStateLabel, 1);
+
+    _sourceLabel = Label::createWithSystemFont("Source: (none)", "Arial", 10);
+    _sourceLabel->setAnchorPoint(Vec2::ANCHOR_MIDDLE);
+    _sourceLabel->setPosition(Vec2(centerX, widgetSize.height - 68.0f));
+    _sourceLabel->setTextColor(Color4B::WHITE);
+    _uiLayer->addChild(_sourceLabel, 1);
+
+    return true;
+}
+
+void VideoPlayerNonAlignedSizeTest::onEnter()
+{
+    UIScene::onEnter();
+
+    scheduleUpdate();
+    playSource("video/h264/614x818.mp4"sv);
+}
+
+void VideoPlayerNonAlignedSizeTest::onExit()
+{
+    unschedule("__non_aligned_switch_stress"sv);
+    unscheduleUpdate();
+    if (_videoPlayer)
+    {
+        _videoPlayer->removeFromParent();
+        _videoPlayer = nullptr;
+    }
+
+    UIScene::onExit();
+}
+
+void VideoPlayerNonAlignedSizeTest::update(float dt)
+{
+    UIScene::update(dt);
+
+    _statusRefreshAccum += dt;
+    if (_statusRefreshAccum >= 0.1f)
+    {
+        _statusRefreshAccum = 0.0f;
+        updateStatusLabel();
+    }
+}
+
+void VideoPlayerNonAlignedSizeTest::playSource(std::string_view relativePath)
+{
+    if (_videoPlayer)
+    {
+        _videoPlayer->removeFromParent();
+        _videoPlayer = nullptr;
+    }
+
+    const auto widgetSize = _widget->getContentSize();
+    const auto centerPos  = Vec2(widgetSize.width * 0.5f, widgetSize.height * 0.5f - 8.0f);
+
+    _videoPlayer = VideoPlayer::create();
+    _videoPlayer->setPosition(centerPos);
+    _videoPlayer->setAnchorPoint(Vec2::ANCHOR_MIDDLE);
+    _videoPlayer->setContentSize(Size(widgetSize.width * 0.36f, widgetSize.height * 0.46f));
+    _videoPlayer->setLooping(true);
+    _videoPlayer->setKeepAspectRatioEnabled(true);
+    _videoPlayer->addEventListener(AX_CALLBACK_2(VideoPlayerNonAlignedSizeTest::videoEventCallback, this));
+    _uiLayer->addChild(_videoPlayer);
+
+    _videoPlayer->setFileName(relativePath);
+    _videoPlayer->play();
+
+    if (_sourceLabel)
+        _sourceLabel->setString(fmt::format("Source: {}", relativePath));
+    _lastEventName = "PLAY_REQUESTED";
+    updateStatusLabel();
+}
+
+void VideoPlayerNonAlignedSizeTest::updateStatusLabel()
+{
+    if (!_videoStateLabel)
+        return;
+
+    const auto stateStr    = _videoPlayer ? videoStateToString(_videoPlayer->getState()) : "NONE"sv;
+    const auto currentTime = _videoPlayer ? _videoPlayer->getCurrentTime() : 0.0f;
+    const auto duration    = _videoPlayer ? _videoPlayer->getDuration() : 0.0f;
+    _videoStateLabel->setString(
+        fmt::format("Event: {} | State: {} | {:.2f}/{:.2f}s", _lastEventName, stateStr, currentTime, duration));
+}
+
+void VideoPlayerNonAlignedSizeTest::menuPlay614x818H264Callback(Object* sender)
+{
+    playSource("video/h264/614x818.mp4"sv);
+}
+
+void VideoPlayerNonAlignedSizeTest::menuPlay640x818H264Callback(Object* sender)
+{
+    playSource("video/h264/640x818.mp4"sv);
+}
+
+void VideoPlayerNonAlignedSizeTest::menuPlay614x818H265Callback(Object* sender)
+{
+    playSource("video/h265/614x818_hvc1.mp4"sv);
+}
+
+void VideoPlayerNonAlignedSizeTest::menuPlay1280x720BaselineCallback(Object* sender)
+{
+    playSource("video/h264/1280x720.mp4"sv);
+}
+
+void VideoPlayerNonAlignedSizeTest::menuToggleStressSwitchCallback(Object* sender)
+{
+    _stressSwitchEnabled = !_stressSwitchEnabled;
+    if (_stressSwitchItem)
+        _stressSwitchItem->setString(_stressSwitchEnabled ? "Stress: ON" : "Stress: OFF");
+
+    if (_stressSwitchEnabled)
+    {
+        static constexpr std::string_view kSources[] = {
+            "video/h264/614x818.mp4"sv,
+            "video/h264/640x818.mp4"sv,
+            "video/h265/614x818_hvc1.mp4"sv,
+            "video/h264/1280x720.mp4"sv,
+        };
+        schedule([this](float) {
+            playSource(kSources[_stressIndex % std::size(kSources)]);
+            ++_stressIndex;
+        }, 1.5f, "__non_aligned_switch_stress"sv);
+    }
+    else
+    {
+        unschedule("__non_aligned_switch_stress"sv);
+    }
+}
+
+void VideoPlayerNonAlignedSizeTest::videoEventCallback(Object* sender, VideoPlayer::EventType ev)
+{
+    switch (ev)
+    {
+    case VideoPlayer::EventType::PLAYING:
+        _lastEventName = "PLAYING";
+        break;
+    case VideoPlayer::EventType::PAUSED:
+        _lastEventName = "PAUSED";
+        break;
+    case VideoPlayer::EventType::STOPPED:
+        _lastEventName = "STOPPED";
+        break;
+    case VideoPlayer::EventType::COMPLETED:
+        _lastEventName = "COMPLETED";
+        break;
+    case VideoPlayer::EventType::ERROR:
+        _lastEventName = "ERROR";
+        break;
+    default:
+        break;
+    }
+    updateStatusLabel();
 }
