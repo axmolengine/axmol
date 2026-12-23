@@ -14,6 +14,11 @@ set(CMAKE_DEBUG_TARGET_PROPERTIES
 # need review those libs: X11 Xi Xrandr Xxf86vm Xinerama Xcursor rt m
 cmake_policy(SET CMP0072 NEW)
 
+# _AX_ROOT must be set by the entry CMakeLists (or AXGameEngineSetup.cmake) before this module is included
+if((NOT DEFINED _AX_ROOT) OR ("${_AX_ROOT}" STREQUAL ""))
+  message(FATAL_ERROR "_AX_ROOT is not set, set it to the Axmol engine root before include(AXBuildSet)")
+endif()
+
 # some useful variables for every one ax project
 set(ENGINE_BINARY_PATH ${PROJECT_BINARY_DIR}/engine)
 
@@ -33,7 +38,7 @@ endif()
 
 # import minimal axslcc.cmake for shader compiler support
 # the function: ax_target_compile_shaders avaiable from it
-file(TO_CMAKE_PATH "$ENV{AX_ROOT}/tools/external/axslcc" _AXSLCC_PATH)
+file(TO_CMAKE_PATH "${_AX_ROOT}/tools/external/axslcc" _AXSLCC_PATH)
 set(AXSLCC_FIND_PROG_ROOT "${_AXSLCC_PATH}")
 
 include(AXSLCC)
