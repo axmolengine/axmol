@@ -173,10 +173,10 @@ bool AndroidMediaEngine::transferVideoFrame()
         if (!_frameBuffer1.empty())
         {
             _frameBuffer2.swap(_frameBuffer1);
-            auto& buffer          = _frameBuffer2;
-            const auto outputDim  = _outputDim;
-            const auto videoDim   = _videoDim;
-            const auto cbcrOffset = _cbcrOffset;
+            auto& buffer           = _frameBuffer2;
+            const auto outputDim   = _outputDim;
+            const auto videoDim    = _videoDim;
+            const auto cbcrOffset  = _cbcrOffset;
             const auto rotation    = _videoRotation;
             const auto pf          = static_cast<ax::MEVideoPixelFormat>(_videoPF);
             const auto metaVersion = _metaVersion;
@@ -198,7 +198,7 @@ bool AndroidMediaEngine::transferVideoFrame()
                 return false;
             }
 
-            ax::MEVideoFrame frame{buffer.data(), buffer.data() + layout.cbcrOffset, buffer.size(),
+            ax::MEVideoFrame frame{buffer.data(), buffer.data() + cbcrOffset, buffer.size(),
                                    ax::MEVideoPixelDesc{pf, layout.resolvedDim}, layout.resolvedVideoDim};
             frame._vpd._rotation = rotation;
             _onVideoFrame(frame);
@@ -220,8 +220,8 @@ void AndroidMediaEngine::_storeVideoMeta(int outputX,
     std::lock_guard<std::mutex> lock(_frameBuffer1Mtx);
     _outputDim.set(outputX, outputY);
     _videoDim.set(videoX, videoY);
-    _cbcrOffset           = cbcrOffset;
-    _videoRotation        = rotation;
+    _cbcrOffset    = cbcrOffset;
+    _videoRotation = rotation;
     _videoPF       = videoPF;
     ++_metaVersion;
 }

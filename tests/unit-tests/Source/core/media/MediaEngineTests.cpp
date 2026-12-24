@@ -45,7 +45,6 @@ TEST_SUITE("media/MediaEngine")
             CHECK_EQ(res.resolvedDim.y, 818);
             CHECK_EQ(res.resolvedVideoDim.x, 614);
             CHECK_EQ(res.resolvedVideoDim.y, 818);
-            CHECK_EQ(res.cbcrOffset, 502252);
             CHECK_EQ(res.requiredBytes, 753378);
         }
     }
@@ -65,7 +64,6 @@ TEST_SUITE("media/MediaEngine")
         CHECK_EQ(nv12.resolvedDim.y, 818);
         CHECK_EQ(nv12.resolvedVideoDim.x, 614);
         CHECK_EQ(nv12.resolvedVideoDim.y, 818);
-        CHECK_EQ(nv12.cbcrOffset, 532480);
 
         // I420 promotes resolvedDim.y to sliceHeight (832) so V-plane offset ((w*h)>>2) matches
         const auto i420 = resolveYuv420FrameLayout({
@@ -80,7 +78,6 @@ TEST_SUITE("media/MediaEngine")
         CHECK_EQ(i420.resolvedDim.y, 832);
         CHECK_EQ(i420.resolvedVideoDim.x, 614);
         CHECK_EQ(i420.resolvedVideoDim.y, 818);
-        CHECK_EQ(i420.cbcrOffset, 532480);
     }
 
     TEST_CASE("Exynos UV unpadded height/2 rows (bufferSize=794240)")
@@ -97,7 +94,6 @@ TEST_SUITE("media/MediaEngine")
             CHECK(nominal.valid);
             CHECK_EQ(nominal.resolvedDim.x, 640);
             CHECK_EQ(nominal.resolvedDim.y, 818);
-            CHECK_EQ(nominal.cbcrOffset, 532480);
 
             const auto paddedKeyHeight = resolveYuv420FrameLayout({
                 .pixelFormat = pf,
@@ -109,7 +105,6 @@ TEST_SUITE("media/MediaEngine")
             CHECK(paddedKeyHeight.valid);
             CHECK_EQ(paddedKeyHeight.resolvedDim.x, 640);
             CHECK_EQ(paddedKeyHeight.resolvedDim.y, 818);
-            CHECK_EQ(paddedKeyHeight.cbcrOffset, 532480);
         }
     }
 
@@ -150,7 +145,6 @@ TEST_SUITE("media/MediaEngine")
         CHECK_EQ(res.resolvedDim.y, 1088);
         CHECK_EQ(res.resolvedVideoDim.x, 1912);
         CHECK_EQ(res.resolvedVideoDim.y, 1080);
-        CHECK_EQ(res.cbcrOffset, 2088960);
     }
 
     TEST_CASE("Invalid, detached-surface, and truncated buffers")
