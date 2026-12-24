@@ -36,8 +36,8 @@ public:
     bool setVolume(double volume) override;
     double getVolume() const override;
     bool setCurrentTime(double fSeekTimeInSec) override;
-    double getCurrentTime() override { return _currentTime.load(std::memory_order_relaxed); }
-    double getDuration() override { return _duration.load(std::memory_order_relaxed); }
+    double getCurrentTime() override { return _currentTime; }
+    double getDuration() override { return _duration; }
     bool play() override;
     bool pause() override;
     bool stop() override;
@@ -51,7 +51,7 @@ public:
         if (_onMediaEvent)
             _onMediaEvent(event);
     }
-    void _setDuration(double duration) { _duration.store(duration, std::memory_order_relaxed); }
+    void _setDuration(double duration) { _duration = duration; }
     void _setVideoMeta(int outputX, int outputY, int videoX, int videoY, int cbcrOffset, int rotation, int videoPF);
 
     void _processVideoFrame(const uint8_t* sampleData, size_t sampleLen, int64_t presentationTimeUs);

@@ -215,7 +215,7 @@ void AndroidMediaEngine::_setVideoMeta(int outputX,
 
 void AndroidMediaEngine::_processVideoFrame(const uint8_t* sampleData, size_t sampleLen, int64_t presentationTimeUs)
 {
-    _currentTime.store(presentationTimeUs / 1000000.0, std::memory_order_relaxed);
+    _currentTime = presentationTimeUs / 1000000.0;
 
     std::unique_lock<std::mutex> lck(_frameBuffer1Mtx);
     _frameBuffer1.assign(sampleData, sampleData + sampleLen);
