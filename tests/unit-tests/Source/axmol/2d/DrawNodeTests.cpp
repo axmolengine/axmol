@@ -47,7 +47,8 @@ TEST_SUITE("2d/DrawNode")
     // duplicates can also hide the concave corner, then the polygon is filled like a convex one
     TEST_CASE("solid_poly_with_duplicate_points")
     {
-        // an L: 20 x 20 without its upper right quarter; a triangle fan around its first point does not fill it correctly
+        // an L: 20 x 20 without its upper right quarter; a triangle fan around its first point does not fill it
+        // correctly
         const Vec2 a(20, 10), b(10, 10), c(10, 20), d(0, 20), e(0, 0), f(20, 0);
 
         SUBCASE("without_duplicates")
