@@ -175,7 +175,6 @@ struct MEYuv420LayoutResult
     bool valid{false};
     MEIntPoint resolvedDim;       // texture upload (width, height)
     MEIntPoint resolvedVideoDim;  // display crop size clamped to resolvedDim
-    int64_t cbcrOffset{0};        // resolved CbCr/U plane byte offset
     int64_t requiredBytes{0};     // minimum bytes required for the resolved (or nominal) layout
 };
 

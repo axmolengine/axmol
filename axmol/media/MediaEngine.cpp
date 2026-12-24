@@ -52,63 +52,49 @@ namespace ax
 MEYuv420LayoutResult resolveYuv420FrameLayout(const MEYuv420LayoutInput& input)
 {
     MEYuv420LayoutResult result;
-    if ((input.pixelFormat != MEVideoPixelFormat::NV12 && input.pixelFormat != MEVideoPixelFormat::I420) ||
-        input.cbcrOffset < 0)
+    const int w           = input.outputDim.x;
+    const int64_t cbcrOff = input.cbcrOffset;
+    if ((input.pixelFormat != MEVideoPixelFormat::NV12 && input.pixelFormat != MEVideoPixelFormat::I420) || w < 2 ||
+        w > 32768 || cbcrOff < 0)
         return result;
 
-    auto calcRequired = [](int w, int h, int64_t cbcrOff, MEVideoPixelFormat pf) -> int64_t {
-        if (w < 2 || h < 2 || w > 32768 || h > 32768 || cbcrOff < 0)
-            return -1;
+    auto tryHeight = [&](int h, int64_t* outReq = nullptr) -> bool {
+        if (h < 2 || h > 32768)
+            return false;
         const int64_t yBytes      = int64_t{w} * h;
         const int64_t chromaPlane = int64_t{w / 2} * (h / 2);
         // VideoPlayer starts I420's V plane at CbCr + yBytes/4; NV12 reads interleaved UV.
-        const int64_t uvBytes = chromaPlane + (pf == MEVideoPixelFormat::I420 ? (yBytes >> 2) : chromaPlane);
-        return (std::max)(yBytes, cbcrOff + uvBytes);
-    };
-
-    auto tryCandidate = [&](int w, int h, int64_t cbcrOff, int64_t* outReq = nullptr) -> bool {
-        const int64_t req = calcRequired(w, h, cbcrOff, input.pixelFormat);
+        const int64_t uvBytes =
+            chromaPlane + (input.pixelFormat == MEVideoPixelFormat::I420 ? (yBytes >> 2) : chromaPlane);
+        const int64_t req = (std::max)(yBytes, cbcrOff + uvBytes);
         if (outReq)
             *outReq = req;
-        if (req <= 0 || static_cast<int64_t>(input.bufferSize) < req)
+        if (static_cast<int64_t>(input.bufferSize) < req)
             return false;
 
-        result.valid = true;
-        result.resolvedDim.set(w, h);
-        result.cbcrOffset    = cbcrOff;
+        result.valid         = true;
         result.requiredBytes = req;
-
-        const int vidW = input.videoDim.x > 0 ? std::clamp(input.videoDim.x, 1, w) : w;
-        const int vidH = input.videoDim.y > 0 ? std::clamp(input.videoDim.y, 1, h) : h;
-        result.resolvedVideoDim.set(vidW, vidH);
+        result.resolvedDim.set(w, h);
+        result.resolvedVideoDim.set(input.videoDim.x > 0 ? std::clamp(input.videoDim.x, 1, w) : w,
+                                    input.videoDim.y > 0 ? std::clamp(input.videoDim.y, 1, h) : h);
         return true;
     };
 
-    // 0. I420 full-sliceHeight exact match so VideoPlayer's V-plane offset ((w * h) >> 2) aligns.
-    if (input.pixelFormat == MEVideoPixelFormat::I420 && input.outputDim.x >= 2 && input.cbcrOffset > 0 &&
-        (input.cbcrOffset % input.outputDim.x) == 0)
+    // 0. I420 full-sliceHeight match so VideoPlayer's V-plane offset ((w * h) >> 2) aligns.
+    if (input.pixelFormat == MEVideoPixelFormat::I420 && cbcrOff > 0 && (cbcrOff % w) == 0)
     {
-        const int64_t sliceH64 = input.cbcrOffset / input.outputDim.x;
-        if (sliceH64 > input.outputDim.y && sliceH64 <= 32768)
-        {
-            if (tryCandidate(input.outputDim.x, static_cast<int>(sliceH64), input.cbcrOffset))
-                return result;
-        }
-    }
-
-    // 1. Nominal (outputDim.x, outputDim.y, cbcrOffset).
-    int64_t nominalReq = -1;
-    if (tryCandidate(input.outputDim.x, input.outputDim.y, input.cbcrOffset, &nominalReq))
-        return result;
-
-    // 2. Padded KEY_HEIGHT where UV plane only carries videoDim.y / 2 rows.
-    if (input.videoDim.y >= 2 && input.videoDim.y < input.outputDim.y)
-    {
-        if (tryCandidate(input.outputDim.x, input.videoDim.y, input.cbcrOffset))
+        const int64_t sliceH = cbcrOff / w;
+        if (sliceH > input.outputDim.y && sliceH <= 32768 && tryHeight(static_cast<int>(sliceH)))
             return result;
     }
 
-    result.requiredBytes = nominalReq > 0 ? nominalReq : 0;
+    // 1. Nominal (outputDim.x, outputDim.y); 2. Fallback to videoDim.y when UV only carries videoDim.y / 2 rows.
+    int64_t nominalReq = 0;
+    if (tryHeight(input.outputDim.y, &nominalReq) ||
+        (input.videoDim.y < input.outputDim.y && tryHeight(input.videoDim.y)))
+        return result;
+
+    result.requiredBytes = nominalReq;
     return result;
 }
 
