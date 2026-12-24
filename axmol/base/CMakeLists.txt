@@ -8,6 +8,10 @@ elseif(ANDROID)
   set(_AX_BASE_SPECIFIC_SRC
     base/Controller-android.cpp
   )
+elseif(WINRT)
+  set(_AX_BASE_SPECIFIC_SRC
+    base/Controller-winrt.cpp
+  )
 elseif(LINUX OR WINDOWS)
   set(_AX_BASE_SPECIFIC_SRC
     base/Controller-linux-win32.cpp

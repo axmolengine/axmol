@@ -22,7 +22,7 @@
 #include "axmol/base/XRInputEventListener.h"
 #if (AX_TARGET_PLATFORM == AX_PLATFORM_ANDROID || AX_TARGET_PLATFORM == AX_PLATFORM_IOS || \
      AX_TARGET_PLATFORM == AX_PLATFORM_MAC || AX_TARGET_PLATFORM == AX_PLATFORM_LINUX ||   \
-     AX_TARGET_PLATFORM == AX_PLATFORM_WIN32)
+     defined(_WIN32) /* win32 & winuwp */)
 #    include "axmol/base/ControllerEventListener.h"
 #endif
 #include "axmol/scene/Scene.h"
@@ -155,7 +155,7 @@ static EventListener::ListenerID __getListenerID(Event* event)
         break;
 #if (AX_TARGET_PLATFORM == AX_PLATFORM_ANDROID || AX_TARGET_PLATFORM == AX_PLATFORM_IOS || \
      AX_TARGET_PLATFORM == AX_PLATFORM_MAC || AX_TARGET_PLATFORM == AX_PLATFORM_LINUX ||   \
-     AX_TARGET_PLATFORM == AX_PLATFORM_WIN32)
+     defined(_WIN32) /* win32 & winuwp */)
     case Event::Type::GAME_CONTROLLER:
         ret = ControllerEventListener::LISTENER_ID;
         break;

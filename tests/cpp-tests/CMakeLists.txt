@@ -132,6 +132,7 @@ list(APPEND GAME_HEADER
   # Source/LabelTest/LabelTest.h
   Source/Particle3DTest/Particle3DTest.h
   Source/VibrateTest/VibrateTest.h
+  Source/GameControllerTest/GameControllerTest.h
   Source/ClippingNodeTest/ClippingNodeTest.h
   Source/UserDefaultTest/UserDefaultTest.h
   Source/tests.h
@@ -352,6 +353,7 @@ list(APPEND GAME_SOURCE
   Source/UserDefaultTest/UserDefaultTest.cpp
   Source/VisibleRect.cpp
   Source/VibrateTest/VibrateTest.cpp
+  Source/GameControllerTest/GameControllerTest.cpp
   Source/SpriteFrameCacheTest/SpriteFrameCacheTest.cpp
   Source/controller.cpp
   Source/ZipTest/ZipTests.cpp

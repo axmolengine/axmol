@@ -29,6 +29,7 @@ SPDX-License-Identifier: MIT
 #include <winrt/Windows.UI.Core.h>
 
 #include <winrt/Windows.System.h>
+#include <winrt/Windows.System.Profile.h>
 #include <winrt/Windows.System.Threading.h>
 #include <winrt/Windows.Devices.Input.h>
 #include <winrt/Windows.Foundation.Metadata.h>
@@ -424,6 +425,13 @@ void RenderView::registerEventHandlers()
 
         if (ApiInformation::IsTypePresent(L"Windows.Phone.UI.Input.HardwareButtons"))
             SystemNavigationManager::GetForCurrentView().BackRequested({this, &RenderView::onBackButtonPressed});
+        else if (Windows::System::Profile::AnalyticsInfo::VersionInfo().DeviceFamily() == L"Windows.Xbox")
+        {
+            // Xbox raises BackRequested for the gamepad B button and leaves the app if it is not handled.
+            // The press itself is delivered as Controller::BUTTON_B.
+            SystemNavigationManager::GetForCurrentView().BackRequested(
+                [](auto&&, BackRequestedEventArgs const& args) { args.Handled(true); });
+        }
 
         registerInput();
     });
@@ -855,6 +863,12 @@ void RenderView::handlePointerEvent(ax::InputPhase phase, PointerEventArgs const
 void RenderView::handleKeyboardEvent(ax::InputPhase phase, uint32_t modifiers, KeyEventArgs const& args)
 {
     int key = static_cast<int>(args.VirtualKey());
+
+    // Gamepad buttons also arrive as virtual keys, they are handled by Controller.
+    if (key >= static_cast<int>(VirtualKey::GamepadA) &&
+        key <= static_cast<int>(VirtualKey::GamepadRightThumbstickLeft))
+        return;
+
     auto it = _keyCodeMap.find(key);
     if (it != _keyCodeMap.end())
     {

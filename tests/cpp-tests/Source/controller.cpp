@@ -61,6 +61,9 @@ public:
         addTest("Effects - Basic", []() { return new EffectTests(); });
         addTest("Extensions", []() { return new ExtensionsTests(); });
         addTest("Fonts", []() { return new FontTests(); });
+#if !defined(__EMSCRIPTEN__)
+        addTest("GameController", []() { return new GameControllerTests(); });
+#endif
         addTest("Interval", []() { return new IntervalTests(); });
 #if (AX_TARGET_PLATFORM == AX_PLATFORM_ANDROID)
         addTest("JNIHelper", []() { return new JNITests(); });

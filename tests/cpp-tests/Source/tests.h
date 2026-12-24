@@ -61,6 +61,9 @@
 #include "EventDispatcherTest/EventDispatcherTest.h"
 #include "ExtensionsTest/ExtensionsTest.h"
 #include "FontTest/FontTest.h"
+#if !defined(__EMSCRIPTEN__)
+#    include "GameControllerTest/GameControllerTest.h"
+#endif
 #if AX_ENABLE_EXT_IMGUI
 #    include "ImGuiTest/ImGuiTest.h"
 #endif
