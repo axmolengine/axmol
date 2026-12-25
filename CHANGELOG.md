@@ -1,3 +1,17 @@
+# axmol-2.11.9 (Dec 25, 2026)
+
+## Bug fixes
+
+- Fix Android 15+ video playback crash caused by Media3 detached surface mode and validate/resolve YUV420 frame layouts safely in `AndroidMediaEngine` by @halx99 in [#3500](https://github.com/axmolengine/axmol/pull/3500)
+- Fix swapped front-face and back-face stencil functions and operations in the OpenGL backend (`DepthStencilStateGL`) by @halx99 in [#3489](https://github.com/axmolengine/axmol/pull/3489)
+- Fix `base64::decoded_size` calculation for unpadded input by @halx99 in [#3477](https://github.com/axmolengine/axmol/pull/3477)
+
+## Improvements
+
+- Prefer the in-tree engine root over the `AX_ROOT` environment variable in CMake and Android Gradle builds, and share Android `settings.gradle` engine wiring via `core/platform/android/dsl/axmol.settings.gradle` by @halx99 in [#3499](https://github.com/axmolengine/axmol/pull/3499)
+- Add `Physics3DWorld::setAutoStep` and `Physics3DWorld::isAutoStep` (with Lua bindings) to allow manual physics stepping by @halx99 in [#3479](https://github.com/axmolengine/axmol/pull/3479) and [#3480](https://github.com/axmolengine/axmol/pull/3480)
+
+
 # axmol-2.11.8 (Dec 10, 2026)
 
 ## Bug fixes
