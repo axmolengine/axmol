@@ -721,8 +721,8 @@ bool VideoPlayerNonAlignedSizeTest::init()
     _stressSwitchItem->setAnchorPoint(Anchors::rightCenter);
     _stressSwitchItem->setPosition(Vec2(rightX, centerY - 24.0f));
 
-    auto menu = Menu::create(play614H264Item, play640H264Item, play614H265Item, baselineItem, _stressSwitchItem,
-                             nullptr);
+    auto menu =
+        Menu::create(play614H264Item, play640H264Item, play614H265Item, baselineItem, _stressSwitchItem, nullptr);
     menu->setPosition(Vec2::zero);
     _uiLayer->addChild(menu, 1);
 

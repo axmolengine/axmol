@@ -146,62 +146,69 @@ TEST_SUITE("media/MediaEngine")
 
         // 0-byte buffer
         CHECK_FALSE(resolveYuv420FrameLayout({
-            .pixelFormat = MEVideoPixelFormat::NV12,
-            .outputDim   = {640, 818},
-            .videoDim    = {614, 818},
-            .cbcrOffset  = 640 * 832,
-            .bufferSize  = 0,
-        }).valid);
+                                                 .pixelFormat = MEVideoPixelFormat::NV12,
+                                                 .outputDim   = {640, 818},
+                                                 .videoDim    = {614, 818},
+                                                 .cbcrOffset  = 640 * 832,
+                                                 .bufferSize  = 0,
+                                             })
+                        .valid);
 
         // Half-frame truncated buffer
         CHECK_FALSE(resolveYuv420FrameLayout({
-            .pixelFormat = MEVideoPixelFormat::NV12,
-            .outputDim   = {640, 818},
-            .videoDim    = {614, 818},
-            .cbcrOffset  = 640 * 832,
-            .bufferSize  = 500000,
-        }).valid);
+                                                 .pixelFormat = MEVideoPixelFormat::NV12,
+                                                 .outputDim   = {640, 818},
+                                                 .videoDim    = {614, 818},
+                                                 .cbcrOffset  = 640 * 832,
+                                                 .bufferSize  = 500000,
+                                             })
+                        .valid);
 
         // Negative cbcrOffset
         CHECK_FALSE(resolveYuv420FrameLayout({
-            .pixelFormat = MEVideoPixelFormat::NV12,
-            .outputDim   = {614, 818},
-            .videoDim    = {614, 818},
-            .cbcrOffset  = -1,
-            .bufferSize  = 753378,
-        }).valid);
+                                                 .pixelFormat = MEVideoPixelFormat::NV12,
+                                                 .outputDim   = {614, 818},
+                                                 .videoDim    = {614, 818},
+                                                 .cbcrOffset  = -1,
+                                                 .bufferSize  = 753378,
+                                             })
+                        .valid);
 
         // Unsupported pixel formats
         CHECK_FALSE(resolveYuv420FrameLayout({
-            .pixelFormat = MEVideoPixelFormat::INVALID,
-            .outputDim   = {640, 480},
-            .videoDim    = {640, 480},
-            .cbcrOffset  = 640 * 480,
-            .bufferSize  = 640 * 480 * 3 / 2,
-        }).valid);
+                                                 .pixelFormat = MEVideoPixelFormat::INVALID,
+                                                 .outputDim   = {640, 480},
+                                                 .videoDim    = {640, 480},
+                                                 .cbcrOffset  = 640 * 480,
+                                                 .bufferSize  = 640 * 480 * 3 / 2,
+                                             })
+                        .valid);
         CHECK_FALSE(resolveYuv420FrameLayout({
-            .pixelFormat = MEVideoPixelFormat::RGB32,
-            .outputDim   = {640, 480},
-            .videoDim    = {640, 480},
-            .cbcrOffset  = 640 * 480,
-            .bufferSize  = 640 * 480 * 4,
-        }).valid);
+                                                 .pixelFormat = MEVideoPixelFormat::RGB32,
+                                                 .outputDim   = {640, 480},
+                                                 .videoDim    = {640, 480},
+                                                 .cbcrOffset  = 640 * 480,
+                                                 .bufferSize  = 640 * 480 * 4,
+                                             })
+                        .valid);
 
         // Dimensions < 2
         CHECK_FALSE(resolveYuv420FrameLayout({
-            .pixelFormat = MEVideoPixelFormat::NV12,
-            .outputDim   = {1, 818},
-            .videoDim    = {1, 818},
-            .cbcrOffset  = 818,
-            .bufferSize  = 4096,
-        }).valid);
+                                                 .pixelFormat = MEVideoPixelFormat::NV12,
+                                                 .outputDim   = {1, 818},
+                                                 .videoDim    = {1, 818},
+                                                 .cbcrOffset  = 818,
+                                                 .bufferSize  = 4096,
+                                             })
+                        .valid);
         CHECK_FALSE(resolveYuv420FrameLayout({
-            .pixelFormat = MEVideoPixelFormat::NV12,
-            .outputDim   = {614, 1},
-            .videoDim    = {614, 1},
-            .cbcrOffset  = 614,
-            .bufferSize  = 4096,
-        }).valid);
+                                                 .pixelFormat = MEVideoPixelFormat::NV12,
+                                                 .outputDim   = {614, 1},
+                                                 .videoDim    = {614, 1},
+                                                 .cbcrOffset  = 614,
+                                                 .bufferSize  = 4096,
+                                             })
+                        .valid);
 
         // videoDim > resolvedDim is clamped
         const auto clamped = resolveYuv420FrameLayout({
