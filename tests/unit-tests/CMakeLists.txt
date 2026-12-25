@@ -58,6 +58,8 @@ set(GAME_SOURCE
     Source/core/math/FastRNGTests.cpp
     Source/core/math/MathUtilTests.cpp
 
+    Source/core/media/MediaEngineTests.cpp
+
     Source/core/network/UriTests.cpp
 
     Source/core/platform/FileUtilsTests.cpp

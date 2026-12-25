@@ -26,6 +26,9 @@
 #if defined(__ANDROID__)
 #    include "MediaEngine.h"
 
+#    include <atomic>
+#    include <mutex>
+
 namespace ax
 {
 
@@ -80,9 +83,11 @@ private:
     yasio::byte_buffer _frameBuffer1;  // for write
     yasio::byte_buffer _frameBuffer2;  // for read
     mutable std::mutex _frameBuffer1Mtx;
+    uint32_t _metaVersion{1};
+    uint32_t _lastLoggedSkipVersion{0};  // render thread only
 
-    double _currentTime{};
-    double _duration{};
+    std::atomic<double> _currentTime{0.0};
+    std::atomic<double> _duration{0.0};
 };
 
 struct AndroidMediaEngineFactory : public MediaEngineFactory

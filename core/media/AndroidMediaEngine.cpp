@@ -58,15 +58,17 @@ JNIEXPORT void JNICALL Java_dev_axmol_lib_AxmolMediaEngine_nativeStoreLastVideoS
                                                                                       jclass,
                                                                                       jlong pME,
                                                                                       jobject sampleBuffer,
+                                                                                      int sampleOffset,
                                                                                       int sampleLen)
 {
     auto mediaEngine = (ax::AndroidMediaEngine*)((uintptr_t)pME);
-    if (!mediaEngine)
+    if (!mediaEngine || !sampleBuffer || sampleOffset < 0 || sampleLen <= 0)
         return;
 
-    auto sampleData = static_cast<uint8_t*>(env->GetDirectBufferAddress(sampleBuffer));
-
-    mediaEngine->_storeLastVideoSample(sampleData, sampleLen);
+    const jlong capacity = env->GetDirectBufferCapacity(sampleBuffer);
+    auto sampleData      = static_cast<uint8_t*>(env->GetDirectBufferAddress(sampleBuffer));
+    if (sampleData != nullptr && capacity >= static_cast<jlong>(sampleOffset) + sampleLen)
+        mediaEngine->_storeLastVideoSample(sampleData + sampleOffset, static_cast<size_t>(sampleLen));
 }
 
 JNIEXPORT void JNICALL Java_dev_axmol_lib_AxmolMediaEngine_nativeStoreDuration(JNIEnv* env,
@@ -171,15 +173,34 @@ bool AndroidMediaEngine::transferVideoFrame()
         if (!_frameBuffer1.empty())
         {
             _frameBuffer2.swap(_frameBuffer1);
-            lck.unlock();  // unlock immidiately before invoke user callback (maybe upload buffer to GPU)
+            auto& buffer           = _frameBuffer2;
+            const auto outputDim   = _outputDim;
+            const auto videoDim    = _videoDim;
+            const auto cbcrOffset  = _cbcrOffset;
+            const auto rotation    = _videoRotation;
+            const auto pf          = static_cast<ax::MEVideoPixelFormat>(_videoPF);
+            const auto metaVersion = _metaVersion;
+            lck.unlock();  // unlock immediately before invoking user callback (maybe upload buffer to GPU)
 
-            auto& buffer = _frameBuffer2;
+            const auto layout = resolveYuv420FrameLayout({pf, outputDim, videoDim, cbcrOffset, buffer.size()});
+            if (!layout.valid)
+            {
+                if (_lastLoggedSkipVersion != metaVersion)
+                {
+                    _lastLoggedSkipVersion = metaVersion;
+                    AXLOGW(
+                        "AndroidMediaEngine: skipping video frame (pf={}, bufferSize={}, outputDim={}x{}, "
+                        "videoDim={}x{}, cbcrOffset={}, required={})",
+                        static_cast<int>(pf), buffer.size(), outputDim.x, outputDim.y, videoDim.x, videoDim.y,
+                        cbcrOffset, layout.requiredBytes);
+                }
+                buffer.clear();
+                return false;
+            }
 
-            ax::MEVideoFrame frame{buffer.data(), buffer.data() + _cbcrOffset, buffer.size(),
-                                   ax::MEVideoPixelDesc{static_cast<ax::MEVideoPixelFormat>(_videoPF), _outputDim},
-                                   _videoDim};
-            frame._vpd._rotation = _videoRotation;
-            assert(static_cast<int>(frame._dataLen) >= frame._vpd._dim.x * frame._vpd._dim.y * 3 / 2);
+            ax::MEVideoFrame frame{buffer.data(), buffer.data() + cbcrOffset, buffer.size(),
+                                   ax::MEVideoPixelDesc{pf, layout.resolvedDim}, layout.resolvedVideoDim};
+            frame._vpd._rotation = rotation;
             _onVideoFrame(frame);
             _frameBuffer2.clear();
             return true;
@@ -196,11 +217,13 @@ void AndroidMediaEngine::_storeVideoMeta(int outputX,
                                          int rotation,
                                          int videoPF)
 {
+    std::lock_guard<std::mutex> lock(_frameBuffer1Mtx);
     _outputDim.set(outputX, outputY);
     _videoDim.set(videoX, videoY);
     _cbcrOffset    = cbcrOffset;
     _videoRotation = rotation;
     _videoPF       = videoPF;
+    ++_metaVersion;
 }
 
 void AndroidMediaEngine::_storeLastVideoSample(const uint8_t* buf, size_t len)

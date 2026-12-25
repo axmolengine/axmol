@@ -177,6 +177,25 @@ struct MEVideoFrame
 #endif
 };
 
+struct MEYuv420LayoutInput
+{
+    MEVideoPixelFormat pixelFormat{MEVideoPixelFormat::INVALID};
+    MEIntPoint outputDim;  // nominal (stride, rawHeight)
+    MEIntPoint videoDim;   // cropped display size (videoX, videoY)
+    int cbcrOffset{0};     // nominal stride * sliceHeight
+    size_t bufferSize{0};  // actual decoded sample byte count
+};
+
+struct MEYuv420LayoutResult
+{
+    bool valid{false};
+    MEIntPoint resolvedDim;       // texture upload (width, height)
+    MEIntPoint resolvedVideoDim;  // display crop size clamped to resolvedDim
+    int64_t requiredBytes{0};     // minimum bytes required for the resolved (or nominal) layout
+};
+
+MEYuv420LayoutResult resolveYuv420FrameLayout(const MEYuv420LayoutInput& input);
+
 //
 // redisigned corss-platform MediaEngine, inspired from microsoft media foundation: IMFMediaEngine
 //
