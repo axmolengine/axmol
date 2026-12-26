@@ -23,8 +23,29 @@ if(WASM)
     set(AX_WASM_ASSETS_LINKER_FLAG "--embed-file" CACHE STRING "" FORCE)
   endif()
 
+  # option: AX_WASM_ASSETS_LZ4
+  option(AX_WASM_ASSETS_LZ4 "Compress the preloaded assets .data package with LZ4" OFF)
+
+  if(AX_WASM_ASSETS_LZ4 AND NOT AX_WASM_ASSETS_PRELOAD_FILE)
+    message(FATAL_ERROR "AX_WASM_ASSETS_LZ4=ON requires AX_WASM_ASSETS_PRELOAD_FILE=ON, because --embed-file doesn't produce a .data package to compress")
+  endif()
+
+  # option: AX_WASM_ASSETS_MAX_CHUNK_MB
+  option(AX_WASM_ASSETS_MAX_CHUNK_MB "Split the preloaded .data package into chunks no larger than this size in MB, 0 to disable" 0)
+
+  if(AX_WASM_ASSETS_MAX_CHUNK_MB GREATER 0 AND NOT AX_WASM_ASSETS_PRELOAD_FILE)
+    message(FATAL_ERROR "AX_WASM_ASSETS_MAX_CHUNK_MB requires AX_WASM_ASSETS_PRELOAD_FILE=ON, because --embed-file doesn't produce a .data package to split")
+  endif()
+
   # option: AX_WASM_GENERATE_SYMBOL_FILE
   option(AX_WASM_GENERATE_SYMBOL_FILE "Symbols file for WASM is generated" OFF)
+
+  # Emscripten's -Oz shrinks the wasm output much further than -Os, both at compile time and
+  # at link time where the opt level drives binaryen wasm-opt, so use -Oz for MinSizeRel.
+  foreach(_ax_lang C CXX)
+    string(REPLACE "-Os" "-Oz" _ax_minsizerel_flags "${CMAKE_${_ax_lang}_FLAGS_MINSIZEREL}")
+    set(CMAKE_${_ax_lang}_FLAGS_MINSIZEREL "${_ax_minsizerel_flags}" CACHE STRING "" FORCE)
+  endforeach()
 endif()
 
 # copy resource `FILES` and `FOLDERS` to TARGET_FILE_DIR/Resources
@@ -664,6 +685,26 @@ macro(ax_setup_app_props app_name)
       "SHELL:--shell-file \"${AX_WASM_SHELL_FILE}\""
       --use-preload-cache
     )
+
+    if(AX_WASM_ASSETS_LZ4)
+      # compress the .data package with LZ4, the assets are decompressed on demand at runtime
+      # refer to: https://emscripten.org/docs/tools_reference/settings_reference.html#lz4
+      target_link_options(${app_name} PRIVATE -sLZ4=1)
+    endif()
+
+    if(AX_WASM_ASSETS_MAX_CHUNK_MB GREATER 0)
+      # emscripten's file_packager splits the .data package into chunks of at most
+      # AX_WASM_ASSETS_MAX_CHUNK_MB MB, e.g. to fit the 25 MiB per-file limit of Cloudflare Pages.
+      # The packager reads the chunk size from the EM_FILE_PACKAGER_MAX_CHUNK_SIZE_MB environment
+      # variable, so run the link step through a `cmake -E env` launcher, keeping any launcher
+      # the project has already set for this target.
+      set(_ax_chunk_launcher "${CMAKE_COMMAND};-E;env;EM_FILE_PACKAGER_MAX_CHUNK_SIZE_MB=${AX_WASM_ASSETS_MAX_CHUNK_MB}")
+      get_property(_ax_launcher TARGET ${app_name} PROPERTY CXX_LINKER_LAUNCHER)
+      if(_ax_launcher)
+        list(APPEND _ax_chunk_launcher ${_ax_launcher})
+      endif()
+      set_property(TARGET ${app_name} PROPERTY CXX_LINKER_LAUNCHER "${_ax_chunk_launcher}")
+    endif()
 
     # target_link_options(${app_name} PRIVATE "-sSEPARATE_DWARF_URL=http://127.0.0.1:6931/${app_name}.debug.wasm")
     # target_link_options(${app_name} PRIVATE "-gseparate-dwarf=${CMAKE_BINARY_DIR}/bin/${app_name}/${app_name}.debug.wasm")
