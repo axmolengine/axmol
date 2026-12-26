@@ -250,15 +250,19 @@ void SamplerRegistry::createBuiltinSamplers()
         d.anisotropy = 0xF;
 
         d.sAddressMode = SamplerAddressMode::CLAMP;
+        d.tAddressMode = SamplerAddressMode::CLAMP;
         registerBuiltinSampler(SamplerPreset::AnisoClamp, d);
 
         d.sAddressMode = SamplerAddressMode::REPEAT;
+        d.tAddressMode = SamplerAddressMode::REPEAT;
         registerBuiltinSampler(SamplerPreset::AnisoWrap, d);
 
         d.sAddressMode = SamplerAddressMode::MIRROR;
+        d.tAddressMode = SamplerAddressMode::MIRROR;
         registerBuiltinSampler(SamplerPreset::AnisoMirror, d);
 
         d.sAddressMode = SamplerAddressMode::BORDER;
+        d.tAddressMode = SamplerAddressMode::BORDER;
         registerBuiltinSampler(SamplerPreset::AnisoBorder, d);
     }
 
@@ -271,15 +275,19 @@ void SamplerRegistry::createBuiltinSamplers()
         d.compareFunc = CompareFunc::LESS;
 
         d.sAddressMode = SamplerAddressMode::CLAMP;
+        d.tAddressMode = SamplerAddressMode::CLAMP;
         registerBuiltinSampler(SamplerPreset::ShadowCmpClamp, d);
 
         d.sAddressMode = SamplerAddressMode::REPEAT;
+        d.tAddressMode = SamplerAddressMode::REPEAT;
         registerBuiltinSampler(SamplerPreset::ShadowCmpWrap, d);
 
         d.sAddressMode = SamplerAddressMode::MIRROR;
+        d.tAddressMode = SamplerAddressMode::MIRROR;
         registerBuiltinSampler(SamplerPreset::ShadowCmpMirror, d);
 
         d.sAddressMode = SamplerAddressMode::BORDER;
+        d.tAddressMode = SamplerAddressMode::BORDER;
         registerBuiltinSampler(SamplerPreset::ShadowCmpBorder, d);
     }
 

@@ -23,7 +23,7 @@
   - AX_ENABLE_EXT_ASSETMANAGER: the assetmanager extension, default: `TRUE`
   - AX_ENABLE_EXT_COCOSTUDIO: the cocosstudio extension for load .csb: `TRUE`
   - AX_ENABLE_EXT_DRAGONBONES: the dragonbones extension: `TRUE`
-  - AX_ENABLE_EXT_EFFEKSEER: the effekseer extension, default: `FALSE` 
+  - AX_ENABLE_EXT_EFFEKSEER: the effekseer extension, default: `TRUE`
   - AX_ENABLE_EXT_FAIRYGUI: the fairygui extension, default: `TRUE`
   - AX_ENABLE_EXT_GUI: the traditional GUI extension, default: `TRUE`
   - AX_ENABLE_EXT_IMGUI: the imgui extension, support macos,win,linux,android, default: `TRUE` 
@@ -49,6 +49,9 @@
      - `auto`: Use cmake to detect host processor count
 default is: `navigator.hardwareConcurrency`
 - AX_WASM_ASSETS_PRELOAD_FILE: Whether enable to bundle the assets to a .data file and preload them into an IndexedDB cache at first launch (`--preload-file`), otherwise bundle them into the wasm file itself and don't use the IndexedDB at all (`--embed-file`)", default `TRUE`
+- AX_WASM_ASSETS_LZ4: Whether compress the preloaded assets .data package with LZ4 (`-sLZ4=1`), the assets are then decompressed on demand at runtime, default `FALSE`. Requires `AX_WASM_ASSETS_PRELOAD_FILE=ON`, note the compressed assets are read-only and can't be used with preload plugins
+- AX_WASM_ASSETS_MAX_CHUNK_MB: Split the preloaded assets .data package into chunks no larger than this size in MB, `0` to disable, default `0`. Requires `AX_WASM_ASSETS_PRELOAD_FILE=ON`. The chunks are named `<app>.data`, `<app>_1.data`, `<app>_2.data`…, each is fetched and cached in IndexedDB independently, and they are all mounted at startup. Useful for hosting with a per-file size limit, e.g. set it to `20` for the 25 MiB per-file limit of Cloudflare Pages. Note the limit is checked against the uncompressed file sizes, and the build fails if a single asset file is larger than the limit
+- wasm `MinSizeRel` (`axmol -O1`): uses `-Oz` instead of CMake's default `-Os`, because `-Oz` shrinks the wasm output much further (both the clang compile and the binaryen `wasm-opt` pass at link time)
 - AX_WASM_ENABLE_DEVTOOLS: whether enable web devtools aka `pause`, `resume`, `step` buttons in webpage, default: `TRUE`
 - AX_WASM_GENERATE_SYMBOL_FILE: Generate a symbol file for the built wasm file, default `FALSE`
 - AX_WASM_INITIAL_MEMORY: set the wasm initial memory size, default `1024MB`
