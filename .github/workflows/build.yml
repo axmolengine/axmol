@@ -245,9 +245,17 @@ jobs:
     steps:
     - uses: actions/checkout@v7
 
-    - name: Build
+    - name: Build cpp-tests & fairygui-tests
       shell: pwsh
-      run: ./tools/cmdline/axmol -p wasm -O3 -xc '-DAX_ENABLE_EXT_EFFEKSEER=ON,-DAX_ENABLE_EXT_SVG=ON,-DAX_WASM_THREADS=8,-DAX_ENABLE_VR=ON' -j2 -t 'cpp-tests,fairygui-tests,lua-tests'
+      # -O3 keeps the demos fast; -DAX_WASM_ASSETS_LZ4 compresses the preloaded assets and
+      # -DAX_WASM_ASSETS_MAX_CHUNK_MB splits the .data package into chunks no larger than 20 MB
+      # to fit the 25 MiB per-file limit of Cloudflare Pages
+      run: ./tools/cmdline/axmol -p wasm -O3 -xc '-DAX_ENABLE_EXT_SVG=ON,-DAX_WASM_THREADS=8,-DAX_ENABLE_VR=ON,-DAX_WASM_ASSETS_LZ4=ON,-DAX_WASM_ASSETS_MAX_CHUNK_MB=20' -j2 -t 'cpp-tests,fairygui-tests'
+    - name: Build lua-tests
+      shell: pwsh
+      # lua-tests is the only target whose wasm exceeds the limit at -O3, build it with -O1
+      # (MinSizeRel -> -Oz) instead, the cpp-tests/fairygui-tests outputs of the previous step are kept
+      run: ./tools/cmdline/axmol -p wasm -O1 -xc '-DAX_ENABLE_EXT_SVG=ON,-DAX_WASM_THREADS=8,-DAX_ENABLE_VR=ON,-DAX_WASM_ASSETS_LZ4=ON,-DAX_WASM_ASSETS_MAX_CHUNK_MB=20' -j2 -t 'lua-tests'
     - uses: actions/upload-artifact@v6
       with:
         name: wasm
@@ -261,4 +269,4 @@ jobs:
 
     - name: Build
       shell: pwsh
-      run: ./tools/cmdline/axmol -p wasm64 -xc '-DAX_ENABLE_EXT_EFFEKSEER=ON,-DAX_WASM_THREADS=8' -j2 -t 'cpp-tests,fairygui-tests,lua-tests'
+      run: ./tools/cmdline/axmol -p wasm64 -xc '-DAX_WASM_THREADS=8' -j2 -t 'cpp-tests,fairygui-tests,lua-tests'
