@@ -111,4 +111,37 @@ private:
     ax::Rect _visibleRect;
 };
 
+class VideoPlayerNonAlignedSizeTest : public UIScene
+{
+public:
+    CREATE_FUNC(VideoPlayerNonAlignedSizeTest);
+
+    bool init() override;
+    void onEnter() override;
+    void onExit() override;
+    void update(float dt) override;
+
+    void menuPlay614x818H264Callback(ax::Object* sender);
+    void menuPlay640x818H264Callback(ax::Object* sender);
+    void menuPlay614x818H265Callback(ax::Object* sender);
+    void menuPlay1280x720BaselineCallback(ax::Object* sender);
+    void menuToggleStressSwitchCallback(ax::Object* sender);
+
+    void videoEventCallback(ax::Object* sender, ax::ui::VideoPlayer::EventType eventType);
+
+private:
+    void playSource(std::string_view relativePath);
+    void updateStatusLabel();
+
+    ax::ui::VideoPlayer* _videoPlayer{nullptr};
+    ax::Label* _videoStateLabel{nullptr};
+    ax::Label* _sourceLabel{nullptr};
+    ax::MenuItemFont* _stressSwitchItem{nullptr};
+    ax::Rect _visibleRect;
+    std::string _lastEventName{"IDLE"};
+    float _statusRefreshAccum{0.0f};
+    bool _stressSwitchEnabled{false};
+    size_t _stressIndex{0};
+};
+
 #endif  // __tests__VideoPlayerTest__

@@ -60,6 +60,8 @@ set(GAME_SOURCE
     Source/axmol/math/FastRNGTests.cpp
     Source/axmol/math/MathUtilTests.cpp
 
+    Source/axmol/media/MediaEngineTests.cpp
+
     Source/axmol/network/UriTests.cpp
 
     Source/axmol/physics/3d/Rigidbody3DTests.cpp

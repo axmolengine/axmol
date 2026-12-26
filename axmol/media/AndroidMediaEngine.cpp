@@ -54,16 +54,18 @@ JNIEXPORT void JNICALL Java_dev_axmol_lib_AxmolMediaPlayer_nativeProcessVideoFra
                                                                                    jclass,
                                                                                    jlong pME,
                                                                                    jobject sampleBuffer,
+                                                                                   int sampleOffset,
                                                                                    int sampleLen,
                                                                                    jlong presentationTimeUs)
 {
     auto mediaEngine = (ax::AndroidMediaEngine*)((uintptr_t)pME);
-    if (!mediaEngine)
+    if (!mediaEngine || !sampleBuffer || sampleOffset < 0 || sampleLen <= 0)
         return;
 
-    auto sampleData = static_cast<uint8_t*>(env->GetDirectBufferAddress(sampleBuffer));
-    if (sampleData)
-        mediaEngine->_processVideoFrame(sampleData, sampleLen, presentationTimeUs);
+    const jlong capacity = env->GetDirectBufferCapacity(sampleBuffer);
+    auto sampleData      = static_cast<uint8_t*>(env->GetDirectBufferAddress(sampleBuffer));
+    if (sampleData != nullptr && capacity >= static_cast<jlong>(sampleOffset) + sampleLen)
+        mediaEngine->_processVideoFrame(sampleData + sampleOffset, static_cast<size_t>(sampleLen), presentationTimeUs);
 }
 }
 
@@ -158,26 +160,34 @@ bool AndroidMediaEngine::transferVideoFrame()
         if (!_frameBuffer1.empty())
         {
             _frameBuffer2.swap(_frameBuffer1);
-            auto& buffer          = _frameBuffer2;
-            const auto cbcrOffset = _cbcrOffset;
-            ax::MEVideoFrame frame{buffer.data(), nullptr, buffer.size(),
-                                   ax::MEVideoPixelDesc{static_cast<ax::MEVideoPixelFormat>(_videoPF), _outputDim},
-                                   _videoDim};
-            frame._vpd._rotation = _videoRotation;
+            auto& buffer           = _frameBuffer2;
+            const auto outputDim   = _outputDim;
+            const auto videoDim    = _videoDim;
+            const auto cbcrOffset  = _cbcrOffset;
+            const auto rotation    = _videoRotation;
+            const auto pf          = static_cast<ax::MEVideoPixelFormat>(_videoPF);
+            const auto metaVersion = _metaVersion;
             lck.unlock();  // Upload without holding the producer lock.
 
-            const auto [width, height] = frame._vpd._dim;
-            const int64_t yBytes       = int64_t{width} * height;
-            const int64_t chromaPlane  = int64_t{width / 2} * (height / 2);
-            // VideoPlayer starts I420's V plane at CbCr + yBytes/4; NV12 reads interleaved UV.
-            const auto uvBytes  = chromaPlane + (frame._vpd._PF == MEVideoPixelFormat::I420 ? yBytes / 4 : chromaPlane);
-            const auto required = std::max(yBytes, cbcrOffset + uvBytes);
-            if (width < 2 || height < 2 || cbcrOffset < 0 || int64_t(buffer.size()) < required)
+            const auto layout = resolveYuv420FrameLayout({pf, outputDim, videoDim, cbcrOffset, buffer.size()});
+            if (!layout.valid)
             {
+                if (_lastLoggedSkipVersion != metaVersion)
+                {
+                    _lastLoggedSkipVersion = metaVersion;
+                    AXLOGW(
+                        "AndroidMediaEngine: skipping video frame (pf={}, bufferSize={}, outputDim={}x{}, "
+                        "videoDim={}x{}, cbcrOffset={}, required={})",
+                        static_cast<int>(pf), buffer.size(), outputDim.x, outputDim.y, videoDim.x, videoDim.y,
+                        cbcrOffset, layout.requiredBytes);
+                }
                 buffer.clear();
                 return false;
             }
-            frame._cbcrDataPointer = buffer.data() + cbcrOffset;
+
+            ax::MEVideoFrame frame{buffer.data(), buffer.data() + cbcrOffset, buffer.size(),
+                                   ax::MEVideoPixelDesc{pf, layout.resolvedDim}, layout.resolvedVideoDim};
+            frame._vpd._rotation = rotation;
             _onVideoFrame(frame);
             _frameBuffer2.clear();
             return true;
@@ -200,6 +210,7 @@ void AndroidMediaEngine::_setVideoMeta(int outputX,
     _cbcrOffset    = cbcrOffset;
     _videoRotation = rotation;
     _videoPF       = videoPF;
+    ++_metaVersion;
 }
 
 void AndroidMediaEngine::_processVideoFrame(const uint8_t* sampleData, size_t sampleLen, int64_t presentationTimeUs)
