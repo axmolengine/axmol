@@ -212,7 +212,8 @@ public:
     const MotionStatus& getMotionStatus() const { return _motionStatus; }
 
     /**
-     * Sets the speed of the vibration motors. They keep running until the speed is set to 0 or the controller is removed.
+     * Sets the speed of the vibration motors. They keep running until the speed is set to 0 or the controller is
+     * removed.
      *
      * Currently this is supported on Windows by Xbox compatible controllers, DualShock 4 and DualSense. On UWP the
      * PlayStation controllers need the same device capability as the motion sensors.

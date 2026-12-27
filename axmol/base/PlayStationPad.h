@@ -10,7 +10,7 @@ SPDX-License-Identifier: MIT
 
 #include "axmol/base/Controller.h"
 
-#include <cstdint>
+#include <stdint.h>
 #include <span>
 #include <vector>
 

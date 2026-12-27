@@ -13,8 +13,8 @@ SPDX-License-Identifier: MIT
 #include "axmol/base/Controller.h"
 
 #if (AX_TARGET_PLATFORM == AX_PLATFORM_LINUX || AX_TARGET_PLATFORM == AX_PLATFORM_WIN32)
-#    include <cstdio>
-#    include <cstring>
+#    include <stdio.h>
+#    include <string.h>
 #    include <functional>
 #    include "axmol/base/Macros.h"
 #    include "axmol/base/Director.h"
@@ -4259,10 +4259,10 @@ public:
 
 #    if defined(_WIN32)
         // GLFW GUID of USB and Bluetooth devices: 03000000 vvvv 0000 pppp ..., the IDs are little-endian
-        if (const char* guid = glfwGetJoystickGUID(deviceId); guid && std::strlen(guid) == 32)
+        if (const char* guid = glfwGetJoystickGUID(deviceId); guid && strlen(guid) == 32)
         {
             unsigned int vendorLow, vendorHigh, productLow, productHigh;
-            if (std::sscanf(guid, "03000000%2x%2x0000%2x%2x", &vendorLow, &vendorHigh, &productLow, &productHigh) == 4)
+            if (sscanf(guid, "03000000%2x%2x0000%2x%2x", &vendorLow, &vendorHigh, &productLow, &productHigh) == 4)
             {
                 controller->_vendorId  = static_cast<uint16_t>(vendorLow | vendorHigh << 8);
                 controller->_productId = static_cast<uint16_t>(productLow | productHigh << 8);
@@ -4270,7 +4270,7 @@ public:
         }
 
         // GLFW does not tell the user index of XInput controllers, but it connects them in ascending order.
-        if (const char* guid = glfwGetJoystickGUID(deviceId); guid && std::strncmp(guid, "78696e707574", 12) == 0)
+        if (const char* guid = glfwGetJoystickGUID(deviceId); guid && strncmp(guid, "78696e707574", 12) == 0)
         {
             for (int index = 0; index < XUSER_MAX_COUNT && controller->_xinputIndex < 0; ++index)
             {

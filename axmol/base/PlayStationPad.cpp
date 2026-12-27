@@ -8,7 +8,7 @@ SPDX-License-Identifier: MIT
 
 #include "axmol/base/PlayStationPad.h"
 
-#include <cstdlib>
+#include <cmath>
 
 namespace ax::PlayStationPad
 {

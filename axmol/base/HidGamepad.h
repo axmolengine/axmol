@@ -11,7 +11,7 @@ SPDX-License-Identifier: MIT
 #include "axmol/base/Controller.h"
 
 #include <chrono>
-#include <cstdint>
+#include <stdint.h>
 #include <memory>
 
 namespace ax
