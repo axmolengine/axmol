@@ -43,8 +43,16 @@ bool GameControllerTest::init()
     _statusLabel->setPosition(size.width * 0.5f, size.height * 0.45f);
     addChild(_statusLabel);
 
-    auto listener            = ControllerEventListener::create();
-    listener->onConnected    = [this](ControllerEvent* event) { setLastEvent("connected", event); };
+    _motionNode = DrawNode::create();
+    _motionNode->setPosition(size.width * 0.85f, size.height * 0.45f);
+    addChild(_motionNode);
+
+    auto listener         = ControllerEventListener::create();
+    listener->onConnected = [this](ControllerEvent* event) {
+        event->getController()->setMotionEnabled(true);
+        setLastEvent("connected", event);
+    };
+    listener->onMotionEvent  = [this](ControllerEvent* event) { onMotion(event->getController()); };
     listener->onDisconnected = [this](ControllerEvent* event) { setLastEvent("disconnected", event); };
     listener->onKeyDown      = [this](ControllerEvent* event) {
         ++_keyDownCount;
@@ -55,6 +63,15 @@ bool GameControllerTest::init()
         setLastEvent("key up", event);
     };
     listener->onKeyRepeat = [this](ControllerEvent*) { ++_keyRepeatCount; };
+    listener->onAxisEvent = [](ControllerEvent* event) {
+        const int key = event->getKeyCode();
+        if (key != Controller::AXIS_LEFT_TRIGGER && key != Controller::AXIS_RIGHT_TRIGGER)
+            return;
+        // negative values of the triggers are ignored
+        auto controller = event->getController();
+        controller->setVibration(controller->getKeyStatus(Controller::AXIS_LEFT_TRIGGER).value,
+                                 controller->getKeyStatus(Controller::AXIS_RIGHT_TRIGGER).value);
+    };
     _eventDispatcher->addEventListenerWithSceneGraphPriority(listener, this);
 
     return true;
@@ -84,6 +101,67 @@ void GameControllerTest::setLastEvent(std::string_view name, ControllerEvent* ev
     _lastEvent = fmt::format("{} {} (id {})", name, key, event->getController()->getDeviceId());
 }
 
+void GameControllerTest::onMotion(Controller* controller)
+{
+    for (auto&& other : Controller::getAllController())
+    {
+        if (other->isMotionEnabled())
+        {
+            if (other != controller)
+                return;
+            break;
+        }
+    }
+
+    const auto& [gyro, accel] = controller->getMotionStatus();
+    ++_motionCount;
+
+    // integrate the rotation, the axes are relative to the controller
+    const float speed = gyro.length();
+    if (speed > 0.0f)
+        _orientation *= Quat(gyro / speed, AX_DEGREES_TO_RADIANS(speed) * _director->getDeltaTime());
+
+    // Gravity shows where up is, so slowly correct the drift with it.
+    Vec3 up = _orientation * accel;
+    if (std::abs(up.length() - 1.0f) < 0.1f)
+    {
+        up.normalize();
+        Vec3 axis;
+        Vec3::cross(up, Vec3::yAxis, &axis);
+        const float sine = axis.length();
+        if (sine > 0.0001f)
+        {
+            const float angle = std::atan2(sine, up.dot(Vec3::yAxis));
+            _orientation      = Quat(axis / sine, angle * (_motionCount == 1 ? 1.0f : 0.02f)) * _orientation;
+        }
+    }
+    _orientation.normalize();
+    drawMotion();
+}
+
+void GameControllerTest::drawMotion()
+{
+    // a box with the proportions of a controller, seen from behind and above it
+    const Quat view(Vec3::xAxis, AX_DEGREES_TO_RADIANS(35.0f));
+    Vec2 corners[8];
+    for (int i = 0; i < 8; ++i)
+    {
+        const Vec3 corner(i & 1 ? 40.0f : -40.0f, i & 2 ? 8.0f : -8.0f, i & 4 ? 25.0f : -25.0f);
+        const Vec3 position = view * (_orientation * corner);
+        corners[i].set(position.x, position.y);
+    }
+
+    _motionNode->clear();
+    for (int i = 0; i < 8; ++i)
+    {
+        for (int bit : {1, 2, 4})
+        {
+            if (!(i & bit))  // the edges at the player's side are green
+                _motionNode->drawLine(corners[i], corners[i | bit], (i & 4) ? Color::green : Color::white);
+        }
+    }
+}
+
 void GameControllerTest::update(float /*dt*/)
 {
     std::string text =
@@ -104,6 +182,12 @@ void GameControllerTest::update(float /*dt*/)
             if (controller->getKeyStatus(code).isPressed)
                 text += fmt::format(" {}", label);
         }
+        if (controller->isMotionEnabled())
+        {
+            const auto& [gyro, accel] = controller->getMotionStatus();
+            text += fmt::format("\nGyro: {:.0f}, {:.0f}, {:.0f} deg/s  Accel: {:.2f}, {:.2f}, {:.2f} g", gyro.x, gyro.y,
+                                gyro.z, accel.x, accel.y, accel.z);
+        }
         text += "\n";
     }
 
@@ -117,7 +201,7 @@ std::string GameControllerTest::title() const
 
 std::string GameControllerTest::subtitle() const
 {
-    return "Connect a controller and press its buttons";
+    return "Connect a controller and press its buttons, the triggers make it vibrate";
 }
 
 #endif

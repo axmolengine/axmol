@@ -30,6 +30,8 @@
      defined(_WIN32) /* win32 & winuwp */ || AX_TARGET_PLATFORM == AX_PLATFORM_WASM)
 
 #    include "axmol/platform/PlatformMacros.h"
+#    include "axmol/math/Vec3.h"
+#    include <memory>
 #    include <string>
 #    include <vector>
 #    include <unordered_map>
@@ -41,6 +43,7 @@ class ControllerImpl;
 class ControllerEventListener;
 class ControllerEvent;
 class EventDispatcher;
+class HidGamepad;
 
 /**
  * @addtogroup base
@@ -113,6 +116,19 @@ public:
         bool isAnalog;
     } KeyStatus;
 
+    /**
+     * @struct MotionStatus
+     * The motion sensor values of a controller. The axes are relative to the controller lying flat on a table: x points
+     * to the right, y up and z towards the player.
+     */
+    struct MotionStatus
+    {
+        /** Rotation speed around each axis in degrees per second, counterclockwise when looking against the axis. */
+        Vec3 gyro;
+        /** Acceleration in g including gravity, so it is (0, 1, 0) for a controller lying on a table. */
+        Vec3 acceleration;
+    };
+
     static const int TAG_UNSET = -1;
 
     /**
@@ -171,6 +187,43 @@ public:
     const KeyStatus& getKeyStatus(int keyCode);
 
     /**
+     * Whether the motion sensors of this controller can be used. Currently these are the PlayStation controllers
+     * DualShock 4 and DualSense on Windows.
+     */
+    bool isMotionSupported() const;
+
+    /**
+     * Turns reading the motion sensors on or off, it is off by default.
+     *
+     * If it is on, ControllerEventListener::onMotionEvent is called in each frame with new values.
+     *
+     * @warning UWP apps need the device capability "humaninterfacedevice" in the Package.appxmanifest, see cpp-tests.
+     *
+     * @return True on success, false if the controller has no supported motion sensors or can't be opened. On UWP the
+     * controller is opened in the background, errors are only logged there.
+     */
+    bool setMotionEnabled(bool enabled);
+
+    bool isMotionEnabled() const { return _isMotionEnabled; }
+
+    /**
+     * Gets the last values of the motion sensors, which are zero until the first ones have been received.
+     */
+    const MotionStatus& getMotionStatus() const { return _motionStatus; }
+
+    /**
+     * Sets the speed of the vibration motors. They keep running until the speed is set to 0 or the controller is removed.
+     *
+     * Currently this is supported on Windows by Xbox compatible controllers, DualShock 4 and DualSense. On UWP the
+     * PlayStation controllers need the same device capability as the motion sensors.
+     *
+     * @param left  Speed of the left motor from 0 to 1, usually the strong one with a low frequency.
+     * @param right Speed of the right motor from 0 to 1, usually the weak one with a high frequency.
+     * @return True on success, false if the controller does not support it.
+     */
+    bool setVibration(float left, float right);
+
+    /**
      * Activate receives key event from external key. e.g. back,menu.
      * Controller receives only standard key which contained within enum Key by default.
      *
@@ -207,6 +260,9 @@ private:
     void onButtonEvent(int keyCode, bool isPressed, float value, bool isAnalog);
     void onAxisEvent(int axisCode, float value, bool isAnalog);
     void registerListeners();
+    void pollHid();
+    bool openHid();
+    bool setSystemVibration(float left, float right);
 
     std::unordered_map<int, KeyStatus> _allKeyStatus;
     std::unordered_map<int, KeyStatus> _allKeyPrevStatus;
@@ -215,6 +271,18 @@ private:
     int _deviceId;
 
     int _controllerTag;
+
+    // USB IDs, 0 if unknown
+    uint16_t _vendorId  = 0;
+    uint16_t _productId = 0;
+
+    bool _isMotionEnabled = false;
+    MotionStatus _motionStatus;
+
+    float _leftVibration  = 0.0f;
+    float _rightVibration = 0.0f;
+
+    std::shared_ptr<HidGamepad> _hidGamepad;
 
     ControllerImpl* _impl;
 
@@ -239,6 +307,9 @@ private:
 
     std::unordered_map<int, int> _buttonInputMap;
     std::unordered_map<int, int> _axisInputMap;
+
+    // XInput user index, -1 for other controllers
+    int _xinputIndex = -1;
 #    endif
 
     friend class ControllerImpl;

@@ -7,8 +7,11 @@ macro(ax_depend)
 
     if(WINRT)
       list(APPEND PLATFORM_SPECIFIC_LIBS windowscodecs Advapi32 runtimeobject Dwrite)
-    elseif(AX_ENABLE_GL)
-      list(APPEND PLATFORM_SPECIFIC_LIBS opengl32)
+    else()
+      list(APPEND PLATFORM_SPECIFIC_LIBS hid cfgmgr32 xinput)
+      if(AX_ENABLE_GL)
+        list(APPEND PLATFORM_SPECIFIC_LIBS opengl32)
+      endif()
     endif()
   elseif(LINUX)
     # need review those libs: X11 Xi Xrandr Xxf86vm Xinerama Xcursor rt m

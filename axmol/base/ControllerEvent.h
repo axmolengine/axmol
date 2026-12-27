@@ -38,6 +38,7 @@ public:
         CONNECTION,
         BUTTON_STATUS_CHANGED,
         AXIS_STATUS_CHANGED,
+        MOTION_STATUS_CHANGED,
     };
 
     /** Create a ControllerEvent with controller event type, controller and key code.

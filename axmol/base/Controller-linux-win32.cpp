@@ -13,11 +13,18 @@ SPDX-License-Identifier: MIT
 #include "axmol/base/Controller.h"
 
 #if (AX_TARGET_PLATFORM == AX_PLATFORM_LINUX || AX_TARGET_PLATFORM == AX_PLATFORM_WIN32)
+#    include <cstdio>
+#    include <cstring>
 #    include <functional>
 #    include "axmol/base/Macros.h"
 #    include "axmol/base/Director.h"
 #    include "axmol/base/Scheduler.h"
 #    include "axmol/base/ControllerEvent.h"
+#    if defined(_WIN32)
+#        include "axmol/base/PlayStationPad.h"
+#        include <Windows.h>
+#        include <Xinput.h>
+#    endif
 #    include "glfw3.h"
 
 namespace ax
@@ -4250,6 +4257,52 @@ public:
             }
         }
 
+#    if defined(_WIN32)
+        // GLFW GUID of USB and Bluetooth devices: 03000000 vvvv 0000 pppp ..., the IDs are little-endian
+        if (const char* guid = glfwGetJoystickGUID(deviceId); guid && std::strlen(guid) == 32)
+        {
+            unsigned int vendorLow, vendorHigh, productLow, productHigh;
+            if (std::sscanf(guid, "03000000%2x%2x0000%2x%2x", &vendorLow, &vendorHigh, &productLow, &productHigh) == 4)
+            {
+                controller->_vendorId  = static_cast<uint16_t>(vendorLow | vendorHigh << 8);
+                controller->_productId = static_cast<uint16_t>(productLow | productHigh << 8);
+            }
+        }
+
+        // GLFW does not tell the user index of XInput controllers, but it connects them in ascending order.
+        if (const char* guid = glfwGetJoystickGUID(deviceId); guid && std::strncmp(guid, "78696e707574", 12) == 0)
+        {
+            for (int index = 0; index < XUSER_MAX_COUNT && controller->_xinputIndex < 0; ++index)
+            {
+                XINPUT_CAPABILITIES caps;
+                if (std::none_of(Controller::s_allController.begin(), Controller::s_allController.end(),
+                                 [index](Controller* other) { return other->_xinputIndex == index; }) &&
+                    XInputGetCapabilities(index, 0, &caps) == ERROR_SUCCESS)
+                    controller->_xinputIndex = index;
+            }
+        }
+
+        if (controller->_buttonInputMap.empty() &&
+            PlayStationPad::isDualSense(controller->_vendorId, controller->_productId))
+        {
+            controller->_buttonInputMap.insert(std::begin(PlayStationPad::BUTTON_MAP),
+                                               std::end(PlayStationPad::BUTTON_MAP));
+            controller->_axisInputMap.insert(std::begin(PlayStationPad::AXIS_MAP), std::end(PlayStationPad::AXIS_MAP));
+
+            // GLFW appends the D-pad to the buttons: up, right, down, left
+            int hatCount = 0, buttonCount = 0;
+            glfwGetJoystickHats(deviceId, &hatCount);
+            glfwGetJoystickButtons(deviceId, &buttonCount);
+            if (hatCount == 1 && buttonCount > 4)
+            {
+                controller->_buttonInputMap[buttonCount - 4] = Controller::Key::BUTTON_DPAD_UP;
+                controller->_buttonInputMap[buttonCount - 3] = Controller::Key::BUTTON_DPAD_RIGHT;
+                controller->_buttonInputMap[buttonCount - 2] = Controller::Key::BUTTON_DPAD_DOWN;
+                controller->_buttonInputMap[buttonCount - 1] = Controller::Key::BUTTON_DPAD_LEFT;
+            }
+        }
+#    endif
+
 // Show a warning if the controller input profile is non-existent:
 #    ifdef _AX_DEBUG
         if (controller->_buttonInputMap.empty())
@@ -4362,6 +4415,8 @@ public:
                     }
                     ControllerImpl::onAxisEvent(deviceId, keyCode, axisArray[i], true);
                 }
+
+                controller->pollHid();
             }
         }
     }
@@ -4417,6 +4472,18 @@ void Controller::stopDiscoveryController()
 
 void Controller::registerListeners() {}
 
+bool Controller::setSystemVibration(float left, float right)
+{
+#    if defined(_WIN32)
+    if (_xinputIndex < 0)
+        return false;
+    XINPUT_VIBRATION vibration = {static_cast<WORD>(left * 65535.0f), static_cast<WORD>(right * 65535.0f)};
+    return XInputSetState(_xinputIndex, &vibration) == ERROR_SUCCESS;
+#    else
+    return false;
+#    endif
+}
+
 bool Controller::isConnected() const
 {
     // If there is a controller instance, it means that the controller is connected.
@@ -4433,6 +4500,9 @@ Controller::Controller()
 
 Controller::~Controller()
 {
+    if (!_hidGamepad)
+        setVibration(0.0f, 0.0f);
+
     delete _connectEvent;
     delete _keyEvent;
     delete _axisEvent;

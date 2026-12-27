@@ -33,6 +33,12 @@
 #    include "axmol/base/EventDispatcher.h"
 #    include "axmol/base/ControllerEvent.h"
 #    include "axmol/base/Director.h"
+#    include <algorithm>
+#    include <cmath>
+#    if defined(_WIN32)
+#        include "axmol/base/HidGamepad.h"
+#        include "axmol/base/PlayStationPad.h"
+#    endif
 
 namespace ax
 {
@@ -124,6 +130,78 @@ void Controller::onAxisEvent(int axisCode, float value, bool isAnalog)
 
     _axisEvent->setKeyCode(axisCode);
     _eventDispatcher->dispatchEvent(_axisEvent);
+}
+
+bool Controller::isMotionSupported() const
+{
+#    if defined(_WIN32)
+    return PlayStationPad::hasMotionSensors(_vendorId, _productId);
+#    else
+    return false;
+#    endif
+}
+
+bool Controller::openHid()
+{
+#    if defined(_WIN32)
+    if (!_hidGamepad && PlayStationPad::hasMotionSensors(_vendorId, _productId))
+        _hidGamepad = HidGamepad::open(_vendorId, _productId);
+#    endif
+    return _hidGamepad != nullptr;
+}
+
+bool Controller::setMotionEnabled(bool enabled)
+{
+    if (enabled == _isMotionEnabled)
+        return true;
+    if (enabled && !openHid())
+        return false;
+
+#    if defined(_WIN32)
+    // skip the values which were received while it was off
+    if (enabled)
+        _hidGamepad->readMotion(_motionStatus);
+#    endif
+    _motionStatus    = {};
+    _isMotionEnabled = enabled;
+    return true;
+}
+
+bool Controller::setVibration(float left, float right)
+{
+    left  = std::clamp(left, 0.0f, 1.0f);
+    right = std::clamp(right, 0.0f, 1.0f);
+    if (left == _leftVibration && right == _rightVibration)
+        return true;
+
+#    if defined(_WIN32)
+    const bool success = openHid() ? _hidGamepad->setVibration(static_cast<uint8_t>(std::lround(left * 255.0f)),
+                                                               static_cast<uint8_t>(std::lround(right * 255.0f)))
+                                   : setSystemVibration(left, right);
+#    else
+    const bool success = false;
+#    endif
+    if (success)
+    {
+        _leftVibration  = left;
+        _rightVibration = right;
+    }
+    return success;
+}
+
+void Controller::pollHid()
+{
+#    if defined(_WIN32)
+    if (!_hidGamepad)
+        return;
+
+    _hidGamepad->update();
+    if (_isMotionEnabled && _hidGamepad->readMotion(_motionStatus))
+    {
+        ControllerEvent event(ControllerEvent::ControllerEventType::MOTION_STATUS_CHANGED, this, 0);
+        _eventDispatcher->dispatchEvent(&event);
+    }
+#    endif
 }
 
 }  // namespace ax

@@ -39,5 +39,11 @@
   </Applications>
   <Capabilities>
     <Capability Name="internetClient" />
+    <!-- motion sensors of PlayStation controllers -->
+    <DeviceCapability Name="humaninterfacedevice">
+      <Device Id="any">
+        <Function Type="usage:0001 0005" />
+      </Device>
+    </DeviceCapability>
   </Capabilities>
 </Package>

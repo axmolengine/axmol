@@ -78,6 +78,10 @@ bool ControllerEventListener::init()
             }
         }
         break;
+        case ControllerEvent::ControllerEventType::MOTION_STATUS_CHANGED:
+            if (this->onMotionEvent)
+                this->onMotionEvent(evtController);
+            break;
         default:
             AXASSERT(false, "Invalid ControllerEvent type");
             break;

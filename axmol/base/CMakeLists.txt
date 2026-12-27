@@ -11,11 +11,19 @@ elseif(ANDROID)
 elseif(WINRT)
   set(_AX_BASE_SPECIFIC_SRC
     base/Controller-winrt.cpp
+    base/HidGamepad-winrt.cpp
+    base/PlayStationPad.cpp
   )
 elseif(LINUX OR WINDOWS)
   set(_AX_BASE_SPECIFIC_SRC
     base/Controller-linux-win32.cpp
   )
+  if(WINDOWS)
+    list(APPEND _AX_BASE_SPECIFIC_SRC
+      base/HidGamepad-win32.cpp
+      base/PlayStationPad.cpp
+    )
+  endif()
 endif()
 
 set(_AX_BASE_HEADER

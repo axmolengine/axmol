@@ -153,7 +153,7 @@ function(ax_link_cxx_prebuilt APP_NAME AX_ROOT_DIR AX_PREBUILT_DIR)
 
   # Linking platform libs
   if(WINDOWS)
-    target_link_libraries(${APP_NAME} winmm Version)
+    target_link_libraries(${APP_NAME} winmm Version hid cfgmgr32 xinput)
   else()
     target_link_libraries(${APP_NAME} X11 fontconfig)
   endif()

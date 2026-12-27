@@ -27,6 +27,8 @@ public:
     std::string subtitle() const override;
 
 private:
+    void onMotion(ax::Controller* controller);
+    void drawMotion();
     void setLastEvent(std::string_view name, ax::ControllerEvent* event);
 
     ax::Label* _statusLabel = nullptr;
@@ -34,4 +36,9 @@ private:
     int _keyDownCount       = 0;
     int _keyUpCount         = 0;
     int _keyRepeatCount     = 0;
+
+    // shows the orientation of the first controller with motion sensors
+    ax::DrawNode* _motionNode = nullptr;
+    ax::Quat _orientation;
+    int _motionCount = 0;
 };

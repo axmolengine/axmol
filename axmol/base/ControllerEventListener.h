@@ -53,6 +53,9 @@ public:
 
     std::function<void(ControllerEvent*)> onAxisEvent;
 
+    /** Called for new motion sensor values, needs Controller::setMotionEnabled. */
+    std::function<void(ControllerEvent*)> onMotionEvent;
+
 protected:
     bool init();
 };

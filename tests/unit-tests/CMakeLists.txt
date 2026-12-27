@@ -75,6 +75,10 @@ set(GAME_SOURCE
     Source/axmol/tlx/SplitTests.cpp
 )
 
+if(WINDOWS)
+    list(APPEND GAME_SOURCE Source/axmol/base/PlayStationPadTests.cpp)
+endif()
+
 
 set(GAME_INC_DIRS
     "${CMAKE_CURRENT_SOURCE_DIR}/Source"
