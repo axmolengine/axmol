@@ -556,6 +556,7 @@ void register_ax_base_enums_0(lua_State* L)
     enum_7_ControllerEventType.set("CONNECTION", 0ll);
     enum_7_ControllerEventType.set("BUTTON_STATUS_CHANGED", 1ll);
     enum_7_ControllerEventType.set("AXIS_STATUS_CHANGED", 2ll);
+    enum_7_ControllerEventType.set("MOTION_STATUS_CHANGED", 3ll);
     auto enum_8_ImpactFeedbackStyle = class_48_Device.get_or_create_table("ImpactFeedbackStyle");
     enum_8_ImpactFeedbackStyle.set("ImpactFeedbackStyleLight", 0ll);
     enum_8_ImpactFeedbackStyle.set("ImpactFeedbackStyleMedium", 1ll);

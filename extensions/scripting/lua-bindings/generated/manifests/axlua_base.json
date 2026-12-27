@@ -35595,6 +35595,12 @@
           "signedValue": 2,
           "unsignedValue": 2,
           "isUnsigned": false
+        },
+        {
+          "name": "MOTION_STATUS_CHANGED",
+          "signedValue": 3,
+          "unsignedValue": 3,
+          "isUnsigned": false
         }
       ]
     },
