@@ -106,6 +106,7 @@ void Camera::setProjectionMatrix(const Mat4& mat)
 {
     _projection          = mat;
     _viewProjectionDirty = true;
+    _frustumDirty        = true;
 }
 const Mat4& Camera::getViewMatrix() const
 {
@@ -363,6 +364,9 @@ Vec2 Camera::projectWorldToCanvas(const Vec3& src) const
 
 bool Camera::isVisibleInFrustum(const AABB* aabb) const
 {
+    // refreshes the view matrix, which marks the frustum dirty when the camera has moved
+    getViewMatrix();
+
     if (_frustumDirty)
     {
         _frustum.initFrustum(this);

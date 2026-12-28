@@ -19,6 +19,7 @@
 #include "axmol/base/Vector.h"
 #include "axmol/base/Protocols.h"
 #include "axmol/base/ScriptSupport.h"
+#include "axmol/math/AABB.h"
 #include "axmol/math/AffineTransform.h"
 #include "axmol/math/Math.h"
 #include "axmol/scene/ComponentContainer.h"
@@ -79,6 +80,16 @@ struct AX_DLL SceneViewData
     static SceneViewData fromCamera(const Camera& camera);
     static SceneViewData fromMatrices(const Mat4& view, const Mat4& projection, const Vec3& position);
     float getDepthInView(const Mat4& transform) const;
+
+    /**
+     * Tests a local space box against the frustum of this view.
+     *
+     * The test is conservative: false means the box is certainly outside, true means it may be visible.
+     *
+     * @param transform The model matrix of the box.
+     * @param localBounds The box in local space. An empty box is treated as unknown bounds and reported as visible.
+     */
+    bool isVisible(const Mat4& transform, const AABB& localBounds) const;
 };
 
 struct AX_DLL SceneRenderState

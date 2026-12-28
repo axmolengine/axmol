@@ -156,6 +156,20 @@ public:
      */
     Rect getBoundingBox() const override;
 
+    /** How meshes outside of the camera view are skipped */
+    enum class FrustumCulling
+    {
+        AUTO,    // skip them, except meshes with a custom program, which may move vertices out of the known bounds
+        ALWAYS,  // skip them, also with a custom program
+        NEVER,   // always draw, e.g. when the vertex buffer is changed without updating the bounds
+    };
+
+    /** Sets how meshes outside of the camera view are skipped, default is FrustumCulling::AUTO.
+     * It applies to the meshes of this node only, children are tested on their own.
+     */
+    void setFrustumCulling(FrustumCulling mode) { _frustumCulling = mode; }
+    FrustumCulling getFrustumCulling() const { return _frustumCulling; }
+
     // set face culling side, CullFaceSide::BACK, CullFaceSide::FRONT and CullFaceSide::NONE.
     virtual void setCullFace(CullFaceSide side);
     // set face culling enabled.
@@ -320,6 +334,7 @@ protected:
     mutable Mat4 _nodeToWorldTransform;  // cache current matrix
     unsigned int _lightMask;
     mutable bool _aabbDirty;
+    FrustumCulling _frustumCulling = FrustumCulling::AUTO;
     bool _shaderUsingLight;  // Is the current shader using lighting?
     bool _forceDepthWrite;   // Always write to depth buffer
     bool _wireframe;         // render in wireframe mode

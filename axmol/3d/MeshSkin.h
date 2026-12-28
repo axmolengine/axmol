@@ -78,6 +78,16 @@ public:
     /**getSkinBoneCount() * 3 * sizeof(Vec4) */
     ssize_t getMatrixPaletteSizeInBytes() const;
 
+    /**
+     * Compute a box that contains the skinned mesh in its current pose.
+     *
+     * A skinned vertex is a weighted average of the vertex moved by each of its bones, so it never leaves the union
+     * of the bind pose box moved by every bone. The result is conservative, not tight.
+     *
+     * @param bindBounds box of the mesh vertices in bind pose
+     */
+    AABB getPosedBounds(const AABB& bindBounds) const;
+
     /**get root bone of the skin*/
     Bone3D* getRootBone() const;
 

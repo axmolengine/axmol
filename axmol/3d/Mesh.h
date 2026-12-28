@@ -205,6 +205,19 @@ public:
     /** Returns the Material being used by the Mesh */
     Material* getMaterial() const;
 
+    /**
+     * Whether the mesh may be visible in the view of the given state. Skinned meshes are tested in their current
+     * pose. Instanced meshes always count as visible, because their instances can be anywhere.
+     *
+     * @param transform The model matrix.
+     */
+    bool isInsideView(const SceneRenderState& state, const Mat4& transform) const;
+
+    /**
+     * Whether a custom program draws the mesh. Its vertex shader may move vertices out of the known bounds.
+     */
+    bool usesCustomProgram() const;
+
     void draw(const SceneRenderState& state,
               float globalZ,
               const Mat4& transform,

@@ -125,6 +125,31 @@ ssize_t MeshSkin::getMatrixPaletteSizeInBytes() const
     return _skinBones.size() * PALETTE_ROWS * sizeof(_matrixPalette[0]);
 }
 
+AABB MeshSkin::getPosedBounds(const AABB& bindBounds) const
+{
+    const size_t count = std::min(static_cast<size_t>(_skinBones.size()), _invBindPoses.size());
+    if (count == 0 || bindBounds.isEmpty())
+        return bindBounds;
+
+    const Vec3 center = (bindBounds._min + bindBounds._max) * 0.5f;
+    const Vec3 extent = (bindBounds._max - bindBounds._min) * 0.5f;
+
+    AABB bounds;
+    Mat4 t;
+    for (size_t i = 0; i < count; ++i)
+    {
+        Mat4::multiply(_skinBones.at(static_cast<ssize_t>(i))->getWorldMat(), _invBindPoses[i], &t);
+
+        Vec3 c;
+        t.transformPoint(center, &c);
+        const Vec3 e(std::fabs(t.m[0]) * extent.x + std::fabs(t.m[4]) * extent.y + std::fabs(t.m[8]) * extent.z,
+                     std::fabs(t.m[1]) * extent.x + std::fabs(t.m[5]) * extent.y + std::fabs(t.m[9]) * extent.z,
+                     std::fabs(t.m[2]) * extent.x + std::fabs(t.m[6]) * extent.y + std::fabs(t.m[10]) * extent.z);
+        bounds.merge(AABB(c - e, c + e));
+    }
+    return bounds;
+}
+
 void MeshSkin::removeAllBones()
 {
     _skinBones.clear();
