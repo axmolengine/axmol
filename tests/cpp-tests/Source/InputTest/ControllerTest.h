@@ -31,13 +31,15 @@ public:
     void update(float dt) override;
 
 private:
+    void setActiveController(ax::Controller* controller);
     void onControllerConnected(ax::ControllerEvent* event);
     void onControllerDisconnected(ax::ControllerEvent* event);
     void onControllerKeyDown(ax::ControllerEvent* event);
     void onControllerKeyUp(ax::ControllerEvent* event);
     void onControllerAxis(ax::ControllerEvent* event);
 
-    void triggerRumblePulse(float leftMotor, float rightMotor, float leftTrigger, float rightTrigger, float duration);
+    void triggerRumblePulse();
+    void showRumbleStatus(std::string_view status = {});
     void stopRumble();
     void toggleTriggerRumble();
     void refreshHud();

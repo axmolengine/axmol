@@ -16,9 +16,6 @@
 #    include <algorithm>
 #    include <array>
 #    include <cmath>
-#    include <cstdint>
-#    include <cstdio>
-#    include <cstring>
 #    include <string>
 #    include <string_view>
 #    include <tuple>
@@ -38,6 +35,9 @@
 #        include <dirent.h>
 #        include <fcntl.h>
 #        include <linux/input.h>
+#        include <stdint.h>
+#        include <stdio.h>
+#        include <string.h>
 #        include <sys/ioctl.h>
 #        include <unistd.h>
 #    endif
@@ -151,18 +151,18 @@ std::string buildLinuxEvdevGuid(const struct input_id& id, const char* name)
     char guid[33] = "";
     if (id.vendor && id.product && id.version)
     {
-        std::snprintf(guid, sizeof(guid), "%02x%02x0000%02x%02x0000%02x%02x0000%02x%02x0000", id.bustype & 0xff,
-                      id.bustype >> 8, id.vendor & 0xff, id.vendor >> 8, id.product & 0xff, id.product >> 8,
-                      id.version & 0xff, id.version >> 8);
+        snprintf(guid, sizeof(guid), "%02x%02x0000%02x%02x0000%02x%02x0000%02x%02x0000", id.bustype & 0xff,
+                 id.bustype >> 8, id.vendor & 0xff, id.vendor >> 8, id.product & 0xff, id.product >> 8,
+                 id.version & 0xff, id.version >> 8);
     }
     else
     {
         unsigned char padded[11] = {};
         if (name)
-            std::strncpy(reinterpret_cast<char*>(padded), name, sizeof(padded));
-        std::snprintf(guid, sizeof(guid), "%02x%02x0000%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x00",
-                      id.bustype & 0xff, id.bustype >> 8, padded[0], padded[1], padded[2], padded[3], padded[4],
-                      padded[5], padded[6], padded[7], padded[8], padded[9], padded[10]);
+            strncpy(reinterpret_cast<char*>(padded), name, sizeof(padded));
+        snprintf(guid, sizeof(guid), "%02x%02x0000%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x00",
+                 id.bustype & 0xff, id.bustype >> 8, padded[0], padded[1], padded[2], padded[3], padded[4],
+                 padded[5], padded[6], padded[7], padded[8], padded[9], padded[10]);
     }
     return guid;
 }
@@ -274,7 +274,7 @@ public:
 
         while (auto entry = readdir(dir))
         {
-            if (std::strncmp(entry->d_name, "event", 5) != 0)
+            if (strncmp(entry->d_name, "event", 5) != 0)
                 continue;
 
             std::string path = std::string("/dev/input/") + entry->d_name;
@@ -304,7 +304,7 @@ public:
                 ioctl(fd, EVIOCGID, &id) >= 0)
             {
                 if (ioctl(fd, EVIOCGNAME(sizeof(name)), name) < 0)
-                    std::strncpy(name, "Unknown", sizeof(name) - 1);
+                    strncpy(name, "Unknown", sizeof(name) - 1);
 
                 if (buildLinuxEvdevGuid(id, name) == controller->_deviceGuid)
                     matched = true;

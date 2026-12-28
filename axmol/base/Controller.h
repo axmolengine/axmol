@@ -129,9 +129,9 @@ public:
         float leftMotor = 0.0f;
         /** High-frequency (light) motor intensity in [0.0, 1.0]. */
         float rightMotor = 0.0f;
-        /** Left impulse trigger motor intensity in [0.0, 1.0] (Xbox One / Series on WinRT/Xbox). */
+        /** Left impulse trigger motor intensity in [0.0, 1.0] (when supported by the device and backend). */
         float leftTrigger = 0.0f;
-        /** Right impulse trigger motor intensity in [0.0, 1.0] (Xbox One / Series on WinRT/Xbox). */
+        /** Right impulse trigger motor intensity in [0.0, 1.0] (when supported by the device and backend). */
         float rightTrigger = 0.0f;
     };
 

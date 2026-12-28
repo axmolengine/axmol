@@ -103,16 +103,13 @@ GamepadInputTest::GamepadInputTest()
     _eventLabel->setPosition(Vec2(center.x, origin.y + 44.0f));
     addChild(_eventLabel, 2);
 
-    _rumbleLabel = Label::createWithTTF("Rumble: LB+RB for 0.5s pulse, or toggle LT/RT live feedback",
-                                        "fonts/arial.ttf", 10);
+    _rumbleLabel = Label::createWithTTF("", "fonts/arial.ttf", 10);
     _rumbleLabel->setColor(Color32::yellow);
     _rumbleLabel->setPosition(Vec2(center.x, origin.y + 28.0f));
     addChild(_rumbleLabel, 2);
 
     auto pulseLabel = Label::createWithTTF("[Pulse Rumble]", "fonts/arial.ttf", 12);
-    auto pulseItem  = MenuItemLabel::create(pulseLabel, [this](Object*) {
-        triggerRumblePulse(0.75f, 0.75f, 0.6f, 0.6f, 0.5f);
-    });
+    auto pulseItem  = MenuItemLabel::create(pulseLabel, [this](Object*) { triggerRumblePulse(); });
     pulseItem->setPosition(Vec2(-80.0f, 0.0f));
 
     auto trigLabel     = Label::createWithTTF("[LT/RT->Rumble: OFF]", "fonts/arial.ttf", 12);
@@ -186,13 +183,23 @@ std::string GamepadInputTest::subtitle() const
     return "Buttons, sticks, triggers, hot-plug & rumble";
 }
 
+void GamepadInputTest::setActiveController(Controller* controller)
+{
+    if (_activeController == controller)
+        return;
+
+    stopRumble();
+    _activeController = controller;
+    _comboRumbleArmed = true;
+    refreshHud();
+}
+
 void GamepadInputTest::onControllerConnected(ControllerEvent* event)
 {
-    auto controller   = event->getController();
-    _activeController = controller;
+    auto controller = event->getController();
+    setActiveController(controller);
     _eventLabel->setString(fmt::format("Last Event: CONNECTED #{} ({})", controller->getDeviceId(),
                                        controller->getDeviceName()));
-    refreshHud();
 }
 
 void GamepadInputTest::onControllerDisconnected(ControllerEvent* event)
@@ -203,7 +210,9 @@ void GamepadInputTest::onControllerDisconnected(ControllerEvent* event)
 
     if (_activeController == controller)
     {
-        _rumbleRemaining  = 0.0f;
+        _activeController = nullptr;
+        stopRumble();
+        _comboRumbleArmed = true;
         const auto& all   = Controller::getAllController();
         _activeController = all.empty() ? nullptr : all.front();
         if (_activeController == controller)
@@ -214,55 +223,55 @@ void GamepadInputTest::onControllerDisconnected(ControllerEvent* event)
 
 void GamepadInputTest::onControllerKeyDown(ControllerEvent* event)
 {
-    auto controller   = event->getController();
-    _activeController = controller;
-    const int key     = event->getKeyCode();
+    auto controller = event->getController();
+    setActiveController(controller);
+    const int key = event->getKeyCode();
     _eventLabel->setString(
         fmt::format("Last Event: KeyDown #{} {} (code={})", controller->getDeviceId(), keyCodeToName(key), key));
-    refreshHud();
 }
 
 void GamepadInputTest::onControllerKeyUp(ControllerEvent* event)
 {
-    auto controller   = event->getController();
-    _activeController = controller;
-    const int key     = event->getKeyCode();
+    auto controller = event->getController();
+    setActiveController(controller);
+    const int key = event->getKeyCode();
     _eventLabel->setString(
         fmt::format("Last Event: KeyUp #{} {} (code={})", controller->getDeviceId(), keyCodeToName(key), key));
 }
 
 void GamepadInputTest::onControllerAxis(ControllerEvent* event)
 {
-    auto controller   = event->getController();
-    _activeController = controller;
+    auto controller = event->getController();
+    setActiveController(controller);
     const int key     = event->getKeyCode();
     const float value = controller->getKeyStatus(key).value;
     _eventLabel->setString(
         fmt::format("Last Event: Axis #{} {} = {:.3f}", controller->getDeviceId(), keyCodeToName(key), value));
 }
 
-void GamepadInputTest::triggerRumblePulse(float leftMotor,
-                                          float rightMotor,
-                                          float leftTrigger,
-                                          float rightTrigger,
-                                          float duration)
+void GamepadInputTest::showRumbleStatus(std::string_view status)
 {
     if (!_activeController)
-    {
-        _rumbleLabel->setString("Rumble: no controller connected");
-        return;
-    }
-
-    if (_activeController->setVibration(leftMotor, rightMotor, leftTrigger, rightTrigger))
-    {
-        _rumbleRemaining = duration;
-        _rumbleLabel->setString(fmt::format("Rumble: PULSE (L={:.2f} R={:.2f} LT={:.2f} RT={:.2f})", leftMotor,
-                                            rightMotor, leftTrigger, rightTrigger));
-    }
+        _rumbleLabel->setString("Rumble: - | No controller");
+    else if (!_activeController->supportsVibration())
+        _rumbleLabel->setString("Rumble: No | Unsupported");
     else
     {
-        _rumbleLabel->setString("Rumble: unsupported on this controller/platform");
+        if (status.empty())
+            status = _triggerRumble ? "LIVE - pull LT or RT" : "LB+RB for a 0.5s pulse";
+        _rumbleLabel->setString(fmt::format("Rumble: Yes | {}", status));
     }
+}
+
+void GamepadInputTest::triggerRumblePulse()
+{
+    if (_activeController && _activeController->setVibration(0.75f, 0.75f, 0.6f, 0.6f))
+    {
+        _rumbleRemaining = 0.5f;
+        showRumbleStatus("PULSE requested (0.5s)");
+    }
+    else
+        showRumbleStatus("Playback failed");
 }
 
 void GamepadInputTest::stopRumble()
@@ -282,21 +291,13 @@ void GamepadInputTest::toggleTriggerRumble()
         auto label = static_cast<Label*>(_triggerRumbleItem->getLabel());
         label->setString(_triggerRumble ? "[LT/RT->Rumble: ON]" : "[LT/RT->Rumble: OFF]");
     }
-    if (!_triggerRumble)
-    {
-        stopRumble();
-        _rumbleLabel->setString("Rumble: idle (LB+RB for 0.5s pulse)");
-    }
-    else
-    {
-        _lastTriggerLT = -1.0f;
-        _lastTriggerRT = -1.0f;
-        _rumbleLabel->setString("Rumble: live mode - pull LT (heavy/LT) or RT (light/RT)");
-    }
+    stopRumble();
+    showRumbleStatus();
 }
 
 void GamepadInputTest::refreshHud()
 {
+    showRumbleStatus();
     const auto& all = Controller::getAllController();
     if (all.empty())
     {
@@ -311,8 +312,7 @@ void GamepadInputTest::refreshHud()
         auto c = all[i];
         if (i > 0)
             summary += " ; ";
-        summary += fmt::format("{}#{} {} [Rumble:{}]", c == _activeController ? "*" : "", c->getDeviceId(),
-                               c->getDeviceName(), c->supportsVibration() ? "Yes" : "No");
+        summary += fmt::format("{}#{} {}", c == _activeController ? "*" : "", c->getDeviceId(), c->getDeviceName());
     }
     _statusLabel->setString(summary);
 
@@ -332,8 +332,7 @@ void GamepadInputTest::update(float dt)
         if (_rumbleRemaining <= 0.0f)
         {
             stopRumble();
-            _rumbleLabel->setString(_triggerRumble ? "Rumble: live mode - pull LT or RT"
-                                                   : "Rumble: idle (LB+RB for 0.5s pulse)");
+            showRumbleStatus();
         }
     }
 
@@ -346,7 +345,7 @@ void GamepadInputTest::update(float dt)
             if (_comboRumbleArmed)
             {
                 _comboRumbleArmed = false;
-                triggerRumblePulse(0.75f, 0.75f, 0.6f, 0.6f, 0.5f);
+                triggerRumblePulse();
             }
         }
         else
@@ -358,15 +357,18 @@ void GamepadInputTest::update(float dt)
         {
             const float lt = _activeController->getKeyStatus(Controller::Key::AXIS_LEFT_TRIGGER).value;
             const float rt = _activeController->getKeyStatus(Controller::Key::AXIS_RIGHT_TRIGGER).value;
-            if (std::fabs(lt - _lastTriggerLT) > 0.01f || std::fabs(rt - _lastTriggerRT) > 0.01f)
+            // Never filter out the last update that turns a motor off.
+            auto changed = [](float value, float last) {
+                return std::fabs(value - last) > 0.01f || (value == 0.0f && last != 0.0f);
+            };
+            if (changed(lt, _lastTriggerLT) || changed(rt, _lastTriggerRT))
             {
                 _lastTriggerLT = lt;
                 _lastTriggerRT = rt;
                 if (_activeController->setVibration(lt, rt, lt, rt))
-                {
-                    _rumbleLabel->setString(fmt::format("Rumble: LIVE (L={:.2f} R={:.2f} LT={:.2f} RT={:.2f})", lt, rt,
-                                                        lt, rt));
-                }
+                    showRumbleStatus(fmt::format("LIVE  LT={:.2f}  RT={:.2f}", lt, rt));
+                else
+                    showRumbleStatus("Playback failed");
             }
         }
     }

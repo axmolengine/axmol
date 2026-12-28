@@ -17,6 +17,7 @@
   - AX_ENABLE_VR: whether to enable generic VR renderer support, status: `experimental`, default: `FALSE`
   - AX_ENABLE_WAYLAND: whether to enable linux wayland, default: `FALSE`
   - AX_ENABLE_WEBSOCKET: whether enable websockets client, default: `TRUE`
+  - AX_ENABLE_XBOX_USB_RUMBLE: enable direct HID rumble for wired Xbox controllers on macOS 15 or later, default: `FALSE`. Leave disabled for Mac App Store builds. Core Haptics is unaffected.
 - AX_USE_XXX:
   - AX_USE_LUAJIT: whether use luajit, default: `FALSE`, use plainlua
 - AX_ENABLE_EXT_XXX for extensions
