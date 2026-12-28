@@ -181,9 +181,9 @@ public:
         if (!gamepad || findControllerByGamepad(gamepad) != Controller::s_allController.end())
             return;
 
-        const int deviceId            = allocateDeviceId();
-        auto controller               = new Controller();
-        controller->_deviceId         = deviceId;
+        const int deviceId    = allocateDeviceId();
+        auto controller       = new Controller();
+        controller->_deviceId = deviceId;
         resolveGamepadIdentity(gamepad, deviceId, controller->_deviceName, controller->_deviceGuid);
         controller->_impl->_gamepad   = gamepad;
         controller->_impl->_connected = true;
@@ -268,7 +268,8 @@ public:
             return;
 
         const float deadzone = controller->getDeadzone();
-        // Windows::Gaming::Input reports +Y as up; negate Y to match Axmol's cross-platform convention (-1 = up, +1 = down).
+        // Windows::Gaming::Input reports +Y as up; negate Y to match Axmol's cross-platform convention (-1 = up, +1 =
+        // down).
         float lx = static_cast<float>(reading.LeftThumbstickX);
         float ly = static_cast<float>(-reading.LeftThumbstickY);
         float rx = static_cast<float>(reading.RightThumbstickX);

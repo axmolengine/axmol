@@ -77,8 +77,8 @@ ControllerTests::ControllerTests()
 
 GamepadInputTest::GamepadInputTest()
 {
-    auto visibleSize  = Director::getInstance()->getVisibleSize();
-    auto origin       = Director::getInstance()->getVisibleOrigin();
+    auto visibleSize = Director::getInstance()->getVisibleSize();
+    auto origin      = Director::getInstance()->getVisibleOrigin();
     Vec2 center(origin.x + visibleSize.width * 0.5f, origin.y + visibleSize.height * 0.5f);
     const float diagY = center.y - 10.0f;
 
@@ -94,8 +94,8 @@ GamepadInputTest::GamepadInputTest()
     _guidLabel->setPosition(Vec2(center.x, origin.y + visibleSize.height - 92.0f));
     addChild(_guidLabel, 2);
 
-    _axesLabel = Label::createWithTTF("LStick: (0.00, 0.00)  RStick: (0.00, 0.00)  LT: 0.00  RT: 0.00",
-                                      "fonts/arial.ttf", 11);
+    _axesLabel =
+        Label::createWithTTF("LStick: (0.00, 0.00)  RStick: (0.00, 0.00)  LT: 0.00  RT: 0.00", "fonts/arial.ttf", 11);
     _axesLabel->setPosition(Vec2(center.x, origin.y + 60.0f));
     addChild(_axesLabel, 2);
 
@@ -215,15 +215,15 @@ void GamepadInputTest::onControllerConnected(ControllerEvent* event)
 {
     auto controller = event->getController();
     setActiveController(controller);
-    _eventLabel->setString(fmt::format("Last Event: CONNECTED #{} ({})", controller->getDeviceId(),
-                                       controller->getDeviceName()));
+    _eventLabel->setString(
+        fmt::format("Last Event: CONNECTED #{} ({})", controller->getDeviceId(), controller->getDeviceName()));
 }
 
 void GamepadInputTest::onControllerDisconnected(ControllerEvent* event)
 {
     auto controller = event->getController();
-    _eventLabel->setString(fmt::format("Last Event: DISCONNECTED #{} ({})", controller->getDeviceId(),
-                                       controller->getDeviceName()));
+    _eventLabel->setString(
+        fmt::format("Last Event: DISCONNECTED #{} ({})", controller->getDeviceId(), controller->getDeviceName()));
 
     if (_activeController == controller)
     {
@@ -358,8 +358,8 @@ void GamepadInputTest::refreshHud()
     if (_activeController)
     {
         auto guid = _activeController->getDeviceGuid();
-        _guidLabel->setString(fmt::format("Active #{} GUID: {}", _activeController->getDeviceId(),
-                                          guid.empty() ? "(none)"sv : guid));
+        _guidLabel->setString(
+            fmt::format("Active #{} GUID: {}", _activeController->getDeviceId(), guid.empty() ? "(none)"sv : guid));
     }
 }
 
@@ -419,8 +419,8 @@ void GamepadInputTest::redrawVisuals()
 {
     _drawNode->clear();
 
-    auto visibleSize  = Director::getInstance()->getVisibleSize();
-    auto origin       = Director::getInstance()->getVisibleOrigin();
+    auto visibleSize = Director::getInstance()->getVisibleSize();
+    auto origin      = Director::getInstance()->getVisibleOrigin();
     Vec2 center(origin.x + visibleSize.width * 0.5f, origin.y + visibleSize.height * 0.5f);
     const float diagY = center.y - 10.0f;
 
@@ -438,8 +438,8 @@ void GamepadInputTest::redrawVisuals()
     const float lt = getAxis(Controller::Key::AXIS_LEFT_TRIGGER);
     const float rt = getAxis(Controller::Key::AXIS_RIGHT_TRIGGER);
 
-    _axesLabel->setString(fmt::format("LStick: ({:+.2f}, {:+.2f})   RStick: ({:+.2f}, {:+.2f})   LT: {:.2f}   RT: {:.2f}",
-                                      lx, ly, rx, ry, lt, rt));
+    _axesLabel->setString(fmt::format(
+        "LStick: ({:+.2f}, {:+.2f})   RStick: ({:+.2f}, {:+.2f})   LT: {:.2f}   RT: {:.2f}", lx, ly, rx, ry, lt, rt));
 
     const Color inactiveFill(0.22f, 0.24f, 0.28f, 0.9f);
     const Color borderColor(0.75f, 0.78f, 0.85f, 1.0f);
@@ -481,27 +481,27 @@ void GamepadInputTest::redrawVisuals()
     drawTriggerGauge(Vec2(center.x + 175.0f, diagY + 54.0f), rt);
 
     // View / Menu (Xbox Guide/Home and Share buttons are OS-reserved)
-    drawCircleButton(Vec2(center.x - 24.0f, diagY + 20.0f), 11.0f,
-                     isPressed(Controller::Key::BUTTON_SELECT), activeHighlight);
-    drawCircleButton(Vec2(center.x + 24.0f, diagY + 20.0f), 11.0f,
-                     isPressed(Controller::Key::BUTTON_START), activeHighlight);
+    drawCircleButton(Vec2(center.x - 24.0f, diagY + 20.0f), 11.0f, isPressed(Controller::Key::BUTTON_SELECT),
+                     activeHighlight);
+    drawCircleButton(Vec2(center.x + 24.0f, diagY + 20.0f), 11.0f, isPressed(Controller::Key::BUTTON_START),
+                     activeHighlight);
 
     // Thumbsticks (Axmol screen +Y is up, Controller Y is -1 up -> invert Y for visual dot)
     auto drawStick = [&](const Vec2& pos, float axX, float axY, bool clicked) {
         constexpr float kRadius = 25.0f;
         _drawNode->drawSolidCircle(pos, kRadius, 0.0f, 32, clicked ? Color(0.25f, 0.55f, 0.85f, 0.9f) : inactiveFill);
         _drawNode->drawCircle(pos, kRadius, 0.0f, 32, false, borderColor);
-        _drawNode->drawLine(Vec2(pos.x - kRadius, pos.y), Vec2(pos.x + kRadius, pos.y), Color(0.45f, 0.48f, 0.52f, 0.6f));
-        _drawNode->drawLine(Vec2(pos.x, pos.y - kRadius), Vec2(pos.x, pos.y + kRadius), Color(0.45f, 0.48f, 0.52f, 0.6f));
+        _drawNode->drawLine(Vec2(pos.x - kRadius, pos.y), Vec2(pos.x + kRadius, pos.y),
+                            Color(0.45f, 0.48f, 0.52f, 0.6f));
+        _drawNode->drawLine(Vec2(pos.x, pos.y - kRadius), Vec2(pos.x, pos.y + kRadius),
+                            Color(0.45f, 0.48f, 0.52f, 0.6f));
 
         Vec2 dot(pos.x + axX * (kRadius - 6.0f), pos.y - axY * (kRadius - 6.0f));
         _drawNode->drawSolidCircle(dot, 6.0f, 0.0f, 16, Color(0.95f, 0.95f, 0.25f, 1.0f));
     };
 
-    drawStick(Vec2(center.x - 105.0f, diagY + 8.0f), lx, ly,
-              isPressed(Controller::Key::BUTTON_LEFT_THUMBSTICK));
-    drawStick(Vec2(center.x + 55.0f, diagY - 24.0f), rx, ry,
-              isPressed(Controller::Key::BUTTON_RIGHT_THUMBSTICK));
+    drawStick(Vec2(center.x - 105.0f, diagY + 8.0f), lx, ly, isPressed(Controller::Key::BUTTON_LEFT_THUMBSTICK));
+    drawStick(Vec2(center.x + 55.0f, diagY - 24.0f), rx, ry, isPressed(Controller::Key::BUTTON_RIGHT_THUMBSTICK));
 
     // D-Pad
     const Vec2 dpadCenter(center.x - 55.0f, diagY - 26.0f);

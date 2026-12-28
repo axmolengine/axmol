@@ -88,7 +88,10 @@ static GCControllerConnectionEventHandler* __instance = nil;
 #    else
     auto resignActive = UIApplicationWillResignActiveNotification;
 #    endif
-    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(stopRumble:) name:resignActive object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(stopRumble:)
+                                                 name:resignActive
+                                               object:nil];
 }
 
 - (void)stopRumble:(NSNotification*)notification
@@ -135,8 +138,9 @@ constexpr XboxReport makeXboxReport(const ax::Controller::Vibration& v)
     auto level = [](float value) -> uint8_t {
         return value > 0 ? static_cast<uint8_t>(std::clamp(value * 100.0f + 0.5f, 1.0f, 100.0f)) : 0;
     };
-    XboxReport report{0x09, 0, 0, 9, 0, 0x0f, level(v.leftTrigger), level(v.rightTrigger),
-                      level(v.leftMotor), level(v.rightMotor), 0, 0, 0};
+    XboxReport report{
+        0x09, 0, 0, 9, 0, 0x0f, level(v.leftTrigger), level(v.rightTrigger), level(v.leftMotor), level(v.rightMotor),
+        0,    0, 0};
     // Refresh while active, but time out after 150 x 10 ms if the process exits.
     if (report[6] || report[7] || report[8] || report[9])
         report[10] = 150;
@@ -175,7 +179,7 @@ static_assert(makeXboxReport({}) == XboxReport{9, 0, 0, 9, 0, 15});
     auto manager = IOHIDManagerCreate(kCFAllocatorDefault, kIOHIDManagerOptionIndependentDevices);
     if (!manager)
         return nil;
-    IOHIDManagerSetDeviceMatching(manager, (__bridge CFDictionaryRef)@{
+    IOHIDManagerSetDeviceMatching(manager, (__bridge CFDictionaryRef) @{
         @kIOHIDVendorIDKey : @0x045e,
         @kIOHIDTransportKey : @"USB",
         @kIOHIDDeviceUsagePageKey : @(kHIDPage_GenericDesktop),
@@ -187,14 +191,14 @@ static_assert(makeXboxReport({}) == XboxReport{9, 0, 0, 9, 0, 15});
     IOHIDDeviceRef match = nullptr;
     for (id candidate in devices)
     {
-        auto device = (__bridge IOHIDDeviceRef)candidate;
+        auto device   = (__bridge IOHIDDeviceRef)candidate;
         auto property = [device](CFStringRef key) { return (__bridge id)IOHIDDeviceGetProperty(device, key); };
         // Microsoft's wired One S, Elite 2 and Series X|S, not Xbox 360.
         int pid = [property(CFSTR(kIOHIDProductIDKey)) intValue];
         if ((pid != 0x02ea && pid != 0x0b00 && pid != 0x0b12) || [property(CFSTR("GCSyntheticDevice")) boolValue])
             continue;
         NSString* product = property(CFSTR(kIOHIDProductKey));
-        int reportSize = [property(CFSTR(kIOHIDMaxOutputReportSizeKey)) intValue];
+        int reportSize    = [property(CFSTR(kIOHIDMaxOutputReportSizeKey)) intValue];
         if (reportSize != 13 || ![controller.vendorName isEqualToString:product])
         {
             AXLOGW("Xbox USB rumble: unmatched HID {:04x} '{}' (output size {}) for '{}'", pid,
@@ -216,12 +220,14 @@ static_assert(makeXboxReport({}) == XboxReport{9, 0, 0, 9, 0, 15});
     }
     auto output = [[AxmolXboxUSBRumble alloc] init];
     CFRetain(match);
-    output->_device = match;
-    output->_report = makeXboxReport({});
-    auto queue = dispatch_queue_create("dev.axmol.xbox-rumble", DISPATCH_QUEUE_SERIAL);
-    output->_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, queue);
+    output->_device                       = match;
+    output->_report                       = makeXboxReport({});
+    auto queue                            = dispatch_queue_create("dev.axmol.xbox-rumble", DISPATCH_QUEUE_SERIAL);
+    output->_timer                        = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, queue);
     __weak AxmolXboxUSBRumble* weakOutput = output;
-    dispatch_source_set_event_handler(output->_timer, ^{ [weakOutput writeReport]; });
+    dispatch_source_set_event_handler(output->_timer, ^{
+      [weakOutput writeReport];
+    });
     dispatch_resume(output->_timer);
     return output;
 }
@@ -310,8 +316,12 @@ API_AVAILABLE(macos(11.0), ios(14.0), tvos(14.0))
         // Core Haptics delivers these callbacks off the input thread. Rebuild
         // the engine on the next request, never from a system callback.
         __weak AXControllerMotor* motor = self;
-        _engine.resetHandler = ^{ motor.invalidated = YES; };
-        _engine.stoppedHandler = ^(CHHapticEngineStoppedReason) { motor.invalidated = YES; };
+        _engine.resetHandler            = ^{
+          motor.invalidated = YES;
+        };
+        _engine.stoppedHandler = ^(CHHapticEngineStoppedReason) {
+          motor.invalidated = YES;
+        };
     }
     return self;
 }
@@ -327,7 +337,7 @@ API_AVAILABLE(macos(11.0), ios(14.0), tvos(14.0))
     if (intensity == 0.0f)
     {
         BOOL stopped = !_player || [_player stopAtTime:CHHapticTimeImmediate error:nullptr];
-        _player = nil;
+        _player      = nil;
         return stopped;
     }
 
@@ -336,12 +346,12 @@ API_AVAILABLE(macos(11.0), ios(14.0), tvos(14.0))
         if (![_engine startAndReturnError:nullptr])
             return NO;
 
-        auto gain = [[CHHapticEventParameter alloc] initWithParameterID:CHHapticEventParameterIDHapticIntensity
+        auto gain    = [[CHHapticEventParameter alloc] initWithParameterID:CHHapticEventParameterIDHapticIntensity
                                                                   value:1.0f];
-        auto event = [[CHHapticEvent alloc] initWithEventType:CHHapticEventTypeHapticContinuous
-                                                  parameters:@[ gain ]
-                                                relativeTime:0
-                                                    duration:GCHapticDurationInfinite];
+        auto event   = [[CHHapticEvent alloc] initWithEventType:CHHapticEventTypeHapticContinuous
+                                                   parameters:@[ gain ]
+                                                 relativeTime:0
+                                                     duration:GCHapticDurationInfinite];
         auto pattern = [[CHHapticPattern alloc] initWithEvents:@[ event ] parameters:@[] error:nullptr];
         if (!pattern)
             return NO;
@@ -351,8 +361,8 @@ API_AVAILABLE(macos(11.0), ios(14.0), tvos(14.0))
     }
 
     auto gain = [[CHHapticDynamicParameter alloc] initWithParameterID:CHHapticDynamicParameterIDHapticIntensityControl
-                                                               value:intensity
-                                                        relativeTime:0];
+                                                                value:intensity
+                                                         relativeTime:0];
     return [_player sendParameters:@[ gain ] atTime:CHHapticTimeImmediate error:nullptr];
 }
 @end
@@ -375,14 +385,14 @@ public:
         if (_usbRumble)
             return [_usbRumble setVibration:vibration];
 #    endif
-        auto haptics = _gcController.haptics;
+        auto haptics    = _gcController.haptics;
         auto localities = haptics.supportedLocalities;
         if (!localities.count)
             return false;
 
         auto apply = [&](int index, GCHapticsLocality locality, float intensity) {
             auto& motor = _motors[index];
-            intensity = std::clamp(intensity, 0.0f, 1.0f);
+            intensity   = std::clamp(intensity, 0.0f, 1.0f);
             if (motor.invalidated)
                 motor = nil;
             if (!motor)
@@ -412,8 +422,8 @@ public:
         else
         {
             auto handles = [localities containsObject:GCHapticsLocalityHandles] ? GCHapticsLocalityHandles
-                                                                                 : GCHapticsLocalityDefault;
-            ok = apply(0, handles, std::max(vibration.leftMotor, vibration.rightMotor));
+                                                                                : GCHapticsLocalityDefault;
+            ok           = apply(0, handles, std::max(vibration.leftMotor, vibration.rightMotor));
         }
         if ([localities containsObject:GCHapticsLocalityLeftTrigger])
             apply(2, GCHapticsLocalityLeftTrigger, vibration.leftTrigger);
@@ -436,7 +446,8 @@ void Controller::startDiscoveryController()
         return;
     }
     auto handler = [GCControllerConnectionEventHandler getInstance];
-    [handler observerConnection:^(GCController* gcController) {
+    [handler
+        observerConnection:^(GCController* gcController) {
           for (auto existing : s_allController)
               if (existing->_impl->_gcController == gcController)
                   return;
@@ -546,31 +557,31 @@ void Controller::registerListeners()
 // Passing nullptr removes the same handlers before the C++ controller is destroyed.
 void ControllerImpl::bindInputs(Controller* controller)
 {
-    using Key = Controller::Key;
+    using Key       = Controller::Key;
     auto bindButton = ^(GCControllerButtonInput* input, Key key) {
-        if (!controller)
-            input.valueChangedHandler = nil;
-        else
-            input.valueChangedHandler = ^(GCControllerButtonInput* button, float value, BOOL pressed) {
-              if (key == Key::AXIS_LEFT_TRIGGER || key == Key::AXIS_RIGHT_TRIGGER)
-                  controller->onAxisEvent(key, value, button.isAnalog);
-              else
-                  controller->onButtonEvent(key, pressed, value, button.isAnalog);
-            };
+      if (!controller)
+          input.valueChangedHandler = nil;
+      else
+          input.valueChangedHandler = ^(GCControllerButtonInput* button, float value, BOOL pressed) {
+            if (key == Key::AXIS_LEFT_TRIGGER || key == Key::AXIS_RIGHT_TRIGGER)
+                controller->onAxisEvent(key, value, button.isAnalog);
+            else
+                controller->onButtonEvent(key, pressed, value, button.isAnalog);
+          };
     };
     auto bindDpad = ^(GCControllerDirectionPad* dpad) {
-        bindButton(dpad.up, Key::BUTTON_DPAD_UP);
-        bindButton(dpad.down, Key::BUTTON_DPAD_DOWN);
-        bindButton(dpad.left, Key::BUTTON_DPAD_LEFT);
-        bindButton(dpad.right, Key::BUTTON_DPAD_RIGHT);
+      bindButton(dpad.up, Key::BUTTON_DPAD_UP);
+      bindButton(dpad.down, Key::BUTTON_DPAD_DOWN);
+      bindButton(dpad.left, Key::BUTTON_DPAD_LEFT);
+      bindButton(dpad.right, Key::BUTTON_DPAD_RIGHT);
     };
     auto bindAxis = ^(GCControllerAxisInput* input, Key key, float sign) {
-        if (!controller)
-            input.valueChangedHandler = nil;
-        else
-            input.valueChangedHandler = ^(GCControllerAxisInput* axis, float value) {
-              controller->onAxisEvent(key, sign * value, axis.isAnalog);
-            };
+      if (!controller)
+          input.valueChangedHandler = nil;
+      else
+          input.valueChangedHandler = ^(GCControllerAxisInput* axis, float value) {
+            controller->onAxisEvent(key, sign * value, axis.isAnalog);
+          };
     };
 
     if (auto pad = _gcController.extendedGamepad)

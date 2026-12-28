@@ -160,9 +160,9 @@ std::string buildLinuxEvdevGuid(const struct input_id& id, const char* name)
         unsigned char padded[11] = {};
         if (name)
             strncpy(reinterpret_cast<char*>(padded), name, sizeof(padded));
-        snprintf(guid, sizeof(guid), "%02x%02x0000%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x00",
-                 id.bustype & 0xff, id.bustype >> 8, padded[0], padded[1], padded[2], padded[3], padded[4],
-                 padded[5], padded[6], padded[7], padded[8], padded[9], padded[10]);
+        snprintf(guid, sizeof(guid), "%02x%02x0000%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x00", id.bustype & 0xff,
+                 id.bustype >> 8, padded[0], padded[1], padded[2], padded[3], padded[4], padded[5], padded[6],
+                 padded[7], padded[8], padded[9], padded[10]);
     }
     return guid;
 }
@@ -341,9 +341,9 @@ public:
             if (_ffEffectId >= 0)
             {
                 struct input_event stop{};
-                stop.type  = EV_FF;
-                stop.code  = static_cast<uint16_t>(_ffEffectId);
-                stop.value = 0;
+                stop.type   = EV_FF;
+                stop.code   = static_cast<uint16_t>(_ffEffectId);
+                stop.value  = 0;
                 std::ignore = write(_evdevFd, &stop, sizeof(stop));
                 ioctl(_evdevFd, EVIOCRMFF, _ffEffectId);
                 _ffEffectId = -1;

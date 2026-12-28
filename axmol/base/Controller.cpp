@@ -79,7 +79,7 @@ void Controller::applyRadialDeadzone(float& x, float& y, float deadzone)
 }
 
 #    if !(AX_TARGET_PLATFORM == AX_PLATFORM_WINRT || AX_TARGET_PLATFORM == AX_PLATFORM_WIN32 || \
-          AX_TARGET_PLATFORM == AX_PLATFORM_LINUX || AX_TARGET_PLATFORM == AX_PLATFORM_MAC ||  \
+          AX_TARGET_PLATFORM == AX_PLATFORM_LINUX || AX_TARGET_PLATFORM == AX_PLATFORM_MAC ||   \
           AX_TARGET_PLATFORM == AX_PLATFORM_IOS)
 bool Controller::supportsVibration() const
 {
