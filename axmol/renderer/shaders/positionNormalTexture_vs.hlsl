@@ -23,6 +23,8 @@ struct VS_OUT {
 #ifndef USE_NORMAL_MAPPING
     float3 v_normal : NORMAL;
 #endif
+    float3 v_viewDirection : TEXCOORD8;
+    float3 v_shadowCoord : TEXCOORD9;
     float4 position : SV_Position;
 };
 
@@ -37,6 +39,8 @@ cbuffer vs_ub {
     float4x4 u_MVMatrix;
     float4x4 u_PMatrix;
     float3x3 u_NormalMatrix;
+    float4x4 u_ShadowMatrix;
+    float4 u_ViewPosition; // xyz = camera position, w = offset along the normal for the shadow lookup
 };
 
 VS_OUT main(VS_IN input)
@@ -86,6 +90,16 @@ VS_OUT main(VS_IN input)
 
     output.v_normal = mul(u_NormalMatrix, input.a_normal);
 #endif
+
+    float3 viewDirection = u_ViewPosition.xyz - ePosition.xyz;
+#ifdef USE_NORMAL_MAPPING
+    output.v_viewDirection = float3(dot(eTangent, viewDirection), dot(eBinormal, viewDirection), dot(eNormal, viewDirection));
+    float3 shadowPosition = ePosition.xyz + eNormal * u_ViewPosition.w;
+#else
+    output.v_viewDirection = viewDirection;
+    float3 shadowPosition = ePosition.xyz + normalize(output.v_normal) * u_ViewPosition.w;
+#endif
+    output.v_shadowCoord = mul(u_ShadowMatrix, float4(shadowPosition, 1.0)).xyz;
 
     output.v_texCoord = input.a_texCoord;
     output.v_texCoord.y = 1.0 - output.v_texCoord.y;

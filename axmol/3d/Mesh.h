@@ -32,6 +32,7 @@ namespace ax
 
 class Texture2D;
 class MeshSkin;
+class DirectionLight;
 class MeshIndexData;
 class Material;
 class Renderer;
@@ -205,6 +206,21 @@ public:
     /** Returns the Material being used by the Mesh */
     Material* getMaterial() const;
 
+    /** Sets the highlight, see MeshRenderer::setSpecular(). */
+    void setSpecular(const Color32& color, float shininess);
+
+    /** Returns the color of the highlight, black = no highlight. */
+    Color32 getSpecularColor() const { return Color32(Color(_specular.x, _specular.y, _specular.z, 1.0f)); }
+
+    /** Returns the exponent of the highlight. */
+    float getShininess() const { return _specular.w; }
+
+    /** Whether the mesh can be drawn into a shadow map: visible, opaque triangles that are not instanced. */
+    bool canCastShadow() const;
+
+    /** @internal Draws the depth of the mesh, see ShadowMap. */
+    void drawShadow(const SceneRenderState& state, const Mat4& transform, const Mat4& worldToShadow);
+
     void draw(const SceneRenderState& state,
               float globalZ,
               const Mat4& transform,
@@ -265,6 +281,8 @@ public:
 protected:
     void resetLightUniformValues();
     void setLightUniforms(Pass* pass, Scene* scene, const Vec4& color, unsigned int lightmask);
+    int getLightIndex(const Scene* scene, const DirectionLight* light, unsigned int lightmask) const;
+    void setSurfaceUniforms(Pass* pass, const SceneRenderState& state, const Scene* scene, unsigned int lightmask);
     void bindMeshCommand();
     tlx::hash_map<NTextureData::Usage, Texture2D*> _textures;  // textures that submesh is using
     MeshSkin* _skin;                                           // skin
@@ -304,6 +322,11 @@ protected:
     std::vector<float> _spotLightUniformInnerAngleCosValues;
     std::vector<float> _spotLightUniformOuterAngleCosValues;
     std::vector<float> _spotLightUniformRangeInverseValues;
+
+    Vec4 _specular{0.0f, 0.0f, 0.0f, 1.0f};  // rgb = color, w = shininess
+
+    Material* _shadowMaterial = nullptr;  // draws the depth of the mesh, created on demand
+    MeshCommand _shadowCommand;
 
     std::string _texFile;
 };

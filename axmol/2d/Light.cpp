@@ -8,6 +8,9 @@
  ****************************************************************************/
 
 #include "axmol/2d/Light.h"
+#if defined(AX_ENABLE_3D)
+#    include "axmol/3d/ShadowMap.h"
+#endif
 #include "axmol/scene/Scene.h"
 
 namespace ax
@@ -79,6 +82,16 @@ Vec3 DirectionLight::getDirectionInWorld() const
     Mat4 mat = getNodeToWorldTransform();
     return Vec3(-mat.m[8], -mat.m[9], -mat.m[10]);
 }
+
+#if defined(AX_ENABLE_3D)
+ShadowMap* DirectionLight::getShadowMap()
+{
+    if (!_shadowMap)
+        _shadowMap = RefPtr<ShadowMap>(new ShadowMap(), tlx::adopt_object);
+    return _shadowMap.get();
+}
+#endif
+
 DirectionLight::DirectionLight() {}
 DirectionLight::~DirectionLight() {}
 

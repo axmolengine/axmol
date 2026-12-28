@@ -873,11 +873,21 @@ void MeshRenderer::draw(const SceneRenderState& state, const Mat4& transform, ui
         }
     }
 
+    SceneRenderState meshState = state;
+    if (!_receiveShadow)
+        meshState.shadow = nullptr;
+
     for (auto&& mesh : _meshes)
     {
-        mesh->draw(state, _globalZOrder, transform, flags, _lightMask, Vec4(color.r, color.g, color.b, color.a),
+        mesh->draw(meshState, _globalZOrder, transform, flags, _lightMask, Vec4(color.r, color.g, color.b, color.a),
                    _forceDepthWrite, _wireframe);
     }
+}
+
+void MeshRenderer::setSpecular(const Color32& color, float shininess)
+{
+    for (auto&& mesh : _meshes)
+        mesh->setSpecular(color, shininess);
 }
 
 bool MeshRenderer::setProgramState(rhi::ProgramState* programState, bool ownPS /* = false*/)

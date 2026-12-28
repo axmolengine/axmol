@@ -226,6 +226,7 @@ SPDX-License-Identifier: MIT
 #include "axmol/3d/MotionStreak3D.h"
 #include "axmol/3d/MeshVertexIndexData.h"
 #include "axmol/3d/Skeleton3D.h"
+#include "axmol/3d/ShadowMap.h"
 #include "axmol/3d/Skybox.h"
 #include "axmol/3d/MeshRenderer.h"
 #include "axmol/3d/MeshMaterial.h"

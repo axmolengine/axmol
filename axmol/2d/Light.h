@@ -11,9 +11,14 @@
 #pragma once
 
 #include "axmol/scene/Node.h"
+#include "axmol/base/RefPtr.h"
 
 namespace ax
 {
+
+#if defined(AX_ENABLE_3D)
+class ShadowMap;
+#endif
 
 enum class LightType
 {
@@ -118,8 +123,26 @@ public:
      */
     Vec3 getDirectionInWorld() const;
 
+#if defined(AX_ENABLE_3D)
+    /**
+     * Lets meshes cast shadows in this light, default is false.
+     * Only the first enabled directional light of a scene with this setting casts shadows.
+     */
+    void setShadowEnabled(bool enabled) { _shadowEnabled = enabled; }
+    bool isShadowEnabled() const { return _shadowEnabled; }
+
+    /** The settings of the shadow: distance, strength and quality. */
+    ShadowMap* getShadowMap();
+#endif
+
     DirectionLight();
     virtual ~DirectionLight();
+
+#if defined(AX_ENABLE_3D)
+protected:
+    bool _shadowEnabled = false;
+    RefPtr<ShadowMap> _shadowMap;
+#endif
 };
 
 /**
