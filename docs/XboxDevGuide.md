@@ -39,6 +39,7 @@ Axmol normalizes gamepad input consistently across **Win32/Linux** (`Controller-
   - **WinUWP / Xbox**: native `Windows::Gaming::Input::Gamepad::Vibration` (supports main heavy/light motors AND Xbox One / Series LT/RT impulse triggers).
   - **Win32**: native XInput dynamic shim (`XInputSetState`, heavy/light motors).
   - **Linux**: native `evdev` Force Feedback (`FF_RUMBLE` via `EVIOCSFF`, heavy/light motors).
+  - **Apple (macOS / iOS / tvOS)**: native Core Haptics via `GCController.haptics` (main handles and optional trigger motors; macOS 15+ also provides opt-in wired Xbox USB HID rumble via `-DAX_ENABLE_XBOX_USB_RUMBLE=ON`).
 
 ---
 
@@ -49,7 +50,7 @@ Axmol's WinRT runtime and `proj.winrt` templates configure the required Xbox beh
 1. **Disable Xbox Mouse Mode**: `App::App()` sets `RequiresPointerMode(ApplicationRequiresPointerMode::WhenRequested)` so the left thumbstick and `A` button are delivered directly to the game instead of controlling a system cursor.
 2. **Disable 200% TV Layout Scaling**: `App::App()` and `Application::boot()` call `ApplicationViewScaling::TrySetDisableLayoutScaling(true)` so Xbox renders at native `1920x1080` instead of `960x540` DIPs.
 3. **Full-Bleed TV Bounds**: On `Windows.Xbox`, `Application::boot()` sets `ApplicationViewBoundsMode::UseCoreWindow` to opt out of forced overscan black margins.
-4. **Intercept Xbox `B` Button (`BackRequested`)**: `RenderView-winrt` unconditionally registers `SystemNavigationManager::BackRequested` and sets `args.Handled(true)` so pressing `B` does not suspend/exit the app back to the Xbox dashboard.
+4. **Intercept Xbox `B` Button (`BackRequested`)**: `RenderView-winrt` registers `SystemNavigationManager::BackRequested` and silently sets `args.Handled(true)` on `Windows.Xbox` so pressing `B` does not suspend/exit the app back to the Xbox dashboard (non-Xbox WinRT devices still forward back requests to `onBackButtonPressed`).
 5. **Filter Gamepad `VirtualKey` Leakage**: `RenderView-winrt` swallows `VirtualKey::GamepadA..GamepadRightThumbstickLeft` on `CoreWindow::KeyDown`/`KeyUp` so XAML focus navigation and keyboard listeners do not conflict with `ax::Controller`.
 6. **Manifest Target Version**: `Package.appxmanifest` targets `Windows.Universal` (`MinVersion="10.0.17763.0"`), matching `CMAKE_VS_WINDOWS_TARGET_PLATFORM_MIN_VERSION`.
 

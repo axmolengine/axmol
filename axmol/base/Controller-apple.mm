@@ -252,7 +252,12 @@ static_assert(makeXboxReport({}) == XboxReport{9, 0, 0, 9, 0, 15});
     }
     auto result = IOHIDDeviceSetReport(_device, kIOHIDReportTypeOutput, 1, report.data(), report.size());
     if (result == kIOReturnSuccess)
-        _playing = report[10] != 0;
+    {
+        @synchronized(self)
+        {
+            _playing = report[10] != 0;
+        }
+    }
     else
     {
         @synchronized(self)
@@ -267,7 +272,12 @@ static_assert(makeXboxReport({}) == XboxReport{9, 0, 0, 9, 0, 15});
 - (void)dealloc
 {
     dispatch_source_cancel(_timer);
-    if (_playing)
+    BOOL playing;
+    @synchronized(self)
+    {
+        playing = _playing;
+    }
+    if (playing)
     {
         constexpr auto stop = makeXboxReport({});
         IOHIDDeviceSetReport(_device, kIOHIDReportTypeOutput, 1, stop.data(), stop.size());
@@ -578,6 +588,12 @@ void ControllerImpl::bindInputs(Controller* controller)
         bindAxis(pad.leftThumbstick.yAxis, Key::JOYSTICK_LEFT_Y, -1.0f);
         bindAxis(pad.rightThumbstick.xAxis, Key::JOYSTICK_RIGHT_X, 1.0f);
         bindAxis(pad.rightThumbstick.yAxis, Key::JOYSTICK_RIGHT_Y, -1.0f);
+
+        if (@available(macOS 10.14.1, iOS 12.1, tvOS 12.1, *))
+        {
+            bindButton(pad.leftThumbstickButton, Key::BUTTON_LEFT_THUMBSTICK);
+            bindButton(pad.rightThumbstickButton, Key::BUTTON_RIGHT_THUMBSTICK);
+        }
 
         if (@available(macOS 10.15, iOS 13.0, tvOS 13.0, *))
         {
