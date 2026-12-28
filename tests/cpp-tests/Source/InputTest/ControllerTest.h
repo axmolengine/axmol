@@ -28,6 +28,8 @@ public:
     std::string title() const override;
     std::string subtitle() const override;
 
+    void onEnter() override;
+    void onExit() override;
     void update(float dt) override;
 
 private:
@@ -36,6 +38,7 @@ private:
     void onControllerDisconnected(ax::ControllerEvent* event);
     void onControllerKeyDown(ax::ControllerEvent* event);
     void onControllerKeyUp(ax::ControllerEvent* event);
+    void onControllerKeyRepeat(ax::ControllerEvent* event);
     void onControllerAxis(ax::ControllerEvent* event);
 
     void triggerRumblePulse();
@@ -61,6 +64,8 @@ private:
     bool _triggerRumble    = false;
     float _lastTriggerLT   = -1.0f;
     float _lastTriggerRT   = -1.0f;
+    int _lastRepeatKey     = -1;
+    uint32_t _repeatCount  = 0;
 };
 
 #endif

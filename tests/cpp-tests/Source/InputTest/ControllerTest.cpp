@@ -151,19 +151,10 @@ GamepadInputTest::GamepadInputTest()
     _controllerListener->onDisconnected = AX_CALLBACK_1(GamepadInputTest::onControllerDisconnected, this);
     _controllerListener->onKeyDown      = AX_CALLBACK_1(GamepadInputTest::onControllerKeyDown, this);
     _controllerListener->onKeyUp        = AX_CALLBACK_1(GamepadInputTest::onControllerKeyUp, this);
+    _controllerListener->onKeyRepeat    = AX_CALLBACK_1(GamepadInputTest::onControllerKeyRepeat, this);
     _controllerListener->onAxisEvent    = AX_CALLBACK_1(GamepadInputTest::onControllerAxis, this);
 
     _eventDispatcher->addEventListenerWithSceneGraphPriority(_controllerListener, this);
-
-    Controller::startDiscoveryController();
-
-    const auto& all = Controller::getAllController();
-    if (!all.empty())
-        _activeController = all.front();
-
-    refreshHud();
-    redrawVisuals();
-    scheduleUpdate();
 }
 
 GamepadInputTest::~GamepadInputTest()
@@ -171,6 +162,32 @@ GamepadInputTest::~GamepadInputTest()
     stopRumble();
     if (_controllerListener)
         _eventDispatcher->removeEventListener(_controllerListener);
+}
+
+void GamepadInputTest::onEnter()
+{
+    TestCase::onEnter();
+
+    Controller::startDiscoveryController();
+
+    const auto& all   = Controller::getAllController();
+    _activeController = all.empty() ? nullptr : all.front();
+
+    refreshHud();
+    redrawVisuals();
+    scheduleUpdate();
+}
+
+void GamepadInputTest::onExit()
+{
+    unscheduleUpdate();
+    stopRumble();
+    _activeController = nullptr;
+    _lastRepeatKey    = -1;
+    _repeatCount      = 0;
+    Controller::stopDiscoveryController();
+
+    TestCase::onExit();
 }
 
 std::string GamepadInputTest::title() const
@@ -225,7 +242,9 @@ void GamepadInputTest::onControllerKeyDown(ControllerEvent* event)
 {
     auto controller = event->getController();
     setActiveController(controller);
-    const int key = event->getKeyCode();
+    const int key  = event->getKeyCode();
+    _lastRepeatKey = key;
+    _repeatCount   = 0;
     _eventLabel->setString(
         fmt::format("Last Event: KeyDown #{} {} (code={})", controller->getDeviceId(), keyCodeToName(key), key));
 }
@@ -235,8 +254,28 @@ void GamepadInputTest::onControllerKeyUp(ControllerEvent* event)
     auto controller = event->getController();
     setActiveController(controller);
     const int key = event->getKeyCode();
+    if (_lastRepeatKey == key)
+    {
+        _lastRepeatKey = -1;
+        _repeatCount   = 0;
+    }
     _eventLabel->setString(
         fmt::format("Last Event: KeyUp #{} {} (code={})", controller->getDeviceId(), keyCodeToName(key), key));
+}
+
+void GamepadInputTest::onControllerKeyRepeat(ControllerEvent* event)
+{
+    auto controller = event->getController();
+    setActiveController(controller);
+    const int key = event->getKeyCode();
+    if (_lastRepeatKey != key)
+    {
+        _lastRepeatKey = key;
+        _repeatCount   = 0;
+    }
+    ++_repeatCount;
+    _eventLabel->setString(fmt::format("Last Event: KeyRepeat #{} {} (code={}, x{})", controller->getDeviceId(),
+                                       keyCodeToName(key), key, _repeatCount));
 }
 
 void GamepadInputTest::onControllerAxis(ControllerEvent* event)

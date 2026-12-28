@@ -457,10 +457,10 @@ public:
         }
     }
 
-    static void emitButtonIfChanged(Controller* controller, int keyCode, bool isPressed)
+    static void emitButton(Controller* controller, int keyCode, bool isPressed)
     {
-        const auto& prev = controller->getKeyStatus(keyCode);
-        if (prev.isPressed != isPressed)
+        // Held buttons are dispatched every frame so ControllerEventListener can emit onKeyRepeat.
+        if (isPressed || controller->getKeyStatus(keyCode).isPressed)
         {
             controller->onButtonEvent(keyCode, isPressed, isPressed ? 1.0f : 0.0f, false);
         }
@@ -476,7 +476,9 @@ public:
         }
     }
 
-    static void pollGamepad(Controller* controller, int deviceId)
+    bool shouldContinuePolling() const { return _discovering && !_stopPending; }
+
+    void pollGamepad(Controller* controller, int deviceId)
     {
         GLFWgamepadstate state{};
         if (glfwGetGamepadState(deviceId, &state) != GLFW_TRUE)
@@ -484,9 +486,14 @@ public:
 
         for (const auto& mapping : kGamepadButtons)
         {
+            if (!shouldContinuePolling())
+                return;
             const bool pressed = state.buttons[mapping.glfwButton] == GLFW_PRESS;
-            emitButtonIfChanged(controller, mapping.axKey, pressed);
+            emitButton(controller, mapping.axKey, pressed);
         }
+
+        if (!shouldContinuePolling())
+            return;
 
         const float deadzone = controller->getDeadzone();
         float lx             = state.axes[GLFW_GAMEPAD_AXIS_LEFT_X];
@@ -498,9 +505,17 @@ public:
         Controller::applyRadialDeadzone(rx, ry, deadzone);
 
         emitAxisIfChanged(controller, Controller::Key::JOYSTICK_LEFT_X, lx);
+        if (!shouldContinuePolling())
+            return;
         emitAxisIfChanged(controller, Controller::Key::JOYSTICK_LEFT_Y, ly);
+        if (!shouldContinuePolling())
+            return;
         emitAxisIfChanged(controller, Controller::Key::JOYSTICK_RIGHT_X, rx);
+        if (!shouldContinuePolling())
+            return;
         emitAxisIfChanged(controller, Controller::Key::JOYSTICK_RIGHT_Y, ry);
+        if (!shouldContinuePolling())
+            return;
 
         // Normalize GLFW triggers from [-1.0, 1.0] to [0.0, 1.0] to match WinRT/Apple/Android.
         auto normalizeTrigger = [](float raw) -> float {
@@ -510,17 +525,23 @@ public:
 
         emitAxisIfChanged(controller, Controller::Key::AXIS_LEFT_TRIGGER,
                           normalizeTrigger(state.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER]));
+        if (!shouldContinuePolling())
+            return;
         emitAxisIfChanged(controller, Controller::Key::AXIS_RIGHT_TRIGGER,
                           normalizeTrigger(state.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER]));
     }
 
-    static void pollRawJoystick(Controller* controller, int deviceId)
+    void pollRawJoystick(Controller* controller, int deviceId)
     {
         int buttonCount = 0;
         if (const auto* buttons = glfwGetJoystickButtons(deviceId, &buttonCount))
         {
             for (int i = 0; i < buttonCount; ++i)
-                emitButtonIfChanged(controller, i, buttons[i] == GLFW_PRESS);
+            {
+                if (!shouldContinuePolling())
+                    return;
+                emitButton(controller, i, buttons[i] == GLFW_PRESS);
+            }
         }
 
         int axisCount = 0;
@@ -528,16 +549,25 @@ public:
         {
             const float deadzone = controller->getDeadzone();
             for (int i = 0; i < axisCount; ++i)
+            {
+                if (!shouldContinuePolling())
+                    return;
                 emitAxisIfChanged(controller, i, Controller::applyDeadzone(axes[i], deadzone));
+            }
         }
     }
 
     void update(float /*dt*/)
     {
+        _updating = true;
+
         // Copy active list so callbacks that stop discovery or disconnect controllers cannot invalidate iteration.
         auto snapshot = Controller::s_allController;
         for (auto controller : snapshot)
         {
+            if (!shouldContinuePolling())
+                break;
+
             if (std::find(Controller::s_allController.begin(), Controller::s_allController.end(), controller) ==
                 Controller::s_allController.end())
             {
@@ -549,6 +579,13 @@ public:
                 pollGamepad(controller, deviceId);
             else
                 pollRawJoystick(controller, deviceId);
+        }
+
+        _updating = false;
+        if (_stopPending)
+        {
+            _stopPending = false;
+            stopDiscovery();
         }
     }
 
@@ -570,14 +607,34 @@ public:
     void startDiscovery()
     {
         if (_discovering)
+        {
+            _stopPending = false;
+            if (auto director = Director::getInstance())
+            {
+                if (auto scheduler = director->getScheduler())
+                    scheduler->scheduleUpdate(this, 0, false);
+            }
             return;
+        }
 
         _discovering = true;
+        _stopPending = false;
+        _updating    = true;
 
         for (int deviceId = GLFW_JOYSTICK_1; deviceId <= GLFW_JOYSTICK_LAST; ++deviceId)
         {
+            if (!shouldContinuePolling())
+                break;
             if (glfwJoystickPresent(deviceId) == GLFW_TRUE)
                 onConnected(deviceId);
+        }
+
+        _updating = false;
+        if (_stopPending)
+        {
+            _stopPending = false;
+            stopDiscovery();
+            return;
         }
 
         glfwSetJoystickCallback(ControllerImpl::handleConnectionsAndDisconnections);
@@ -589,7 +646,14 @@ public:
         if (!_discovering)
             return;
 
+        if (_updating)
+        {
+            _stopPending = true;
+            return;
+        }
+
         _discovering = false;
+        _stopPending = false;
         glfwSetJoystickCallback(nullptr);
 
         if (auto director = Director::getInstance())
@@ -608,6 +672,8 @@ private:
     Controller* _controller = nullptr;
     bool _isGamepad         = false;
     bool _discovering       = false;
+    bool _updating          = false;
+    bool _stopPending       = false;
 #    if AX_TARGET_PLATFORM == AX_PLATFORM_WIN32
     int _xinputIndex = -1;
 #    elif AX_TARGET_PLATFORM == AX_PLATFORM_LINUX

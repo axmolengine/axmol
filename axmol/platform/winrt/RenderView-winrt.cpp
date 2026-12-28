@@ -29,6 +29,7 @@ SPDX-License-Identifier: MIT
 #include <winrt/Windows.UI.Core.h>
 
 #include <winrt/Windows.System.h>
+#include <winrt/Windows.System.Profile.h>
 #include <winrt/Windows.System.Threading.h>
 #include <winrt/Windows.Devices.Input.h>
 #include <winrt/Windows.Foundation.Metadata.h>
@@ -422,8 +423,27 @@ void RenderView::registerEventHandlers()
         _panel.get().SizeChanged({this, &RenderView::onPanelSizeChanged});
         Window::Current().SetTitleBar(nullptr);
 
-        // Always intercept BackRequested so pressing the Xbox B button does not suspend/exit the app.
-        SystemNavigationManager::GetForCurrentView().BackRequested({this, &RenderView::onBackButtonPressed});
+        bool isXbox = false;
+        try
+        {
+            isXbox = Windows::System::Profile::AnalyticsInfo::VersionInfo().DeviceFamily() == L"Windows.Xbox";
+        }
+        catch (...)
+        {}
+
+        if (isXbox)
+        {
+            // Xbox raises BackRequested for the gamepad B button and suspends/exits the app if unhandled.
+            // Consume it silently because B is already delivered via Controller::BUTTON_B.
+            SystemNavigationManager::GetForCurrentView().BackRequested(
+                [](Windows::Foundation::IInspectable const&, BackRequestedEventArgs const& args) {
+                args.Handled(true);
+            });
+        }
+        else
+        {
+            SystemNavigationManager::GetForCurrentView().BackRequested({this, &RenderView::onBackButtonPressed});
+        }
 
         registerInput();
     });

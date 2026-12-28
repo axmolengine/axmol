@@ -12,8 +12,8 @@
 
 #    include <algorithm>
 #    include <array>
+#    include <atomic>
 #    include <cmath>
-#    include <mutex>
 #    include <vector>
 #    include <winrt/Windows.Foundation.h>
 #    include <winrt/Windows.Foundation.Collections.h>
@@ -155,10 +155,10 @@ public:
         return static_cast<int>(Controller::s_allController.size());
     }
 
-    static void emitButtonIfChanged(Controller* controller, int keyCode, bool isPressed)
+    static void emitButton(Controller* controller, int keyCode, bool isPressed)
     {
-        const auto& prev = controller->getKeyStatus(keyCode);
-        if (prev.isPressed != isPressed)
+        // Held buttons are dispatched every frame so ControllerEventListener can emit onKeyRepeat.
+        if (isPressed || controller->getKeyStatus(keyCode).isPressed)
         {
             controller->onButtonEvent(keyCode, isPressed, isPressed ? 1.0f : 0.0f, false);
         }
@@ -174,49 +174,71 @@ public:
         }
     }
 
+    bool shouldContinuePolling() const { return _discovering && !_stopPending; }
+
     void attachGamepad(Gamepad const& gamepad)
     {
         if (!gamepad || findControllerByGamepad(gamepad) != Controller::s_allController.end())
             return;
 
-        const int deviceId           = allocateDeviceId();
-        auto controller              = new Controller();
-        controller->_deviceId        = deviceId;
+        const int deviceId            = allocateDeviceId();
+        auto controller               = new Controller();
+        controller->_deviceId         = deviceId;
         resolveGamepadIdentity(gamepad, deviceId, controller->_deviceName, controller->_deviceGuid);
-        controller->_impl->_gamepad  = gamepad;
+        controller->_impl->_gamepad   = gamepad;
         controller->_impl->_connected = true;
 
         Controller::s_allController.emplace_back(controller);
         controller->onConnected();
     }
 
-    void detachGamepad(Gamepad const& gamepad)
+    void refreshControllers()
     {
-        auto iter = findControllerByGamepad(gamepad);
-        if (iter == Controller::s_allController.end())
-            return;
-
-        auto controller = *iter;
-        Controller::s_allController.erase(iter);
-        controller->_impl->_connected = false;
-        controller->onDisconnected();
-    }
-
-    void drainPendingHotplug()
-    {
-        std::vector<Gamepad> added;
-        std::vector<Gamepad> removed;
+        std::vector<Gamepad> activeGamepads;
+        try
         {
-            std::lock_guard<std::mutex> lock(_queueMutex);
-            added.swap(_pendingAdded);
-            removed.swap(_pendingRemoved);
+            auto gamepads = Gamepad::Gamepads();
+            activeGamepads.reserve(gamepads.Size());
+            for (auto const& gp : gamepads)
+                activeGamepads.push_back(gp);
+        }
+        catch (...)
+        {
+            return;
         }
 
-        for (auto const& gp : removed)
-            detachGamepad(gp);
+        // Detach controllers no longer present in the authoritative OS list first.
+        std::vector<Controller*> removed;
+        for (auto controller : Controller::s_allController)
+        {
+            if (!controller->_impl || !controller->_impl->_gamepad)
+                continue;
+            auto it = std::find(activeGamepads.begin(), activeGamepads.end(), controller->_impl->_gamepad);
+            if (it == activeGamepads.end())
+                removed.push_back(controller);
+        }
 
-        for (auto const& gp : added)
+        for (auto controller : removed)
+        {
+            if (!shouldContinuePolling())
+                return;
+
+            auto iter = std::find(Controller::s_allController.begin(), Controller::s_allController.end(), controller);
+            if (iter == Controller::s_allController.end())
+                continue;
+
+            Controller::s_allController.erase(iter);
+            controller->_impl->_connected = false;
+            controller->onDisconnected();
+        }
+
+        // Attach newly discovered gamepads.
+        for (auto const& gp : activeGamepads)
+        {
+            if (!shouldContinuePolling())
+                return;
             attachGamepad(gp);
+        }
     }
 
     void pollController(Controller* controller)
@@ -237,8 +259,13 @@ public:
 
         for (const auto& mapping : kWinRTButtons)
         {
-            emitButtonIfChanged(controller, mapping.axKey, hasButton(reading.Buttons, mapping.flag));
+            if (!shouldContinuePolling())
+                return;
+            emitButton(controller, mapping.axKey, hasButton(reading.Buttons, mapping.flag));
         }
+
+        if (!shouldContinuePolling())
+            return;
 
         const float deadzone = controller->getDeadzone();
         // Windows::Gaming::Input reports +Y as up; negate Y to match Axmol's cross-platform convention (-1 = up, +1 = down).
@@ -251,9 +278,17 @@ public:
         Controller::applyRadialDeadzone(rx, ry, deadzone);
 
         emitAxisIfChanged(controller, Controller::Key::JOYSTICK_LEFT_X, lx);
+        if (!shouldContinuePolling())
+            return;
         emitAxisIfChanged(controller, Controller::Key::JOYSTICK_LEFT_Y, ly);
+        if (!shouldContinuePolling())
+            return;
         emitAxisIfChanged(controller, Controller::Key::JOYSTICK_RIGHT_X, rx);
+        if (!shouldContinuePolling())
+            return;
         emitAxisIfChanged(controller, Controller::Key::JOYSTICK_RIGHT_Y, ry);
+        if (!shouldContinuePolling())
+            return;
 
         auto filterTrigger = [](double raw) -> float {
             float clamped = std::clamp(static_cast<float>(raw), 0.0f, 1.0f);
@@ -261,51 +296,75 @@ public:
         };
 
         emitAxisIfChanged(controller, Controller::Key::AXIS_LEFT_TRIGGER, filterTrigger(reading.LeftTrigger));
+        if (!shouldContinuePolling())
+            return;
         emitAxisIfChanged(controller, Controller::Key::AXIS_RIGHT_TRIGGER, filterTrigger(reading.RightTrigger));
     }
 
     void update(float /*dt*/)
     {
-        drainPendingHotplug();
+        _updating = true;
+
+        if (_gamepadsChanged.exchange(false, std::memory_order_acq_rel))
+            refreshControllers();
 
         // Copy pointers in case a listener stops discovery or disconnects during dispatch.
         auto snapshot = Controller::s_allController;
         for (auto controller : snapshot)
         {
+            if (!shouldContinuePolling())
+                break;
+
             if (std::find(Controller::s_allController.begin(), Controller::s_allController.end(), controller) !=
                 Controller::s_allController.end())
             {
                 pollController(controller);
             }
         }
+
+        _updating = false;
+        if (_stopPending)
+        {
+            _stopPending = false;
+            stopDiscovery();
+        }
     }
 
     void startDiscovery()
     {
         if (_discovering)
+        {
+            _stopPending = false;
+            if (auto director = Director::getInstance())
+            {
+                if (auto scheduler = director->getScheduler())
+                    scheduler->scheduleUpdate(this, 0, false);
+            }
             return;
+        }
 
         _discovering = true;
+        _stopPending = false;
+        _gamepadsChanged.store(false, std::memory_order_release);
 
-        _addedToken = Gamepad::GamepadAdded([this](winrt::Windows::Foundation::IInspectable const&, Gamepad const& gp) {
-            std::lock_guard<std::mutex> lock(_queueMutex);
-            _pendingAdded.push_back(gp);
+        _addedToken = Gamepad::GamepadAdded([this](winrt::Windows::Foundation::IInspectable const&, Gamepad const&) {
+            _gamepadsChanged.store(true, std::memory_order_release);
         });
 
         _removedToken =
-            Gamepad::GamepadRemoved([this](winrt::Windows::Foundation::IInspectable const&, Gamepad const& gp) {
-            std::lock_guard<std::mutex> lock(_queueMutex);
-            _pendingRemoved.push_back(gp);
+            Gamepad::GamepadRemoved([this](winrt::Windows::Foundation::IInspectable const&, Gamepad const&) {
+            _gamepadsChanged.store(true, std::memory_order_release);
         });
 
-        try
+        _updating = true;
+        refreshControllers();
+        _updating = false;
+        if (_stopPending)
         {
-            auto gamepads = Gamepad::Gamepads();
-            for (auto const& gp : gamepads)
-                attachGamepad(gp);
+            _stopPending = false;
+            stopDiscovery();
+            return;
         }
-        catch (...)
-        {}
 
         Director::getInstance()->getScheduler()->scheduleUpdate(this, 0, false);
     }
@@ -315,7 +374,15 @@ public:
         if (!_discovering)
             return;
 
+        if (_updating)
+        {
+            _stopPending = true;
+            return;
+        }
+
         _discovering = false;
+        _stopPending = false;
+        _gamepadsChanged.store(false, std::memory_order_release);
 
         if (_addedToken)
         {
@@ -332,12 +399,6 @@ public:
         {
             if (auto scheduler = director->getScheduler())
                 scheduler->unscheduleUpdate(this);
-        }
-
-        {
-            std::lock_guard<std::mutex> lock(_queueMutex);
-            _pendingAdded.clear();
-            _pendingRemoved.clear();
         }
 
         auto controllers = std::move(Controller::s_allController);
@@ -376,10 +437,10 @@ private:
     Gamepad _gamepad{nullptr};
     bool _connected   = false;
     bool _discovering = false;
+    bool _updating    = false;
+    bool _stopPending = false;
 
-    std::mutex _queueMutex;
-    std::vector<Gamepad> _pendingAdded;
-    std::vector<Gamepad> _pendingRemoved;
+    std::atomic<bool> _gamepadsChanged{false};
     winrt::event_token _addedToken{};
     winrt::event_token _removedToken{};
 };
