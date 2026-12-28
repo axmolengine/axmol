@@ -50,6 +50,9 @@
 //
 static void handleKeyEvent(_GLFWjoystick* js, int code, int value)
 {
+    if (code < BTN_MISC || code >= KEY_CNT)
+        return;
+
     _glfwInputJoystickButton(js,
                              js->linjs.keyMap[code - BTN_MISC],
                              value ? GLFW_PRESS : GLFW_RELEASE);
@@ -123,6 +126,87 @@ static void pollAbsState(_GLFWjoystick* js)
 
 #define isBitSet(bit, arr) (arr[(bit) / 8] & (1 << ((bit) % 8)))
 
+// Determine from Linux evdev capability bitmaps and properties whether an
+// event node is a joystick/gamepad rather than a keyboard, pointer, touch
+// surface, digitizer, accelerometer, or consumer control exposing unrelated
+// absolute axes such as ABS_VOLUME.
+//
+static GLFWbool isJoystickDevice(int fd,
+                                 const unsigned char* evBits,
+                                 const unsigned char* keyBits,
+                                 const unsigned char* absBits)
+{
+    if (!isBitSet(EV_ABS, evBits))
+        return GLFW_FALSE;
+
+#if defined(EVIOCGPROP) && defined(INPUT_PROP_CNT)
+    unsigned char propBits[(INPUT_PROP_CNT + 7) / 8] = {0};
+    if (ioctl(fd, EVIOCGPROP(sizeof(propBits)), propBits) >= 0)
+    {
+#if defined(INPUT_PROP_DIRECT)
+        if (isBitSet(INPUT_PROP_DIRECT, propBits))
+            return GLFW_FALSE;
+#endif
+#if defined(INPUT_PROP_POINTER)
+        if (isBitSet(INPUT_PROP_POINTER, propBits))
+            return GLFW_FALSE;
+#endif
+#if defined(INPUT_PROP_ACCELEROMETER)
+        if (isBitSet(INPUT_PROP_ACCELEROMETER, propBits))
+            return GLFW_FALSE;
+#endif
+    }
+#else
+    (void) fd;
+#endif
+
+    // Exclude pointers, touchpads/touchscreens, and pen digitizers
+    if (isBitSet(BTN_LEFT, keyBits) ||
+        isBitSet(BTN_TOOL_PEN, keyBits) ||
+        isBitSet(BTN_TOOL_FINGER, keyBits) ||
+        isBitSet(BTN_TOUCH, keyBits) ||
+        isBitSet(BTN_STYLUS, keyBits))
+    {
+        return GLFW_FALSE;
+    }
+
+#if defined(ABS_MT_POSITION_X)
+    if (isBitSet(ABS_MT_POSITION_X, absBits))
+        return GLFW_FALSE;
+#endif
+
+    // Exclude full keyboards while permitting gamepads that report media or
+    // capture keys (such as KEY_RECORD for the Xbox Share button)
+    if (isBitSet(KEY_A, keyBits) &&
+        isBitSet(KEY_Z, keyBits) &&
+        isBitSet(KEY_ENTER, keyBits))
+    {
+        return GLFW_FALSE;
+    }
+
+    // Require at least one stick, throttle, wheel, pedal, or hat axis so
+    // devices exposing only ABS_VOLUME / ABS_MISC are not treated as joysticks
+    static const int joystickAxes[] =
+    {
+        ABS_X, ABS_Y, ABS_Z,
+        ABS_RX, ABS_RY, ABS_RZ,
+        ABS_THROTTLE, ABS_RUDDER, ABS_WHEEL,
+        ABS_GAS, ABS_BRAKE,
+        ABS_HAT0X, ABS_HAT0Y,
+        ABS_HAT1X, ABS_HAT1Y,
+        ABS_HAT2X, ABS_HAT2Y,
+        ABS_HAT3X, ABS_HAT3Y
+    };
+
+    for (size_t i = 0;  i < sizeof(joystickAxes) / sizeof(joystickAxes[0]);  i++)
+    {
+        if (isBitSet(joystickAxes[i], absBits))
+            return GLFW_TRUE;
+    }
+
+    return GLFW_FALSE;
+}
+
 // Attempt to open the specified joystick device
 //
 static GLFWbool openJoystickDevice(const char* path)
@@ -140,9 +224,9 @@ static GLFWbool openJoystickDevice(const char* path)
     if (linjs.fd == -1)
         return GLFW_FALSE;
 
-    char evBits[(EV_CNT + 7) / 8] = {0};
-    char keyBits[(KEY_CNT + 7) / 8] = {0};
-    char absBits[(ABS_CNT + 7) / 8] = {0};
+    unsigned char evBits[(EV_CNT + 7) / 8] = {0};
+    unsigned char keyBits[(KEY_CNT + 7) / 8] = {0};
+    unsigned char absBits[(ABS_CNT + 7) / 8] = {0};
     struct input_id id;
 
     if (ioctl(linjs.fd, EVIOCGBIT(0, sizeof(evBits)), evBits) < 0 ||
@@ -158,7 +242,7 @@ static GLFWbool openJoystickDevice(const char* path)
     }
 
     // Ensure this device supports the events expected of a joystick
-    if (!isBitSet(EV_ABS, evBits))
+    if (!isJoystickDevice(linjs.fd, evBits, keyBits, absBits))
     {
         close(linjs.fd);
         return GLFW_FALSE;
