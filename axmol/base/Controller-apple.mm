@@ -147,13 +147,13 @@ static_assert(makeXboxReport({0.75f, 1.5f, -1.0f, 0.25f}) == XboxReport{9, 0, 0,
 static_assert(makeXboxReport({}) == XboxReport{9, 0, 0, 9, 0, 15});
 }  // namespace
 
-@interface AXXboxUSBRumble : NSObject
+@interface AxmolXboxUSBRumble : NSObject
 + (instancetype)openForController:(GCController*)controller API_AVAILABLE(macos(15.0));
 - (BOOL)setVibration:(const ax::Controller::Vibration&)vibration;
 - (void)writeReport;
 @end
 
-@implementation AXXboxUSBRumble {
+@implementation AxmolXboxUSBRumble {
     IOHIDDeviceRef _device;
     dispatch_source_t _timer;
     XboxReport _report;
@@ -214,13 +214,13 @@ static_assert(makeXboxReport({}) == XboxReport{9, 0, 0, 9, 0, 15});
         AXLOGW("Xbox USB rumble: HID open failed ({:#x})", static_cast<unsigned>(result));
         return nil;
     }
-    auto output = [[AXXboxUSBRumble alloc] init];
+    auto output = [[AxmolXboxUSBRumble alloc] init];
     CFRetain(match);
     output->_device = match;
     output->_report = makeXboxReport({});
     auto queue = dispatch_queue_create("dev.axmol.xbox-rumble", DISPATCH_QUEUE_SERIAL);
     output->_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, queue);
-    __weak AXXboxUSBRumble* weakOutput = output;
+    __weak AxmolXboxUSBRumble* weakOutput = output;
     dispatch_source_set_event_handler(output->_timer, ^{ [weakOutput writeReport]; });
     dispatch_resume(output->_timer);
     return output;
@@ -366,7 +366,7 @@ public:
     GCController* _gcController = nil;
     void bindInputs(Controller* controller);
 #    if AX_TARGET_PLATFORM == AX_PLATFORM_MAC && defined(AX_ENABLE_XBOX_USB_RUMBLE)
-    AXXboxUSBRumble* _usbRumble = nil;
+    AxmolXboxUSBRumble* _usbRumble = nil;
 #    endif
 
     bool setVibration(const Controller::Vibration& vibration) API_AVAILABLE(macos(11.0), ios(14.0), tvos(14.0))
@@ -536,7 +536,7 @@ void Controller::registerListeners()
 #    if AX_TARGET_PLATFORM == AX_PLATFORM_MAC && defined(AX_ENABLE_XBOX_USB_RUMBLE)
     if (@available(macOS 15.0, *))
     {
-        _impl->_usbRumble = [AXXboxUSBRumble openForController:_impl->_gcController];
+        _impl->_usbRumble = [AxmolXboxUSBRumble openForController:_impl->_gcController];
         AXLOGI("Controller #{} ({}): rumble via {}", _deviceId, _deviceName,
                _impl->_usbRumble ? "Xbox USB HID" : (supportsVibration() ? "Core Haptics" : "none"));
     }
