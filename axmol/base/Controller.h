@@ -55,8 +55,14 @@ class AX_DLL Controller
 {
 public:
     /**
-     * Controllers' standard  key
-     * Controller receives only standard key which contained within enum Key by default.
+     * Controllers' standard key.
+     *
+     * Cross-platform axis conventions:
+     * - JOYSTICK_LEFT_X / JOYSTICK_RIGHT_X: [-1.0, 1.0] (-1.0 = left, +1.0 = right)
+     * - JOYSTICK_LEFT_Y / JOYSTICK_RIGHT_Y: [-1.0, 1.0] (-1.0 = up,   +1.0 = down)
+     * - AXIS_LEFT_TRIGGER / AXIS_RIGHT_TRIGGER: [0.0, 1.0] (0.0 = released, 1.0 = fully pressed)
+     *
+     * Controller receives only standard keys contained within enum Key by default.
      */
     enum Key
     {
@@ -113,7 +119,45 @@ public:
         bool isAnalog;
     } KeyStatus;
 
+    /**
+     * @struct Vibration
+     * @brief Rumble and impulse trigger motor intensities, each in [0.0, 1.0].
+     */
+    struct Vibration
+    {
+        /** Low-frequency (heavy) motor intensity in [0.0, 1.0]. */
+        float leftMotor = 0.0f;
+        /** High-frequency (light) motor intensity in [0.0, 1.0]. */
+        float rightMotor = 0.0f;
+        /** Left impulse trigger motor intensity in [0.0, 1.0] (Xbox One / Series on WinRT/Xbox). */
+        float leftTrigger = 0.0f;
+        /** Right impulse trigger motor intensity in [0.0, 1.0] (Xbox One / Series on WinRT/Xbox). */
+        float rightTrigger = 0.0f;
+    };
+
     static const int TAG_UNSET = -1;
+
+    /**
+     * Parses an SDL_GameControllerDB mapping string and updates internal gamepad mappings at runtime.
+     *
+     * Supported on GLFW desktop backends (Win32 / Linux); returns false on platforms managed by OS frameworks.
+     *
+     * @param mappings SDL_GameControllerDB mapping entries.
+     * @return True if mappings were parsed and applied successfully, false otherwise.
+     */
+    static bool updateGamepadMappings(std::string_view mappings);
+
+    /**
+     * Applies a symmetric deadzone to a normalized single-axis value in [-1.0, 1.0]
+     * and linearly rescales the remaining range back to [-1.0, 1.0].
+     */
+    static float applyDeadzone(float value, float deadzone);
+
+    /**
+     * Applies a radial deadzone to a 2D thumbstick vector (x, y) in [-1.0, 1.0]
+     * and smoothly rescales the magnitude outside the deadzone back to [0.0, 1.0].
+     */
+    static void applyRadialDeadzone(float& x, float& y, float deadzone);
 
     /**
      * Gets all Controller objects.
@@ -156,6 +200,11 @@ public:
     std::string_view getDeviceName() const { return _deviceName; }
 
     /**
+     * Gets the platform/SDL-compatible GUID of this Controller object, if available.
+     */
+    std::string_view getDeviceGuid() const { return _deviceGuid; }
+
+    /**
      * Gets the Controller id.
      */
     int getDeviceId() const { return _deviceId; }
@@ -194,6 +243,39 @@ public:
      */
     int getTag() const { return _controllerTag; }
 
+    /**
+     * Sets the thumbstick deadzone in [0.0, 0.9]. Defaults to 0.1f.
+     */
+    void setDeadzone(float deadzone);
+
+    /**
+     * Gets the current thumbstick deadzone.
+     */
+    float getDeadzone() const { return _deadzone; }
+
+    /**
+     * Returns true if this controller supports rumble/vibration feedback on the current platform.
+     */
+    bool supportsVibration() const;
+
+    /**
+     * Sets rumble / impulse trigger motor intensities (values clamped to [0.0, 1.0]).
+     *
+     * @param vibration Motor intensities.
+     * @return True if vibration was applied, false if unsupported.
+     */
+    bool setVibration(const Vibration& vibration);
+
+    /**
+     * Convenience overload to set rumble / impulse trigger motor intensities.
+     */
+    bool setVibration(float leftMotor, float rightMotor, float leftTrigger = 0.0f, float rightTrigger = 0.0f);
+
+    /**
+     * Stops all vibration motors on this controller.
+     */
+    void stopVibration();
+
 private:
     static std::vector<Controller*> s_allController;
 
@@ -212,9 +294,11 @@ private:
     std::unordered_map<int, KeyStatus> _allKeyPrevStatus;
 
     std::string _deviceName;
+    std::string _deviceGuid;
     int _deviceId;
 
     int _controllerTag;
+    float _deadzone = 0.1f;
 
     ControllerImpl* _impl;
 
@@ -222,24 +306,6 @@ private:
     ControllerEvent* _connectEvent;
     ControllerEvent* _keyEvent;
     ControllerEvent* _axisEvent;
-
-#    if (AX_TARGET_PLATFORM == AX_PLATFORM_LINUX || AX_TARGET_PLATFORM == AX_PLATFORM_WIN32)
-    // FIXME: Once GLFW 3.3 is bundled with cocos2d-x, remove these unordered
-    // maps. They won't be needed. We will only need to provide a mapping from
-    // the GLFW gamepad key codes to the Controller::Key.
-
-    // Attach the controller profiles from CCController-linux-win32.cpp to each
-    // of the Controller variables in order to minimize profile lookup time.
-
-    // Note: this increases memory usage unnecessarily since the same maps are
-    // already stored on ControllerImpl within the static member variable
-    // "s_controllerProfiles", but on these platforms the increase in memory
-    // usage is negligible.  Peformance over memory optimization was
-    // consciously chosen.
-
-    std::unordered_map<int, int> _buttonInputMap;
-    std::unordered_map<int, int> _axisInputMap;
-#    endif
 
     friend class ControllerImpl;
     friend class ControllerEventListener;

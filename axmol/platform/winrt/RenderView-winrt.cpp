@@ -422,8 +422,8 @@ void RenderView::registerEventHandlers()
         _panel.get().SizeChanged({this, &RenderView::onPanelSizeChanged});
         Window::Current().SetTitleBar(nullptr);
 
-        if (ApiInformation::IsTypePresent(L"Windows.Phone.UI.Input.HardwareButtons"))
-            SystemNavigationManager::GetForCurrentView().BackRequested({this, &RenderView::onBackButtonPressed});
+        // Always intercept BackRequested so pressing the Xbox B button does not suspend/exit the app.
+        SystemNavigationManager::GetForCurrentView().BackRequested({this, &RenderView::onBackButtonPressed});
 
         registerInput();
     });
@@ -855,6 +855,14 @@ void RenderView::handlePointerEvent(ax::InputPhase phase, PointerEventArgs const
 void RenderView::handleKeyboardEvent(ax::InputPhase phase, uint32_t modifiers, KeyEventArgs const& args)
 {
     int key = static_cast<int>(args.VirtualKey());
+    if (key >= static_cast<int>(VirtualKey::GamepadA) &&
+        key <= static_cast<int>(VirtualKey::GamepadRightThumbstickLeft))
+    {
+        // Handled by ax::Controller via Windows::Gaming::Input::Gamepad; prevent XAML focus/warning noise.
+        args.Handled(true);
+        return;
+    }
+
     auto it = _keyCodeMap.find(key);
     if (it != _keyCodeMap.end())
     {

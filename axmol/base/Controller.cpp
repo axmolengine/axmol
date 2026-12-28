@@ -33,11 +33,78 @@
 #    include "axmol/base/EventDispatcher.h"
 #    include "axmol/base/ControllerEvent.h"
 #    include "axmol/base/Director.h"
+#    include <algorithm>
+#    include <cmath>
 
 namespace ax
 {
 
 std::vector<Controller*> Controller::s_allController;
+
+#    if !(AX_TARGET_PLATFORM == AX_PLATFORM_LINUX || AX_TARGET_PLATFORM == AX_PLATFORM_WIN32)
+bool Controller::updateGamepadMappings(std::string_view /*mappings*/)
+{
+    return false;
+}
+#    endif
+
+float Controller::applyDeadzone(float value, float deadzone)
+{
+    deadzone  = std::clamp(deadzone, 0.0f, 0.9f);
+    float abs = std::fabs(value);
+    if (abs <= deadzone)
+        return 0.0f;
+
+    float scaled = (abs - deadzone) / (1.0f - deadzone);
+    scaled       = std::clamp(scaled, 0.0f, 1.0f);
+    return value < 0.0f ? -scaled : scaled;
+}
+
+void Controller::applyRadialDeadzone(float& x, float& y, float deadzone)
+{
+    deadzone         = std::clamp(deadzone, 0.0f, 0.9f);
+    const float mag2 = x * x + y * y;
+    if (mag2 <= deadzone * deadzone)
+    {
+        x = 0.0f;
+        y = 0.0f;
+        return;
+    }
+
+    const float mag    = std::sqrt(mag2);
+    const float scaled = std::clamp((mag - deadzone) / (1.0f - deadzone), 0.0f, 1.0f);
+    const float factor = scaled / mag;
+    x                  = std::clamp(x * factor, -1.0f, 1.0f);
+    y                  = std::clamp(y * factor, -1.0f, 1.0f);
+}
+
+#    if !(AX_TARGET_PLATFORM == AX_PLATFORM_WINRT || AX_TARGET_PLATFORM == AX_PLATFORM_WIN32 || \
+          AX_TARGET_PLATFORM == AX_PLATFORM_LINUX)
+bool Controller::supportsVibration() const
+{
+    return false;
+}
+
+bool Controller::setVibration(const Vibration& /*vibration*/)
+{
+    return false;
+}
+#    endif
+
+bool Controller::setVibration(float leftMotor, float rightMotor, float leftTrigger, float rightTrigger)
+{
+    return setVibration(Vibration{leftMotor, rightMotor, leftTrigger, rightTrigger});
+}
+
+void Controller::stopVibration()
+{
+    setVibration(Vibration{});
+}
+
+void Controller::setDeadzone(float deadzone)
+{
+    _deadzone = std::clamp(deadzone, 0.0f, 0.9f);
+}
 
 Controller* Controller::getControllerByTag(int tag)
 {
@@ -69,9 +136,11 @@ void Controller::init()
     {
         _allKeyStatus[key].isPressed = false;
         _allKeyStatus[key].value     = 0.0f;
+        _allKeyStatus[key].isAnalog  = false;
 
         _allKeyPrevStatus[key].isPressed = false;
         _allKeyPrevStatus[key].value     = 0.0f;
+        _allKeyPrevStatus[key].isAnalog  = false;
     }
 
     _eventDispatcher = Director::getInstance()->getEventDispatcher();
@@ -86,6 +155,7 @@ const Controller::KeyStatus& Controller::getKeyStatus(int keyCode)
     {
         _allKeyStatus[keyCode].isPressed = false;
         _allKeyStatus[keyCode].value     = 0.0f;
+        _allKeyStatus[keyCode].isAnalog  = false;
     }
 
     return _allKeyStatus[keyCode];

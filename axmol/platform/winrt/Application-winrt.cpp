@@ -23,10 +23,12 @@ SPDX-License-Identifier: MIT
 #include "yasio/wtimer_hres.hpp"
 
 #include <winrt/Windows.ApplicationModel.h>
+#include <winrt/Windows.System.Profile.h>
 #include <winrt/Windows.System.UserProfile.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Graphics.Display.h>
 #include <winrt/Windows.System.Threading.h>
+#include <winrt/Windows.UI.ViewManagement.h>
 #include <winrt/Windows.UI.Xaml.h>
 #include <winrt/Windows.UI.Xaml.Controls.h>
 
@@ -212,6 +214,20 @@ void Application::boot(SwapChainPanel const& panel)
 
     _panel = panel;
     resume();
+
+    // On Xbox, disable forced TV overscan margins and 200% layout scaling so the swapchain renders full-bleed.
+    try
+    {
+        auto deviceFamily = Windows::System::Profile::AnalyticsInfo::VersionInfo().DeviceFamily();
+        if (deviceFamily == L"Windows.Xbox")
+        {
+            Windows::UI::ViewManagement::ApplicationViewScaling::TrySetDisableLayoutScaling(true);
+            Windows::UI::ViewManagement::ApplicationView::GetForCurrentView().SetDesiredBoundsMode(
+                Windows::UI::ViewManagement::ApplicationViewBoundsMode::UseCoreWindow);
+        }
+    }
+    catch (...)
+    {}
 
     _dispatcher  = Window::Current().CoreWindow().Dispatcher();
     auto display = DisplayInformation::GetForCurrentView();
