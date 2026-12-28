@@ -37,11 +37,6 @@
 // Internal key state used for sticky keys
 #define _GLFW_STICK 3
 
-// Internal constants for gamepad mapping source types
-#define _GLFW_JOYSTICK_AXIS     1
-#define _GLFW_JOYSTICK_BUTTON   2
-#define _GLFW_JOYSTICK_HATBIT   3
-
 #define GLFW_MOD_MASK (GLFW_MOD_SHIFT | \
                        GLFW_MOD_CONTROL | \
                        GLFW_MOD_ALT | \
@@ -95,29 +90,116 @@ static GLFWbool isValidElementForJoystick(const _GLFWmapelement* e,
     return GLFW_TRUE;
 }
 
-// Finds a mapping based on joystick GUID and verifies element indices
+// Returns the 16-bit little-endian version from a standard hardware GUID
+// (bus "0000" vendor "0000" product "0000" version "0000" with non-zero
+// vendor/product), or -1 if guid does not follow that layout.
+//
+static int getHardwareGuidVersion(const char* guid)
+{
+    if (strlen(guid) != 32 ||
+        strncmp(guid + 4,  "0000", 4) != 0 ||
+        strncmp(guid + 12, "0000", 4) != 0 ||
+        strncmp(guid + 20, "0000", 4) != 0 ||
+        strncmp(guid + 28, "0000", 4) != 0 ||
+        strncmp(guid + 8,  "0000", 4) == 0 ||
+        strncmp(guid + 16, "0000", 4) == 0)
+    {
+        return -1;
+    }
+
+    unsigned int bytes[2] = {0, 0};
+    for (int i = 0;  i < 4;  i++)
+    {
+        const char c = guid[24 + i];
+        unsigned int d;
+        if (c >= '0' && c <= '9')
+            d = (unsigned int) (c - '0');
+        else if (c >= 'a' && c <= 'f')
+            d = (unsigned int) (c - 'a' + 10);
+        else if (c >= 'A' && c <= 'F')
+            d = (unsigned int) (c - 'A' + 10);
+        else
+            return -1;
+
+        bytes[i / 2] = (bytes[i / 2] << 4) | d;
+    }
+
+    return (int) (bytes[0] | (bytes[1] << 8));
+}
+
+// Checks whether every element of a mapping is within the joystick's bounds
+//
+static GLFWbool isValidMappingForJoystick(const _GLFWmapping* mapping,
+                                          const _GLFWjoystick* js)
+{
+    for (int i = 0;  i <= GLFW_GAMEPAD_BUTTON_LAST;  i++)
+    {
+        if (!isValidElementForJoystick(mapping->buttons + i, js))
+            return GLFW_FALSE;
+    }
+
+    for (int i = 0;  i <= GLFW_GAMEPAD_AXIS_LAST;  i++)
+    {
+        if (!isValidElementForJoystick(mapping->axes + i, js))
+            return GLFW_FALSE;
+    }
+
+    return GLFW_TRUE;
+}
+
+// Returns the active mapping for a joystick (DB mapping preferred over fallback)
+//
+static const _GLFWmapping* getJoystickMapping(const _GLFWjoystick* js)
+{
+    if (js->mapping)
+        return js->mapping;
+    if (js->hasFallbackMapping)
+        return &js->fallbackMapping;
+    return NULL;
+}
+
+// Finds a mapping based on joystick GUID and verifies element indices.
+// When no exact GUID match exists for a hardware GUID, falls back to matching
+// the same (bustype, vendor, product) across firmware versions.
 //
 static _GLFWmapping* findValidMapping(const _GLFWjoystick* js)
 {
     _GLFWmapping* mapping = findMapping(js->guid);
     if (mapping)
+        return isValidMappingForJoystick(mapping, js) ? mapping : NULL;
+
+    const int deviceVersion = getHardwareGuidVersion(js->guid);
+    if (deviceVersion < 0)
+        return NULL;
+
+    _GLFWmapping* bestLower = NULL;
+    _GLFWmapping* bestHigher = NULL;
+    int bestLowerVersion = -1;
+    int bestHigherVersion = 0x10000;
+
+    for (int i = 0;  i < _glfw.mappingCount;  i++)
     {
-        int i;
+        _GLFWmapping* candidate = _glfw.mappings + i;
+        if (strncmp(candidate->guid, js->guid, 24) != 0)
+            continue;
 
-        for (i = 0;  i <= GLFW_GAMEPAD_BUTTON_LAST;  i++)
+        const int version = getHardwareGuidVersion(candidate->guid);
+        if (version < 0 || !isValidMappingForJoystick(candidate, js))
+            continue;
+
+        if (version <= deviceVersion && version >= bestLowerVersion)
         {
-            if (!isValidElementForJoystick(mapping->buttons + i, js))
-                return NULL;
+            bestLower = candidate;
+            bestLowerVersion = version;
         }
-
-        for (i = 0;  i <= GLFW_GAMEPAD_AXIS_LAST;  i++)
+        else if (version > deviceVersion && version < bestHigherVersion)
         {
-            if (!isValidElementForJoystick(mapping->axes + i, js))
-                return NULL;
+            bestHigher = candidate;
+            bestHigherVersion = version;
         }
     }
 
-    return mapping;
+    return bestLower ? bestLower : bestHigher;
 }
 
 // Parses an SDL_GameControllerDB line and adds it to the mapping list
@@ -1481,7 +1563,7 @@ GLFWAPI int glfwJoystickIsGamepad(int jid)
     if (!_glfw.platform.pollJoystick(js, _GLFW_POLL_PRESENCE))
         return GLFW_FALSE;
 
-    return js->mapping != NULL;
+    return getJoystickMapping(js) != NULL;
 }
 
 GLFWAPI const char* glfwGetGamepadName(int jid)
@@ -1509,10 +1591,11 @@ GLFWAPI const char* glfwGetGamepadName(int jid)
     if (!_glfw.platform.pollJoystick(js, _GLFW_POLL_PRESENCE))
         return NULL;
 
-    if (!js->mapping)
+    const _GLFWmapping* mapping = getJoystickMapping(js);
+    if (!mapping)
         return NULL;
 
-    return js->mapping->name;
+    return mapping->name;
 }
 
 GLFWAPI int glfwGetGamepadState(int jid, GLFWgamepadstate* state)
@@ -1544,12 +1627,13 @@ GLFWAPI int glfwGetGamepadState(int jid, GLFWgamepadstate* state)
     if (!_glfw.platform.pollJoystick(js, _GLFW_POLL_ALL))
         return GLFW_FALSE;
 
-    if (!js->mapping)
+    const _GLFWmapping* mapping = getJoystickMapping(js);
+    if (!mapping)
         return GLFW_FALSE;
 
     for (i = 0;  i <= GLFW_GAMEPAD_BUTTON_LAST;  i++)
     {
-        const _GLFWmapelement* e = js->mapping->buttons + i;
+        const _GLFWmapelement* e = mapping->buttons + i;
         if (e->type == _GLFW_JOYSTICK_AXIS)
         {
             const float value = js->axes[e->index] * e->axisScale + e->axisOffset;
@@ -1579,7 +1663,7 @@ GLFWAPI int glfwGetGamepadState(int jid, GLFWgamepadstate* state)
 
     for (i = 0;  i <= GLFW_GAMEPAD_AXIS_LAST;  i++)
     {
-        const _GLFWmapelement* e = js->mapping->axes + i;
+        const _GLFWmapelement* e = mapping->axes + i;
         if (e->type == _GLFW_JOYSTICK_AXIS)
         {
             const float value = js->axes[e->index] * e->axisScale + e->axisOffset;
