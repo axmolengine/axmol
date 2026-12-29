@@ -33,8 +33,8 @@ Axmol normalizes gamepad input consistently across **Win32/Linux** (`Controller-
 ### Deadzone, Device GUID, Community Mapping & Vibration APIs
 
 - `controller->setDeadzone(float)` / `getDeadzone()` — radial thumbstick deadzone with smooth rescaling (default `0.1f`).
-- `controller->getDeviceGuid()` — returns the cached GLFW/SDL GUID on Win32/Linux (or `winrt:vid:pid` on WinRT) so games can distinguish Xbox / PlayStation / Switch glyphs.
-- `Controller::updateGamepadMappings(std::string_view)` — forwards an `SDL_GameControllerDB` (`gamecontrollerdb.txt`) mapping string to `glfwUpdateGamepadMappings()` at runtime on Win32/Linux so new controllers can be supported without rebuilding the engine.
+- `controller->getDeviceGuid()` — returns the cached GLFW device GUID on Win32/Linux (or `winrt:vid:pid` on WinRT) so games can distinguish Xbox / PlayStation / Switch glyphs.
+- `Controller::updateGamepadMappings(std::string_view)` — forwards a GLFW gamepad mapping string (`gamecontrollerdb.txt` format) to `glfwUpdateGamepadMappings()` at runtime on Win32/Linux so new controllers can be supported without rebuilding the engine.
 - `controller->supportsVibration()` / `setVibration(leftMotor, rightMotor, leftTrigger, rightTrigger)` / `stopVibration()`:
   - **WinUWP / Xbox**: native `Windows::Gaming::Input::Gamepad::Vibration` (supports main heavy/light motors AND Xbox One / Series LT/RT impulse triggers).
   - **Win32**: native XInput dynamic shim (`XInputSetState`, heavy/light motors).
@@ -44,7 +44,7 @@ Axmol normalizes gamepad input consistently across **Win32/Linux** (`Controller-
 ### Support Scope & Hardware Verification
 
 - **Official regression baseline (verified on physical hardware)**: Standard Xbox / XInput controllers. Verified with an **Xbox Series X|S Wireless Controller** running `cpp-tests` -> `ControllerTest` across **Win32**, **WinUWP**, **Linux**, and **macOS**.
-- **Other mainstream controllers (PS4 DualShock 4, PS5 DualSense / DualSense Edge, Nintendo Switch Pro, etc.)**: Standard buttons, thumbsticks, and triggers are supported through **GLFW 3.5** (`SDL_GameControllerDB` + runtime `Controller::updateGamepadMappings()`) on Win32/Linux and **Apple `GCController`** on macOS/iOS/tvOS, with `getDeviceGuid()` / `getDeviceName()` exposed so games can switch button glyphs.
+- **Other mainstream controllers (PS4 DualShock 4, PS5 DualSense / DualSense Edge, Nintendo Switch Pro, etc.)**: Standard buttons, thumbsticks, and triggers are supported through **GLFW 3.5** (built-in gamepad mappings + runtime `Controller::updateGamepadMappings()`) on Win32/Linux and **Apple `GCController`** on macOS/iOS/tvOS, with `getDeviceGuid()` / `getDeviceName()` exposed so games can switch button glyphs.
   - **Community-verified on Win32 (GLFW, USB)**: PlayStation 4, PlayStation 5, Nintendo Switch Pro, Xbox One, and Xbox Series X|S (*standard input verified; on Win32, vibration uses XInput and applies to XInput-compatible controllers, and WinUWP `Windows::Gaming::Input::Gamepad` natively enumerates Xbox-protocol controllers*).
   - Model-specific mapping fixes rely on community contributors with physical hardware.
 - **Out of engine core scope**: Vendor-proprietary HID protocols and platform-fragmented features (adaptive triggers, lightbars, touchpads, HD rumble, or vendor-only IMU/motion packets) are intentionally kept out of `axmol/base` and should be implemented as optional extensions or game-side integrations.

@@ -138,11 +138,11 @@ public:
     static const int TAG_UNSET = -1;
 
     /**
-     * Parses an SDL_GameControllerDB mapping string and updates internal gamepad mappings at runtime.
+     * Parses a GLFW gamepad mapping string (`gamecontrollerdb.txt` format) and updates internal gamepad mappings at runtime.
      *
      * Supported on GLFW desktop backends (Win32 / Linux); returns false on platforms managed by OS frameworks.
      *
-     * @param mappings SDL_GameControllerDB mapping entries.
+     * @param mappings Gamepad mapping entries in `gamecontrollerdb.txt` format.
      * @return True if mappings were parsed and applied successfully, false otherwise.
      */
     static bool updateGamepadMappings(std::string_view mappings);
@@ -200,7 +200,7 @@ public:
     std::string_view getDeviceName() const { return _deviceName; }
 
     /**
-     * Gets the platform/SDL-compatible GUID of this Controller object, if available.
+     * Gets the platform/GLFW device GUID of this Controller object, if available.
      */
     std::string_view getDeviceGuid() const { return _deviceGuid; }
 
