@@ -171,6 +171,7 @@ protected:
     {
         uint32_t stencilWriteMask    = 0;
         bool depthTest               = true;
+        bool depthWrite              = false;
         rhi::CompareFunc compareFunc = rhi::CompareFunc::ALWAYS;
     } _stateBlock;
 };
