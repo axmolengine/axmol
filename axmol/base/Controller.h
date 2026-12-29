@@ -138,7 +138,8 @@ public:
     static const int TAG_UNSET = -1;
 
     /**
-     * Parses a GLFW gamepad mapping string (`gamecontrollerdb.txt` format) and updates internal gamepad mappings at runtime.
+     * Parses a GLFW gamepad mapping string (`gamecontrollerdb.txt` format) and updates internal gamepad mappings at
+     * runtime.
      *
      * Supported on GLFW desktop backends (Win32 / Linux); returns false on platforms managed by OS frameworks.
      *
