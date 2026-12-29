@@ -10,6 +10,10 @@ find_program(PWSH_EXECUTABLE NAMES pwsh powershell NO_PACKAGE_ROOT_PATH NO_CMAKE
 find_program(GIT_EXECUTABLE NAMES git NO_PACKAGE_ROOT_PATH NO_CMAKE_PATH NO_CMAKE_ENVIRONMENT_PATH NO_CMAKE_SYSTEM_PATH NO_CMAKE_FIND_ROOT_PATH)
 
 function(_1kfetch_init)
+  if(_1KFETCH_UPGRADE)
+    cmake_language(DEFER DIRECTORY ${CMAKE_SOURCE_DIR} CALL unset _1KFETCH_UPGRADE CACHE)
+  endif()
+
   if(NOT _1kfetch_cache_dir)
     file(REAL_PATH "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../cache" _1kfetch_cache_dir)
     set(_1kfetch_cache_dir "${_1kfetch_cache_dir}" CACHE STRING "" FORCE)
