@@ -186,7 +186,7 @@ protected:
     void queueDisposalInternal(DisposableResource&& res);
 
 private:
-    void initializeDevice();
+    bool initializeDevice();
 
     void createDescriptorAllocators();
 

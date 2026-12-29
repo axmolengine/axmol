@@ -293,6 +293,8 @@ public:
      */
     virtual uint64_t getCompletedFenceValue() const;
 
+    bool isDeviceLost() const { return _deviceLost; }
+
     static bool validateTextureCopy(const Texture* src, const Texture* dst);
 
 protected:
@@ -301,6 +303,7 @@ protected:
     RenderTarget* _currentRT{nullptr};        // weak ref (managed by Renderer)
     ProgramState* _programState{nullptr};     // weak ref
     VertexLayout* _vertexLayout{nullptr};     // weak ref
+    bool _deviceLost{false};
     unsigned int _stencilReferenceValue = 0;  ///< front stencil reference value
 };
 

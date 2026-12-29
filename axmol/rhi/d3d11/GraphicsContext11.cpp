@@ -337,7 +337,7 @@ void GraphicsContextImpl::setGraphicsPipeline(GraphicsPipeline* graphicsPipeline
 
 bool GraphicsContextImpl::beginFrame()
 {
-    return true;
+    return !_deviceLost;
 }
 
 void GraphicsContextImpl::beginRenderPass(RenderTarget* renderTarget, const RenderPassDesc& renderPassDesc)
@@ -899,6 +899,7 @@ void GraphicsContextImpl::endFrame()
             HRESULT reason = device->GetDeviceRemovedReason();
             AXLOGE("D3D11: SwapChain Present failed (hr=0x{:08X}), device removed reason=0x{:08X}",
                    static_cast<uint32_t>(hr), static_cast<uint32_t>(reason));
+            _deviceLost = true;
         }
         else
         {

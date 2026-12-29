@@ -351,6 +351,9 @@ uint64_t GraphicsContextImpl::getCompletedFenceValue() const
 
 bool GraphicsContextImpl::beginFrame()
 {
+    if (_deviceLost) [[unlikely]]
+        return false;
+
     // Wait fence of current frame
     auto& currentFence   = _inflightFences[_frameIndex];
     _completedFenceValue = currentFence.wait();
@@ -501,7 +504,7 @@ void GraphicsContextImpl::endFrame()
         {
             AXLOGE("D3D12: SwapChain Present failed: hr=0x{:08X}", static_cast<uint32_t>(hr));
         }
-        ::abort();
+        _deviceLost = true;
     }
 
     // Signal fence for this frame

@@ -41,6 +41,8 @@
 // cocos\platform\wp8-xaml\cpp\Cocos2dRenderer.cpp.
 #define EVENT_RENDERER_RECREATED "event_renderer_recreated"
 
+#define EVENT_RENDERER_DEVICE_LOST "event_renderer_device_lost"
+
 // The application will come to background.
 // This message is used for doing something before coming to background, such as save RenderTexture.
 // This message is posted in axmol/platform/android/jni/AxmolPlayerJNI.cpp and
