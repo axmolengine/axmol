@@ -542,6 +542,9 @@ public:
     /** @brief Checks whether the Director is currently active and processing frames. */
     bool isActive() const { return _active; }
 
+    void setUpdateWhenInactive(bool enabled) { _updateWhenInactive = enabled; }
+    bool isUpdateWhenInactive() const { return _updateWhenInactive; }
+
 protected:
     static void performFrameTasks(FrameTaskQueue& frameTasks);
 
@@ -692,7 +695,8 @@ protected:
     bool _isStatusLabelUpdated = true;
 
     /* whether or not the director is in a valid state */
-    bool _active = false;
+    bool _active             = false;
+    bool _updateWhenInactive = false;
 
     bool _childrenIndexerEnabled = false;
 

@@ -1412,12 +1412,12 @@ void Director::renderFrame()
         return;
     }
 
-    if (!_active) [[unlikely]]
+    if (!_active && !_updateWhenInactive) [[unlikely]]
         return;
 
     AX_PROFILER_ZONE_SCOPED;
 
-    const auto canRender = _renderer->beginFrame();
+    const auto canRender = _active && _renderer->beginFrame();
 
     // calculate "global" dt
     calculateDeltaTime();
