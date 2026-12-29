@@ -131,8 +131,8 @@ void ShadowMap::finishFit(float nearestCaster)
     _view = SceneViewData::fromMatrices(_lightView, projection, Vec3::zero);
 
     // From clip space to texture coordinates and a depth of 0 to 1, whatever the conventions of the backend are
-    const bool openGL = rhi::GraphicsCore::isOpenGL();
-    Mat4 clipToShadow = Mat4::identity;
+    const bool openGL  = rhi::GraphicsCore::isOpenGL();
+    Mat4 clipToShadow  = Mat4::identity;
     clipToShadow.m[0]  = 0.5f;
     clipToShadow.m[12] = 0.5f;
     clipToShadow.m[5]  = openGL ? 0.5f : -0.5f;
@@ -263,7 +263,7 @@ const ShadowMap* ShadowMap::renderForCamera(Renderer* renderer, Scene* scene, co
             continue;
         auto shadow = directionLight->getShadowMap();
         return shadow->getStrength() > 0.0f && shadow->render(renderer, scene, directionLight, camera) ? shadow
-                                                                                                         : nullptr;
+                                                                                                       : nullptr;
     }
     return nullptr;
 }

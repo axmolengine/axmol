@@ -588,9 +588,9 @@ void Mesh::drawShadow(const SceneRenderState& state, const Mat4& transform, cons
     {
         const bool skinned = _skin && hasVertexAttrib(MeshVertexAttribute::BLENDINDICES) &&
                              hasVertexAttrib(MeshVertexAttribute::BLENDWEIGHT);
-        auto programState  = new rhi::ProgramState(axpm->getBuiltinProgram(
+        auto programState = new rhi::ProgramState(axpm->getBuiltinProgram(
             skinned ? rhi::ProgramType::SKINPOSITION_SHADOW_DEPTH_3D : rhi::ProgramType::SHADOW_DEPTH_3D));
-        _shadowMaterial    = Material::createWithProgramState(programState);
+        _shadowMaterial   = Material::createWithProgramState(programState);
         programState->release();
         AX_SAFE_RETAIN(_shadowMaterial);
 

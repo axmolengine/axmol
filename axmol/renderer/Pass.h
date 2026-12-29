@@ -130,10 +130,10 @@ public:
 
     void setUniformAmbientLigthColor(const void*, size_t);
 
-    void setUniformSpecularColor(const void*, size_t);      // u_SpecularColor
-    void setUniformViewPosition(const void*, size_t);       // u_ViewPosition
-    void setUniformShadowMatrix(const void*, size_t);       // u_ShadowMatrix
-    void setUniformShadowParams(const void*, size_t);       // u_ShadowParams
+    void setUniformSpecularColor(const void*, size_t);       // u_SpecularColor
+    void setUniformViewPosition(const void*, size_t);        // u_ViewPosition
+    void setUniformShadowMatrix(const void*, size_t);        // u_ShadowMatrix
+    void setUniformShadowParams(const void*, size_t);        // u_ShadowParams
     void setUniformShadowMap(uint32_t slot, rhi::Texture*);  // u_shadowMap
     bool hasShadowMap() const { return static_cast<bool>(_locShadowMap); }
 

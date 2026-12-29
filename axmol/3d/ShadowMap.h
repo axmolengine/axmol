@@ -125,7 +125,7 @@ private:
     RefPtr<RenderTexture> _texture;
     RefPtr<RenderTexturePass> _pass;
     std::vector<Caster> _casters;
-    int _casterCount = 0;
+    int _casterCount     = 0;
     float _nearestCaster = 0.0f;
 
     Mat4 _lightView;  // rotation only
