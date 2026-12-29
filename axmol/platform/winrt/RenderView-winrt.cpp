@@ -826,7 +826,8 @@ void RenderView::handlePointerEvent(ax::InputPhase phase, PointerEventArgs const
 
     if (phase == InputPhase::PointerScroll)
     {
-        Vec2 scrollDelta{0.0f, static_cast<float>(properties.MouseWheelDelta()) / WHEEL_DELTA_UNIT};
+        const float delta      = static_cast<float>(properties.MouseWheelDelta()) / WHEEL_DELTA_UNIT;
+        const Vec2 scrollDelta = properties.IsHorizontalMouseWheel() ? Vec2{delta, 0.0f} : Vec2{0.0f, -delta};
         Director::getInstance()->postTask([pos, scrollDelta, state]() {
             InputSystem::getInstance()->handlePointerScroll(pos, scrollDelta, state);
         }, Director::TaskTiming::FrameBoundary);
