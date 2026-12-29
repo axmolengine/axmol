@@ -440,6 +440,10 @@ set_source_files_properties(
   PROPERTIES AXSLCC_VARIANT_DEFINES "USE_NORMAL_MAPPING=1"
 )
 set_source_files_properties(
+  ${_AX_ROOT}/axmol/renderer/shaders/shadowDepth_vs.hlsl
+  PROPERTIES AXSLCC_VARIANT_DEFINES "USE_SKINNING=1"
+)
+set_source_files_properties(
   ${_AX_ROOT}/axmol/renderer/shaders/label_normal_fs.hlsl
   ${_AX_ROOT}/axmol/renderer/shaders/label_outline_fs.hlsl
   ${_AX_ROOT}/axmol/renderer/shaders/positionTextureColor_fs.hlsl

@@ -11,6 +11,7 @@ set(_AX_3D_HEADER
   3d/MeshMaterial.h
   3d/Animation3D.h
   3d/MotionStreak3D.h
+  3d/ShadowMap.h
   3d/Skybox.h
   3d/MeshSkin.h
   3d/Bundle3D.h
@@ -36,6 +37,7 @@ set(_AX_3D_SRC
   3d/MotionStreak3D.cpp
   3d/ObjLoader.cpp
   3d/Skeleton3D.cpp
+  3d/ShadowMap.cpp
   3d/Skybox.cpp
   3d/MeshDataCache.cpp
   3d/MeshRenderer.cpp

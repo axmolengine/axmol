@@ -178,6 +178,12 @@ void Pass::initUniformLocations()
     _locSpotLightRangeInverse  = ps->getUniformLocation(s_spotLightUniformRangeInverseName);
 
     _locAmbientLigthColor = ps->getUniformLocation(s_ambientLightUniformColorName);
+
+    _locSpecularColor = ps->getUniformLocation("u_SpecularColor");
+    _locViewPosition  = ps->getUniformLocation("u_ViewPosition");
+    _locShadowMatrix  = ps->getUniformLocation("u_ShadowMatrix");
+    _locShadowParams  = ps->getUniformLocation("u_ShadowParams");
+    _locShadowMap     = ps->getUniformLocation("u_shadowMap");
 }
 
 void Pass::draw(MeshCommand* meshCommand,
@@ -366,6 +372,31 @@ void Pass::setUniformSpotLightRangeInverse(const void* data, size_t dataLen)
 void Pass::setUniformAmbientLigthColor(const void* data, size_t dataLen)
 {
     TRY_SET_UNIFORM(_locAmbientLigthColor);
+}
+
+void Pass::setUniformSpecularColor(const void* data, size_t dataLen)
+{
+    TRY_SET_UNIFORM(_locSpecularColor);
+}
+
+void Pass::setUniformViewPosition(const void* data, size_t dataLen)
+{
+    TRY_SET_UNIFORM(_locViewPosition);
+}
+
+void Pass::setUniformShadowMatrix(const void* data, size_t dataLen)
+{
+    TRY_SET_UNIFORM(_locShadowMatrix);
+}
+
+void Pass::setUniformShadowParams(const void* data, size_t dataLen)
+{
+    TRY_SET_UNIFORM(_locShadowParams);
+}
+
+void Pass::setUniformShadowMap(uint32_t slot, rhi::Texture* tex)
+{
+    _programState->setTexture(_locShadowMap, slot, tex);
 }
 
 }  // namespace ax

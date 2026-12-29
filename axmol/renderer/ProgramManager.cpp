@@ -149,6 +149,9 @@ void ProgramManager::init()
                     VertexLayoutKind::Invalid);
     registerProgram(ProgramType::SKINPOSITION_BUMPEDNORMAL_TEXTURE_3D, skinPositionNormalTexture_vs_1,
                     colorNormalTexture_fs_1, VertexLayoutKind::Invalid);
+    registerProgram(ProgramType::SHADOW_DEPTH_3D, shadowDepth_vs, shadowDepth_fs, VertexLayoutKind::Invalid);
+    registerProgram(ProgramType::SKINPOSITION_SHADOW_DEPTH_3D, shadowDepth_vs_1, shadowDepth_fs,
+                    VertexLayoutKind::Invalid);
     registerProgram(ProgramType::TERRAIN_3D, terrain_vs, terrain_fs, VertexLayoutKind::Terrain3D);
     registerProgram(ProgramType::PARTICLE_TEXTURE_3D, particle_vs, particleTexture_fs, VertexLayoutKind::PosUvColor);
     registerProgram(ProgramType::PARTICLE_COLOR_3D, particle_vs, particleColor_fs, VertexLayoutKind::PosUvColor);

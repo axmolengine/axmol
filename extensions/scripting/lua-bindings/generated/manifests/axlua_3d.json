@@ -787,6 +787,17 @@
           "isVariadic": false
         },
         {
+          "nativeName": "canCastShadow",
+          "luaName": "canCastShadow",
+          "declaringType": "ax::Mesh",
+          "returnType": "bool",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
           "nativeName": "enableInstancing",
           "luaName": "enableInstancing",
           "declaringType": "ax::Mesh",
@@ -867,6 +878,28 @@
           "luaName": "getProgramState",
           "declaringType": "ax::Mesh",
           "returnType": "rhi::ProgramState *",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "getShininess",
+          "luaName": "getShininess",
+          "declaringType": "ax::Mesh",
+          "returnType": "float",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "getSpecularColor",
+          "luaName": "getSpecularColor",
+          "declaringType": "ax::Mesh",
+          "returnType": "ax::Color32",
           "parameterTypes": [],
           "defaultValues": [],
           "isStatic": false,
@@ -1035,6 +1068,23 @@
             "ax::MeshSkin *"
           ],
           "defaultValues": [
+            null
+          ],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "setSpecular",
+          "luaName": "setSpecular",
+          "declaringType": "ax::Mesh",
+          "returnType": "void",
+          "parameterTypes": [
+            "const ax::Color32 \u0026",
+            "float"
+          ],
+          "defaultValues": [
+            null,
             null
           ],
           "isStatic": false,
@@ -1490,8 +1540,30 @@
           "isVariadic": false
         },
         {
+          "nativeName": "isCastShadow",
+          "luaName": "isCastShadow",
+          "declaringType": "ax::MeshRenderer",
+          "returnType": "bool",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
           "nativeName": "isForceDepthWrite",
           "luaName": "isForceDepthWrite",
+          "declaringType": "ax::MeshRenderer",
+          "returnType": "bool",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "isReceiveShadow",
+          "luaName": "isReceiveShadow",
           "declaringType": "ax::MeshRenderer",
           "returnType": "bool",
           "parameterTypes": [],
@@ -1555,6 +1627,21 @@
           "returnType": "void",
           "parameterTypes": [
             "const ax::BlendFunc \u0026"
+          ],
+          "defaultValues": [
+            null
+          ],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "setCastShadow",
+          "luaName": "setCastShadow",
+          "declaringType": "ax::MeshRenderer",
+          "returnType": "void",
+          "parameterTypes": [
+            "bool"
           ],
           "defaultValues": [
             null
@@ -1661,6 +1748,38 @@
           "parameterTypes": [
             "ax::Material *",
             "int"
+          ],
+          "defaultValues": [
+            null,
+            null
+          ],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "setReceiveShadow",
+          "luaName": "setReceiveShadow",
+          "declaringType": "ax::MeshRenderer",
+          "returnType": "void",
+          "parameterTypes": [
+            "bool"
+          ],
+          "defaultValues": [
+            null
+          ],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "setSpecular",
+          "luaName": "setSpecular",
+          "declaringType": "ax::MeshRenderer",
+          "returnType": "void",
+          "parameterTypes": [
+            "const ax::Color32 \u0026",
+            "float"
           ],
           "defaultValues": [
             null,
@@ -1930,6 +2049,168 @@
           "fieldType": "ax::Vec3"
         }
       ]
+    },
+    {
+      "nativeName": "ShadowMap",
+      "qualifiedName": "ax::ShadowMap",
+      "luaName": "ax.ShadowMap",
+      "luaClassName": "ShadowMap",
+      "isAbstract": false,
+      "constructors": [],
+      "bases": [
+        "ax::Object"
+      ],
+      "methods": [
+        {
+          "nativeName": "getBias",
+          "luaName": "getBias",
+          "declaringType": "ax::ShadowMap",
+          "returnType": "float",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "getCasterCount",
+          "luaName": "getCasterCount",
+          "declaringType": "ax::ShadowMap",
+          "returnType": "size_t",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "getDistance",
+          "luaName": "getDistance",
+          "declaringType": "ax::ShadowMap",
+          "returnType": "float",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "getLight",
+          "luaName": "getLight",
+          "declaringType": "ax::ShadowMap",
+          "returnType": "const ax::DirectionLight *",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "getSize",
+          "luaName": "getSize",
+          "declaringType": "ax::ShadowMap",
+          "returnType": "int",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "getStrength",
+          "luaName": "getStrength",
+          "declaringType": "ax::ShadowMap",
+          "returnType": "float",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "getTexture",
+          "luaName": "getTexture",
+          "declaringType": "ax::ShadowMap",
+          "returnType": "ax::Texture2D *",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "getWorldToShadow",
+          "luaName": "getWorldToShadow",
+          "declaringType": "ax::ShadowMap",
+          "returnType": "const ax::Mat4 \u0026",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "setBias",
+          "luaName": "setBias",
+          "declaringType": "ax::ShadowMap",
+          "returnType": "void",
+          "parameterTypes": [
+            "float"
+          ],
+          "defaultValues": [
+            null
+          ],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "setDistance",
+          "luaName": "setDistance",
+          "declaringType": "ax::ShadowMap",
+          "returnType": "void",
+          "parameterTypes": [
+            "float"
+          ],
+          "defaultValues": [
+            null
+          ],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "setSize",
+          "luaName": "setSize",
+          "declaringType": "ax::ShadowMap",
+          "returnType": "void",
+          "parameterTypes": [
+            "int"
+          ],
+          "defaultValues": [
+            null
+          ],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "setStrength",
+          "luaName": "setStrength",
+          "declaringType": "ax::ShadowMap",
+          "returnType": "void",
+          "parameterTypes": [
+            "float"
+          ],
+          "defaultValues": [
+            null
+          ],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        }
+      ],
+      "fields": []
     },
     {
       "nativeName": "Skeleton3D",

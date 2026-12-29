@@ -43,6 +43,7 @@ class Material;
 class Camera;
 class PointerEvent;
 class Rigidbody2D;
+class ShadowMap;
 
 namespace rhi
 {
@@ -88,6 +89,7 @@ struct AX_DLL SceneRenderState
     SceneViewData view;
     unsigned short cameraFlag = 0;
     bool viewOverridden       = false;
+    const ShadowMap* shadow   = nullptr;  // of the main light, rendered for this camera
 
     SceneRenderState() = default;
     SceneRenderState(Renderer* renderer, const Camera* camera);

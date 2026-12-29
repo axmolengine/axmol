@@ -21,6 +21,7 @@
     "BillBoard",
     "MeshRendererCache",
     "TextureCube",
+    "ShadowMap",
     "Skybox",
     "Terrain",
     "Bundle3D",
@@ -33,7 +34,8 @@
     "MeshRenderer"
   ],
   "no_constructors": [
-    "OBB"
+    "OBB",
+    "ShadowMap"
   ],
   "classes_have_no_parents": [],
   "fields": [
@@ -104,6 +106,17 @@
         "addMesh",
         "onAABBDirty",
         "afterAsyncLoad"
+      ]
+    },
+    {
+      "class": "ShadowMap",
+      "methods": [
+        "getNormalOffset",
+        "getShaderParams",
+        "renderForCamera",
+        "fit",
+        "finishFit",
+        "canCastInto"
       ]
     },
     {

@@ -734,6 +734,9 @@ struct ProgramType
         POSITION_TEXTURE_COLOR_ALIAS,  // positionTextureColor_fs with PointClamp
         DUAL_SAMPLER_ALIAS,             // dualSampler_fs with PointClamp
 
+        SHADOW_DEPTH_3D,                // shadowDepth_vs,   shadowDepth_fs
+        SKINPOSITION_SHADOW_DEPTH_3D,   // shadowDepth_vs_1, shadowDepth_fs
+
         BUILTIN_COUNT,
 
         VIDEO_TEXTURE_RGB32 = POSITION_TEXTURE_COLOR,

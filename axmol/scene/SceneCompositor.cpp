@@ -17,6 +17,9 @@
 #if defined(AX_ENABLE_NAVMESH)
 #    include "axmol/navmesh/NavMesh.h"
 #endif
+#if defined(AX_ENABLE_3D)
+#    include "axmol/3d/ShadowMap.h"
+#endif
 #if defined(AX_ENABLE_PHYSICS_3D)
 #    include "axmol/physics/3d/PhysicsWorld3D.h"
 #endif
@@ -55,6 +58,11 @@ void SceneCompositor::renderScene(Renderer* renderer, Scene* scene)
 
         camera->setAdditionalTransform(Mat4::identity);
 
+        const ShadowMap* shadow = nullptr;
+#if defined(AX_ENABLE_3D)
+        shadow = ShadowMap::renderForCamera(renderer, scene, camera);
+#endif
+
         auto targetTexture = camera->getTargetTexture();
         if (targetTexture)
         {
@@ -66,6 +74,7 @@ void SceneCompositor::renderScene(Renderer* renderer, Scene* scene)
 
             camera->apply();
             SceneRenderState renderState(renderer, camera);
+            renderState.shadow = shadow;
 
             // Override viewport to render texture dimensions (camera->apply sets it to screen)
             // renderer->setViewport(vp.x, vp.y, vp.width, vp.height);
@@ -85,6 +94,7 @@ void SceneCompositor::renderScene(Renderer* renderer, Scene* scene)
         {
             camera->apply();
             SceneRenderState renderState(renderer, camera);
+            renderState.shadow = shadow;
             camera->clearBackground(renderState);
             scene->visit(renderState, transform, 0);
 #if defined(AX_ENABLE_NAVMESH)

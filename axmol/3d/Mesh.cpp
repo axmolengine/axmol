@@ -10,6 +10,7 @@
 
 #include "axmol/3d/Mesh.h"
 #include "axmol/3d/MeshSkin.h"
+#include "axmol/3d/ShadowMap.h"
 #include "axmol/3d/Skeleton3D.h"
 #include "axmol/3d/MeshVertexIndexData.h"
 #include "axmol/3d/VertexInputBinding.h"
@@ -23,6 +24,7 @@
 #include "axmol/renderer/Technique.h"
 #include "axmol/renderer/Pass.h"
 #include "axmol/renderer/Renderer.h"
+#include "axmol/renderer/ProgramManager.h"
 #include "axmol/rhi/Buffer.h"
 #include "axmol/rhi/Program.h"
 #include "axmol/renderer/RenderConsts.h"
@@ -101,6 +103,7 @@ Mesh::~Mesh()
     AX_SAFE_RELEASE(_skin);
     AX_SAFE_RELEASE(_meshIndexData);
     AX_SAFE_RELEASE(_material);
+    AX_SAFE_RELEASE(_shadowMaterial);
     AX_SAFE_RELEASE(_instanceTransformBuffer);
     AX_SAFE_DELETE_ARRAY(_instanceMatrixCache);
 }
@@ -496,6 +499,7 @@ void Mesh::draw(const SceneRenderState& state,
         {
             setLightUniforms(pass, scene, color, lightMask);
         }
+        setSurfaceUniforms(pass, state, scene, lightMask);
     }
     auto& commands = _meshCommands[technique->getName()];
 
@@ -523,6 +527,95 @@ void Mesh::draw(const SceneRenderState& state,
                     static_cast<unsigned int>(getIndexCount()), transform);
 }
 
+void Mesh::setSpecular(const Color32& color, float shininess)
+{
+    _specular.set(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f, std::max(shininess, 1.0f));
+}
+
+int Mesh::getLightIndex(const Scene* scene, const DirectionLight* light, unsigned int lightmask) const
+{
+    // Same selection as in setLightUniforms
+    int index = 0;
+    for (const auto& it : scene->getLights())
+    {
+        if (it->getLightType() != LightType::DIRECTIONAL || !it->isEnabled() ||
+            !(static_cast<unsigned int>(it->getLightFlag()) & lightmask))
+            continue;
+        if (it == light)
+            return index;
+        ++index;
+    }
+    return -1;
+}
+
+void Mesh::setSurfaceUniforms(Pass* pass, const SceneRenderState& state, const Scene* scene, unsigned int lightmask)
+{
+    if (!pass->hasShadowMap())
+        return;
+
+    const auto shadow      = state.shadow;
+    const int lightIndex   = shadow && scene ? getLightIndex(scene, shadow->getLight(), lightmask) : -1;
+    const Vec4 params      = lightIndex >= 0 ? shadow->getShaderParams(lightIndex) : Vec4(1.0f, 0.0f, 0.0f, -1.0f);
+    const float offset     = lightIndex >= 0 ? shadow->getNormalOffset() : 0.0f;
+    const Mat4& matrix     = lightIndex >= 0 ? shadow->getWorldToShadow() : Mat4::identity;
+    const auto& eye        = state.getView().position;
+    const Vec4 eyePosition = Vec4(eye.x, eye.y, eye.z, offset);
+
+    pass->setUniformSpecularColor(&_specular, sizeof(_specular));
+    pass->setUniformViewPosition(&eyePosition, sizeof(eyePosition));
+    pass->setUniformShadowParams(&params, sizeof(params));
+    pass->setUniformShadowMatrix(matrix.m, sizeof(matrix.m));
+
+    // The shader always declares the texture, so there has to be one even without a shadow.
+    auto texture = lightIndex >= 0 ? shadow->getTexture() : nullptr;
+    if (!texture)
+        texture = Director::getInstance()->getTextureCache()->getWhiteTexture();
+    pass->setUniformShadowMap(2, texture->getRHITexture());
+}
+
+bool Mesh::canCastShadow() const
+{
+    if (!_visible || _instancing || !_material || !_meshIndexData || _material->isTransparent())
+        return false;
+    const auto primitive = _meshIndexData->getPrimitiveType();
+    return primitive == CustomCommand::PrimitiveType::TRIANGLE ||
+           primitive == CustomCommand::PrimitiveType::TRIANGLE_STRIP;
+}
+
+void Mesh::drawShadow(const SceneRenderState& state, const Mat4& transform, const Mat4& worldToShadow)
+{
+    if (!_shadowMaterial)
+    {
+        const bool skinned = _skin && hasVertexAttrib(MeshVertexAttribute::BLENDINDICES) &&
+                             hasVertexAttrib(MeshVertexAttribute::BLENDWEIGHT);
+        auto programState = new rhi::ProgramState(axpm->getBuiltinProgram(
+            skinned ? rhi::ProgramType::SKINPOSITION_SHADOW_DEPTH_3D : rhi::ProgramType::SHADOW_DEPTH_3D));
+        _shadowMaterial   = Material::createWithProgramState(programState);
+        programState->release();
+        AX_SAFE_RETAIN(_shadowMaterial);
+
+        auto& stateBlock = _shadowMaterial->getStateBlock();
+        stateBlock.setBlend(false);  // the depth uses all four channels
+        stateBlock.setCullFace(false);
+        stateBlock.setDepthTest(true);
+        stateBlock.setDepthWrite(true);
+
+        auto pass = _shadowMaterial->getTechnique()->getPassByIndex(0);
+        pass->setVertexInputBinding(VertexInputBinding::fetch(_meshIndexData, pass, &_shadowCommand, false));
+    }
+
+    auto pass = _shadowMaterial->getTechnique()->getPassByIndex(0);
+    pass->setUniformShadowMatrix(worldToShadow.m, sizeof(worldToShadow.m));
+    if (_skin)
+        pass->setUniformMatrixPalette(_skin->getMatrixPalette(), _skin->getMatrixPaletteSizeInBytes());
+
+    _shadowCommand.init(0.0f, transform, state.getView());
+    _shadowCommand.setTransparent(false);
+    _shadowCommand.set3D(true);
+    _shadowMaterial->draw(&_shadowCommand, 0.0f, getVertexBuffer(), getIndexBuffer(), getPrimitiveType(),
+                          getIndexFormat(), static_cast<unsigned int>(getIndexCount()), transform);
+}
+
 void Mesh::setSkin(MeshSkin* skin)
 {
     if (_skin != skin)
@@ -530,6 +623,7 @@ void Mesh::setSkin(MeshSkin* skin)
         AX_SAFE_RETAIN(skin);
         AX_SAFE_RELEASE(_skin);
         _skin = skin;
+        AX_SAFE_RELEASE_NULL(_shadowMaterial);
         calculateAABB();
     }
 }
@@ -541,6 +635,7 @@ void Mesh::setMeshIndexData(MeshIndexData* subMesh)
         AX_SAFE_RETAIN(subMesh);
         AX_SAFE_RELEASE(_meshIndexData);
         _meshIndexData = subMesh;
+        AX_SAFE_RELEASE_NULL(_shadowMaterial);
         calculateAABB();
         bindMeshCommand();
     }

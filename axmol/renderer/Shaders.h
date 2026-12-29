@@ -91,6 +91,9 @@ extern AX_DLL const std::string_view skybox_fs;
 extern AX_DLL const std::string_view skybox_vs;
 extern AX_DLL const std::string_view terrain_fs;
 extern AX_DLL const std::string_view terrain_vs;
+extern AX_DLL const std::string_view shadowDepth_fs;
+extern AX_DLL const std::string_view shadowDepth_vs;
+extern AX_DLL const std::string_view shadowDepth_vs_1;  // with skinning
 
 /* blow is with normal map */
 extern AX_DLL const std::string_view colorNormalTexture_fs_1;

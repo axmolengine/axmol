@@ -430,7 +430,10 @@ void register_ax_base_members_0(lua_State* L)
     class_49_DirectionLight.static_method("create", static_cast<ax::DirectionLight * (*)(const ax::Vec3 &, const ax::Color32 &)>(&ax::DirectionLight::create));
     class_49_DirectionLight.method("getDirection", static_cast<ax::Vec3 (ax::DirectionLight::*)() const>(&ax::DirectionLight::getDirection));
     class_49_DirectionLight.method("getDirectionInWorld", static_cast<ax::Vec3 (ax::DirectionLight::*)() const>(&ax::DirectionLight::getDirectionInWorld));
+    class_49_DirectionLight.method("getShadowMap", static_cast<ax::ShadowMap * (ax::DirectionLight::*)()>(&ax::DirectionLight::getShadowMap));
+    class_49_DirectionLight.method("isShadowEnabled", static_cast<bool (ax::DirectionLight::*)() const>(&ax::DirectionLight::isShadowEnabled));
     class_49_DirectionLight.method("setDirection", static_cast<void (ax::DirectionLight::*)(const ax::Vec3 &)>(&ax::DirectionLight::setDirection));
+    class_49_DirectionLight.method("setShadowEnabled", static_cast<void (ax::DirectionLight::*)(bool)>(&ax::DirectionLight::setShadowEnabled));
     auto class_50_Director = module.class_<ax::Director>("Director");
     class_50_Director.method("activate", static_cast<void (ax::Director::*)()>(&ax::Director::activate));
     class_50_Director.method("canvasToPixels", static_cast<ax::Vec2 (ax::Director::*)(const ax::Vec2 &) const>(&ax::Director::canvasToPixels));
