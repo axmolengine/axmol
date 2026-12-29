@@ -24,6 +24,7 @@
  ****************************************************************************/
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -83,6 +84,8 @@ public:
 
     void setIndexData(const MeshData::IndexArray& indexdata);
 
+    std::optional<CustomCommand::IndexFormat> getIndexFormat() const { return _indexFormat; }
+
     MeshIndexData();
     virtual ~MeshIndexData();
 
@@ -93,7 +96,9 @@ protected:
     std::string _id;                        // id
     MeshCommand::PrimitiveType _primitiveType = MeshCommand::PrimitiveType::TRIANGLE;
     MeshData::IndexArray _indexData;
+    std::optional<CustomCommand::IndexFormat> _indexFormat;
 
+    friend class Mesh;
     friend class MeshVertexData;
     friend class MeshRenderer;
 #if AX_ENABLE_CONTEXT_LOSS_RECOVERY

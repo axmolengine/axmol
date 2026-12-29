@@ -100,6 +100,7 @@ Mesh::~Mesh()
 
     AX_SAFE_RELEASE(_skin);
     AX_SAFE_RELEASE(_meshIndexData);
+    AX_SAFE_RELEASE(_meshVertexData);
     AX_SAFE_RELEASE(_material);
     AX_SAFE_RELEASE(_instanceTransformBuffer);
     AX_SAFE_DELETE_ARRAY(_instanceMatrixCache);
@@ -541,6 +542,9 @@ void Mesh::setMeshIndexData(MeshIndexData* subMesh)
         AX_SAFE_RETAIN(subMesh);
         AX_SAFE_RELEASE(_meshIndexData);
         _meshIndexData = subMesh;
+        Object::assign(_meshVertexData, subMesh ? subMesh->_vertexData : nullptr);
+        if (subMesh && subMesh->getIndexFormat())
+            meshIndexFormat = *subMesh->getIndexFormat();
         calculateAABB();
         bindMeshCommand();
     }
