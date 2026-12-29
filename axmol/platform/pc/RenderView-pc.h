@@ -162,6 +162,7 @@ protected:
     void onGLFWWindowPosCallback(GLFWwindow* windows, int x, int y);
     void onGLFWFramebufferSizeCallback(GLFWwindow* window, int fbWidth, int fbHeight);
     void onGLFWWindowSizeCallback(GLFWwindow* window, int w, int h);
+    void onGLFWMonitorDisconnected(GLFWmonitor* monitor);
     void onGLFWWindowIconifyCallback(GLFWwindow* window, int iconified);
     void onGLFWWindowFocusCallback(GLFWwindow* window, int focused);
     void onGLFWWindowCloseCallback(GLFWwindow* window);
