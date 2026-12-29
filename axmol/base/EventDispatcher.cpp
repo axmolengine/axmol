@@ -20,11 +20,7 @@
 #include "axmol/base/CustomEventListener.h"
 #include "axmol/base/FocusEventListener.h"
 #include "axmol/base/XRInputEventListener.h"
-#if (AX_TARGET_PLATFORM == AX_PLATFORM_ANDROID || AX_TARGET_PLATFORM == AX_PLATFORM_IOS || \
-     AX_TARGET_PLATFORM == AX_PLATFORM_MAC || AX_TARGET_PLATFORM == AX_PLATFORM_LINUX ||   \
-     AX_TARGET_PLATFORM == AX_PLATFORM_WIN32)
-#    include "axmol/base/ControllerEventListener.h"
-#endif
+#include "axmol/base/ControllerEventListener.h"
 #include "axmol/scene/Scene.h"
 #include "axmol/base/Director.h"
 #include "axmol/base/EventType.h"
@@ -153,13 +149,9 @@ static EventListener::ListenerID __getListenerID(Event* event)
         // EventListenerTouchAllAtOnce. return UNKNOWN instead.
         AXASSERT(false, "Don't call this method if the event is for touch.");
         break;
-#if (AX_TARGET_PLATFORM == AX_PLATFORM_ANDROID || AX_TARGET_PLATFORM == AX_PLATFORM_IOS || \
-     AX_TARGET_PLATFORM == AX_PLATFORM_MAC || AX_TARGET_PLATFORM == AX_PLATFORM_LINUX ||   \
-     AX_TARGET_PLATFORM == AX_PLATFORM_WIN32)
     case Event::Type::GAME_CONTROLLER:
         ret = ControllerEventListener::LISTENER_ID;
         break;
-#endif
     default:
         AXASSERT(false, "Invalid type!");
         break;
@@ -1779,6 +1771,10 @@ void EventDispatcher::removeEventListenersForType(EventListener::Type listenerTy
     else if (listenerType == EventListener::Type::XR_INPUT)
     {
         removeEventListenersForListenerID(XRInputEventListener::LISTENER_ID);
+    }
+    else if (listenerType == EventListener::Type::GAME_CONTROLLER)
+    {
+        removeEventListenersForListenerID(ControllerEventListener::LISTENER_ID);
     }
     else
     {

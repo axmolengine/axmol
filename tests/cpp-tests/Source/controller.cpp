@@ -100,6 +100,9 @@ public:
         addTest("Terrain", []() { return new TerrainTests(); });
         addTest("FastTileMap", []() { return new FastTileMapTests(); });
         addTest("UI", []() { return new UITests(); });
+#if defined(AX_HAS_CONTROLLER_TEST)
+        addTest("Controller", []() { return new ControllerTests(); });
+#endif
         addTest("Mouse", []() { return new MouseTests(); });
         addTest("MultiTouch", []() { return new MultiTouchTests(); });
         addTest("Renderer", []() { return new NewRendererTests(); });
