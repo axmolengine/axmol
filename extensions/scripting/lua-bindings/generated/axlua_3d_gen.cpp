@@ -89,6 +89,7 @@ void register_ax_3d(lua_State* L)
     class_6_Mesh.constructors<ax::Mesh()>();
     class_6_Mesh.method("addInstanceChild", static_cast<void (ax::Mesh::*)(ax::Node *)>(&ax::Mesh::addInstanceChild));
     class_6_Mesh.method("calculateAABB", static_cast<void (ax::Mesh::*)()>(&ax::Mesh::calculateAABB));
+    class_6_Mesh.method("canCastShadow", static_cast<bool (ax::Mesh::*)() const>(&ax::Mesh::canCastShadow));
     class_6_Mesh.method("enableInstancing", axlua::overload(axlua::overload_candidate<bool, int>(static_cast<void (ax::Mesh::*)(bool, int)>(&ax::Mesh::enableInstancing)), axlua::overload_candidate<bool>([](ax::Mesh& self, bool arg0) -> void { static_cast<ax::Mesh&>(self).enableInstancing(arg0, 0); })));
     class_6_Mesh.method("getBlendFunc", static_cast<const ax::BlendFunc & (ax::Mesh::*)() const>(&ax::Mesh::getBlendFunc));
     class_6_Mesh.method("getMaterial", static_cast<ax::Material * (ax::Mesh::*)() const>(&ax::Mesh::getMaterial));
@@ -96,6 +97,8 @@ void register_ax_3d(lua_State* L)
     class_6_Mesh.method("getMeshVertexAttribute", static_cast<const ax::MeshVertexAttrib & (ax::Mesh::*)(int)>(&ax::Mesh::getMeshVertexAttribute));
     class_6_Mesh.method("getName", static_cast<std::string_view (ax::Mesh::*)() const>(&ax::Mesh::getName));
     class_6_Mesh.method("getProgramState", static_cast<rhi::ProgramState * (ax::Mesh::*)() const>(&ax::Mesh::getProgramState));
+    class_6_Mesh.method("getShininess", static_cast<float (ax::Mesh::*)() const>(&ax::Mesh::getShininess));
+    class_6_Mesh.method("getSpecularColor", static_cast<ax::Color32 (ax::Mesh::*)() const>(&ax::Mesh::getSpecularColor));
     class_6_Mesh.method("getVertexSizeInBytes", static_cast<int (ax::Mesh::*)() const>(&ax::Mesh::getVertexSizeInBytes));
     class_6_Mesh.method("isVisible", static_cast<bool (ax::Mesh::*)() const>(&ax::Mesh::isVisible));
     class_6_Mesh.method("rebuildInstances", static_cast<void (ax::Mesh::*)()>(&ax::Mesh::rebuildInstances));
@@ -108,6 +111,7 @@ void register_ax_3d(lua_State* L)
     class_6_Mesh.method("setName", static_cast<void (ax::Mesh::*)(std::string_view)>(&ax::Mesh::setName));
     class_6_Mesh.method("setProgramState", static_cast<void (ax::Mesh::*)(rhi::ProgramState *)>(&ax::Mesh::setProgramState));
     class_6_Mesh.method("setSkin", static_cast<void (ax::Mesh::*)(ax::MeshSkin *)>(&ax::Mesh::setSkin));
+    class_6_Mesh.method("setSpecular", static_cast<void (ax::Mesh::*)(const ax::Color32 &, float)>(&ax::Mesh::setSpecular));
     class_6_Mesh.method("setVisible", static_cast<void (ax::Mesh::*)(bool)>(&ax::Mesh::setVisible));
     class_6_Mesh.method("shrinkToFitInstances", static_cast<void (ax::Mesh::*)()>(&ax::Mesh::shrinkToFitInstances));
     class_7_MeshMaterial.bases<ax::Material, ax::Object>();
@@ -137,18 +141,23 @@ void register_ax_3d(lua_State* L)
     class_8_MeshRenderer.method("getMeshes", [](const ax::MeshRenderer& self) -> auto { return sol::as_table(static_cast<const ax::MeshRenderer&>(self).getMeshes()); });
     class_8_MeshRenderer.method("getSkeleton", static_cast<ax::Skeleton3D * (ax::MeshRenderer::*)() const>(&ax::MeshRenderer::getSkeleton));
     class_8_MeshRenderer.method("getSubMeshMaterial", axlua::overload(axlua::overload_candidate<size_t, size_t>(static_cast<ax::Material * (ax::MeshRenderer::*)(size_t, size_t)>(&ax::MeshRenderer::getSubMeshMaterial)), axlua::overload_candidate<size_t>([](ax::MeshRenderer& self, size_t arg0) -> ax::Material * { return static_cast<ax::MeshRenderer&>(self).getSubMeshMaterial(arg0, 0); })));
+    class_8_MeshRenderer.method("isCastShadow", static_cast<bool (ax::MeshRenderer::*)() const>(&ax::MeshRenderer::isCastShadow));
     class_8_MeshRenderer.method("isForceDepthWrite", static_cast<bool (ax::MeshRenderer::*)() const>(&ax::MeshRenderer::isForceDepthWrite));
+    class_8_MeshRenderer.method("isReceiveShadow", static_cast<bool (ax::MeshRenderer::*)() const>(&ax::MeshRenderer::isReceiveShadow));
     class_8_MeshRenderer.method("isWireframe", static_cast<bool (ax::MeshRenderer::*)() const>(&ax::MeshRenderer::isWireframe));
     class_8_MeshRenderer.method("rebuildInstances", static_cast<void (ax::MeshRenderer::*)()>(&ax::MeshRenderer::rebuildInstances));
     class_8_MeshRenderer.method("removeAllAttachNode", static_cast<void (ax::MeshRenderer::*)()>(&ax::MeshRenderer::removeAllAttachNode));
     class_8_MeshRenderer.method("removeAttachNode", static_cast<void (ax::MeshRenderer::*)(std::string_view)>(&ax::MeshRenderer::removeAttachNode));
     class_8_MeshRenderer.method("setBlendFunc", static_cast<void (ax::MeshRenderer::*)(const ax::BlendFunc &)>(&ax::MeshRenderer::setBlendFunc));
+    class_8_MeshRenderer.method("setCastShadow", static_cast<void (ax::MeshRenderer::*)(bool)>(&ax::MeshRenderer::setCastShadow));
     class_8_MeshRenderer.method("setCullFace", static_cast<void (ax::MeshRenderer::*)(ax::CullFaceSide)>(&ax::MeshRenderer::setCullFace));
     class_8_MeshRenderer.method("setCullFaceEnabled", static_cast<void (ax::MeshRenderer::*)(bool)>(&ax::MeshRenderer::setCullFaceEnabled));
     class_8_MeshRenderer.method("setDynamicInstancing", static_cast<void (ax::MeshRenderer::*)(bool)>(&ax::MeshRenderer::setDynamicInstancing));
     class_8_MeshRenderer.method("setForceDepthWrite", static_cast<void (ax::MeshRenderer::*)(bool)>(&ax::MeshRenderer::setForceDepthWrite));
     class_8_MeshRenderer.method("setLightMask", static_cast<void (ax::MeshRenderer::*)(unsigned int)>(&ax::MeshRenderer::setLightMask));
     class_8_MeshRenderer.method("setMaterial", axlua::overload(axlua::overload_candidate<ax::Material *>(static_cast<void (ax::MeshRenderer::*)(ax::Material *)>(&ax::MeshRenderer::setMaterial)), axlua::overload_candidate<ax::Material *, int>(static_cast<void (ax::MeshRenderer::*)(ax::Material *, int)>(&ax::MeshRenderer::setMaterial))));
+    class_8_MeshRenderer.method("setReceiveShadow", static_cast<void (ax::MeshRenderer::*)(bool)>(&ax::MeshRenderer::setReceiveShadow));
+    class_8_MeshRenderer.method("setSpecular", static_cast<void (ax::MeshRenderer::*)(const ax::Color32 &, float)>(&ax::MeshRenderer::setSpecular));
     class_8_MeshRenderer.method("setTexture", axlua::overload(axlua::overload_candidate<std::string_view>(static_cast<void (ax::MeshRenderer::*)(std::string_view)>(&ax::MeshRenderer::setTexture)), axlua::overload_candidate<ax::Texture2D *>(static_cast<void (ax::MeshRenderer::*)(ax::Texture2D *)>(&ax::MeshRenderer::setTexture))));
     class_8_MeshRenderer.method("setWireframe", static_cast<void (ax::MeshRenderer::*)(bool)>(&ax::MeshRenderer::setWireframe));
     class_8_MeshRenderer.method("shrinkToFitInstances", static_cast<void (ax::MeshRenderer::*)()>(&ax::MeshRenderer::shrinkToFitInstances));

@@ -344,9 +344,11 @@ void register_ax_base_members_4(lua_State* L)
     class_20_Pass.method("getName", static_cast<std::string_view (ax::Pass::*)() const>(&ax::Pass::getName));
     class_20_Pass.method("getProgramState", static_cast<rhi::ProgramState * (ax::Pass::*)() const>(&ax::Pass::getProgramState));
     class_20_Pass.method("getVertexAttributeBinding", static_cast<ax::VertexInputBinding * (ax::Pass::*)() const>(&ax::Pass::getVertexAttributeBinding));
+    class_20_Pass.method("hasShadowMap", static_cast<bool (ax::Pass::*)() const>(&ax::Pass::hasShadowMap));
     class_20_Pass.method("setName", static_cast<void (ax::Pass::*)(std::string_view)>(&ax::Pass::setName));
     class_20_Pass.method("setTechnique", static_cast<void (ax::Pass::*)(ax::Technique *)>(&ax::Pass::setTechnique));
     class_20_Pass.method("setUniformNormTexture", static_cast<void (ax::Pass::*)(uint32_t, rhi::Texture *)>(&ax::Pass::setUniformNormTexture));
+    class_20_Pass.method("setUniformShadowMap", static_cast<void (ax::Pass::*)(uint32_t, rhi::Texture *)>(&ax::Pass::setUniformShadowMap));
     class_20_Pass.method("setUniformTexture", static_cast<void (ax::Pass::*)(uint32_t, rhi::Texture *)>(&ax::Pass::setUniformTexture));
     class_20_Pass.method("setVertexInputBinding", static_cast<void (ax::Pass::*)(ax::VertexInputBinding *)>(&ax::Pass::setVertexInputBinding));
     class_20_Pass.method("updateMVPUniform", static_cast<void (ax::Pass::*)(ax::MeshCommand *, const ax::Mat4 &)>(&ax::Pass::updateMVPUniform));

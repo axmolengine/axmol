@@ -4284,12 +4284,49 @@
           "isVariadic": false
         },
         {
+          "nativeName": "getShadowMap",
+          "luaName": "getShadowMap",
+          "declaringType": "ax::DirectionLight",
+          "returnType": "ax::ShadowMap *",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "isShadowEnabled",
+          "luaName": "isShadowEnabled",
+          "declaringType": "ax::DirectionLight",
+          "returnType": "bool",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
           "nativeName": "setDirection",
           "luaName": "setDirection",
           "declaringType": "ax::DirectionLight",
           "returnType": "void",
           "parameterTypes": [
             "const ax::Vec3 \u0026"
+          ],
+          "defaultValues": [
+            null
+          ],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "setShadowEnabled",
+          "luaName": "setShadowEnabled",
+          "declaringType": "ax::DirectionLight",
+          "returnType": "void",
+          "parameterTypes": [
+            "bool"
           ],
           "defaultValues": [
             null
@@ -22167,6 +22204,17 @@
           "isVariadic": false
         },
         {
+          "nativeName": "hasShadowMap",
+          "luaName": "hasShadowMap",
+          "declaringType": "ax::Pass",
+          "returnType": "bool",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
           "nativeName": "setName",
           "luaName": "setName",
           "declaringType": "ax::Pass",
@@ -22199,6 +22247,23 @@
         {
           "nativeName": "setUniformNormTexture",
           "luaName": "setUniformNormTexture",
+          "declaringType": "ax::Pass",
+          "returnType": "void",
+          "parameterTypes": [
+            "uint32_t",
+            "rhi::Texture *"
+          ],
+          "defaultValues": [
+            null,
+            null
+          ],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "setUniformShadowMap",
+          "luaName": "setUniformShadowMap",
           "declaringType": "ax::Pass",
           "returnType": "void",
           "parameterTypes": [
