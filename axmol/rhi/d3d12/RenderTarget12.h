@@ -23,6 +23,7 @@ struct RenderTargetFormatDesc
     UINT numRenderTargets{0};
     DXGI_FORMAT rtvFormats[D3D12_SIMULTANEOUS_RENDER_TARGET_COUNT]{};
     DXGI_FORMAT dsvFormat{DXGI_FORMAT_UNKNOWN};
+    UINT sampleCount{1};
 };
 
 class GraphicsDeviceImpl;
@@ -51,6 +52,8 @@ public:
 
     void endRenderPass(ID3D12GraphicsCommandList* cmd, uint32_t imageIndex);
 
+    void resolve(ID3D12GraphicsCommandList* cmd, uint32_t imageIndex);
+
     Attachment getColorAttachment(int index) const;
     Attachment getDepthStencilAttachment() const;
 
@@ -77,6 +80,9 @@ private:
 
     uint32_t _numRTVs{0};
     RenderTargetFormatDesc _formatDesc{};
+
+    TextureImpl* _msaaColor{nullptr};
+    UINT _sampleCount{1};
 };
 
 }  // namespace ax::rhi::d3d12

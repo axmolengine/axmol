@@ -8,6 +8,7 @@
 #include "axmol/rhi/d3d12/RenderTarget12.h"
 #include "axmol/rhi/d3d12/GraphicsContext12.h"
 #include "axmol/base/Logging.h"
+#include "axmol/platform/Application.h"
 #include <algorithm>
 
 namespace ax::rhi::d3d12
@@ -20,7 +21,65 @@ RenderTargetImpl::RenderTargetImpl(GraphicsDeviceImpl* driver, bool defaultRende
         _dirtyFlags = TargetBufferFlags::ALL;
 }
 
-RenderTargetImpl::~RenderTargetImpl() {}
+static UINT chooseSampleCount(ID3D12Device* device)
+{
+    for (UINT count = static_cast<UINT>((std::max)(Application::getContextAttrs().multisamplingCount, 1)); count > 1;
+         --count)
+    {
+        const auto isSupported = [device, count](DXGI_FORMAT format) {
+            D3D12_FEATURE_DATA_MULTISAMPLE_QUALITY_LEVELS levels{};
+            levels.Format      = format;
+            levels.SampleCount = count;
+            return SUCCEEDED(device->CheckFeatureSupport(D3D12_FEATURE_MULTISAMPLE_QUALITY_LEVELS, &levels,
+                                                         sizeof(levels))) &&
+                   levels.NumQualityLevels > 0;
+        };
+        if (isSupported(DEFAULT_SWAPCHAIN_FORMAT) && isSupported(DXGI_FORMAT_D24_UNORM_S8_UINT))
+            return count;
+    }
+    return 1;
+}
+
+static TextureImpl* createMultisampledTexture(GraphicsDeviceImpl* driver,
+                                              DXGI_FORMAT format,
+                                              D3D12_RESOURCE_FLAGS flags,
+                                              uint32_t width,
+                                              uint32_t height,
+                                              UINT sampleCount)
+{
+    D3D12_HEAP_PROPERTIES heapProps{};
+    heapProps.Type = D3D12_HEAP_TYPE_DEFAULT;
+
+    D3D12_RESOURCE_DESC desc{};
+    desc.Dimension        = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    desc.Width            = width;
+    desc.Height           = height;
+    desc.DepthOrArraySize = 1;
+    desc.MipLevels        = 1;
+    desc.Format           = format;
+    desc.SampleDesc.Count = sampleCount;
+    desc.Flags            = flags;
+
+    D3D12_CLEAR_VALUE clearValue{};
+    clearValue.Format             = format;
+    clearValue.DepthStencil.Depth = 1.0f;
+
+    Microsoft::WRL::ComPtr<ID3D12Resource> resource;
+    const HRESULT hr = driver->getDevice()->CreateCommittedResource(&heapProps, D3D12_HEAP_FLAG_NONE, &desc,
+                                                                    D3D12_RESOURCE_STATE_COMMON, &clearValue,
+                                                                    IID_PPV_ARGS(&resource));
+    if (FAILED(hr))
+    {
+        AXLOGE("D3D12: failed to create a multisampled texture, hr=0x{:08X}", static_cast<uint32_t>(hr));
+        return nullptr;
+    }
+    return new TextureImpl(driver, resource);
+}
+
+RenderTargetImpl::~RenderTargetImpl()
+{
+    AX_SAFE_RELEASE_NULL(_msaaColor);
+}
 
 void RenderTargetImpl::cleanupResources()
 {
@@ -43,6 +102,9 @@ void RenderTargetImpl::cleanupResources()
 
     _numRTVs    = 0;
     _formatDesc = {};
+
+    AX_SAFE_RELEASE_NULL(_msaaColor);
+    _sampleCount = 1;
 
     RenderTarget::cleanupResources();
 }
@@ -83,12 +145,12 @@ void RenderTargetImpl::beginRenderPass(ID3D12GraphicsCommandList* cmd,
 
             if (_color[i].texture)
             {
-                auto texImpl        = static_cast<TextureImpl*>(_color[i].texture);
+                auto texImpl        = _msaaColor ? _msaaColor : static_cast<TextureImpl*>(_color[i].texture);
                 _rtvsDescriptors[i] = _driver->allocateDescriptor(DisposableResource::Type::RenderTargetView);
                 auto fmtInfo        = dxutils::toDxgiFormatInfo(texImpl->getPixelFormat());
                 D3D12_RENDER_TARGET_VIEW_DESC rtvDesc{};
                 rtvDesc.Format        = fmtInfo->format;
-                rtvDesc.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+                rtvDesc.ViewDimension = _msaaColor ? D3D12_RTV_DIMENSION_TEXTURE2DMS : D3D12_RTV_DIMENSION_TEXTURE2D;
                 device->CreateRenderTargetView(texImpl->internalHandle().resource.Get(), &rtvDesc,
                                                _rtvsDescriptors[i]->cpu);
 
@@ -113,7 +175,7 @@ void RenderTargetImpl::beginRenderPass(ID3D12GraphicsCommandList* cmd,
 
                 D3D12_DEPTH_STENCIL_VIEW_DESC dsvDesc{};
                 dsvDesc.Format        = DXGI_FORMAT_D24_UNORM_S8_UINT;
-                dsvDesc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+                dsvDesc.ViewDimension = _msaaColor ? D3D12_DSV_DIMENSION_TEXTURE2DMS : D3D12_DSV_DIMENSION_TEXTURE2D;
                 device->CreateDepthStencilView(texImpl->internalHandle().resource.Get(), &dsvDesc, _dsvDescriptor->cpu);
 
                 _dsvHandle = _dsvDescriptor->cpu;
@@ -152,7 +214,8 @@ void RenderTargetImpl::beginRenderPass(ID3D12GraphicsCommandList* cmd,
             }
             _formatDesc.numRenderTargets = _numRTVs;
         }
-        _formatDesc.dsvFormat = _depthStencil ? DXGI_FORMAT_D24_UNORM_S8_UINT : DXGI_FORMAT_UNKNOWN;
+        _formatDesc.dsvFormat   = _depthStencil ? DXGI_FORMAT_D24_UNORM_S8_UINT : DXGI_FORMAT_UNKNOWN;
+        _formatDesc.sampleCount = _sampleCount;
 
         // Reset dirty flags after binding
         _dirtyFlags = TargetBufferFlags::NONE;
@@ -166,7 +229,7 @@ void RenderTargetImpl::beginRenderPass(ID3D12GraphicsCommandList* cmd,
     {
         pRTVs = &_rtvHandles[imageIndex];
 
-        auto texImpl = static_cast<TextureImpl*>(_color[imageIndex].texture);
+        auto texImpl = _msaaColor ? _msaaColor : static_cast<TextureImpl*>(_color[imageIndex].texture);
         texImpl->transitionState(cmd, D3D12_RESOURCE_STATE_RENDER_TARGET);
 
         // Clear color attachments if requested
@@ -224,6 +287,9 @@ void RenderTargetImpl::beginRenderPass(ID3D12GraphicsCommandList* cmd,
 
 void RenderTargetImpl::endRenderPass(ID3D12GraphicsCommandList* cmd, uint32_t imageIndex)
 {
+    if (_msaaColor)
+        return;
+
     if (_defaultRenderTarget)
     {
         auto texImpl = static_cast<TextureImpl*>(_color[imageIndex].texture);
@@ -240,6 +306,20 @@ void RenderTargetImpl::endRenderPass(ID3D12GraphicsCommandList* cmd, uint32_t im
             texImpl->transitionState(cmd, texImpl->getRenderTargetFinalState());
         }
     }
+}
+
+void RenderTargetImpl::resolve(ID3D12GraphicsCommandList* cmd, uint32_t imageIndex)
+{
+    if (!_msaaColor)
+        return;
+
+    auto backBuffer = static_cast<TextureImpl*>(_color[imageIndex].texture);
+    _msaaColor->transitionState(cmd, D3D12_RESOURCE_STATE_RESOLVE_SOURCE);
+    backBuffer->transitionState(cmd, D3D12_RESOURCE_STATE_RESOLVE_DEST);
+    cmd->ResolveSubresource(backBuffer->internalHandle().resource.Get(), 0, _msaaColor->internalHandle().resource.Get(),
+                            0, DEFAULT_SWAPCHAIN_FORMAT);
+    backBuffer->transitionState(cmd, D3D12_RESOURCE_STATE_PRESENT);
+    _msaaColor->setLastFenceValue(_lastFenceValue);
 }
 
 bool RenderTargetImpl::rebuildSwapchainBuffers(IDXGISwapChain4* swapchain,
@@ -298,8 +378,28 @@ bool RenderTargetImpl::rebuildSwapchainBuffers(IDXGISwapChain4* swapchain,
     depthDesc.pixelFormat  = PixelFormat::D24S8;
     depthDesc.textureUsage = TextureUsage::RENDER_TARGET;
 
-    auto tex = new TextureImpl(_driver, depthDesc);
-    tex->updateData(nullptr, width, height, 0);  // initialize resource
+    TextureImpl* tex = nullptr;
+    _sampleCount     = chooseSampleCount(_driver->getDevice());
+    if (_sampleCount > 1)
+    {
+        _msaaColor = createMultisampledTexture(_driver, DEFAULT_SWAPCHAIN_FORMAT,
+                                               D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, width, height, _sampleCount);
+        tex        = createMultisampledTexture(_driver, DXGI_FORMAT_D24_UNORM_S8_UINT,
+                                               D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL, width, height, _sampleCount);
+        if (tex)
+            tex->setKnownState(D3D12_RESOURCE_STATE_DEPTH_WRITE);
+        if (!_msaaColor || !tex)
+        {
+            AX_SAFE_RELEASE_NULL(_msaaColor);
+            AX_SAFE_RELEASE_NULL(tex);
+            _sampleCount = 1;
+        }
+    }
+    if (!tex)
+    {
+        tex = new TextureImpl(_driver, depthDesc);
+        tex->updateData(nullptr, width, height, 0);  // initialize resource
+    }
 
     // Create DSV in DSV heap
     D3D12_DEPTH_STENCIL_VIEW_DESC dsvDesc{};

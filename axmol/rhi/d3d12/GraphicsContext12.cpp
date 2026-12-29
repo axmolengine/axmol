@@ -477,6 +477,8 @@ void GraphicsContextImpl::submitCurrentFrameCommands(bool /*waitForCompletion*/)
 
 void GraphicsContextImpl::endFrame()
 {
+    static_cast<RenderTargetImpl*>(_screenRT)->resolve(_currentCmdList, _imageIndex);
+
     // Close and execute command list
     HRESULT hr = _currentCmdList->Close();
     AXASSERT(SUCCEEDED(hr), "CommandList Close failed");

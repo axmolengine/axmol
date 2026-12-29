@@ -179,8 +179,11 @@ void TextureHandle::destroy(GraphicsDeviceImpl* driver, uint64_t fenceValue)
 // ------------------------------------------------------------
 // ctor / dtor
 // ------------------------------------------------------------
-TextureImpl::TextureImpl(GraphicsDeviceImpl* driver, const TextureDesc& desc)
-    : _driver(driver), _ownResources(true), _layoutTracker(LEVEL_INITIAL_CAPS, LAYER_INITIAL_CAPS)
+TextureImpl::TextureImpl(GraphicsDeviceImpl* driver, const TextureDesc& desc, VkSampleCountFlagBits sampleCount)
+    : _driver(driver)
+    , _ownResources(true)
+    , _sampleCount(sampleCount)
+    , _layoutTracker(LEVEL_INITIAL_CAPS, LAYER_INITIAL_CAPS)
 {
     updateTextureDesc(desc);
     _rtFinalLayout = getDefaultRenderTargetFinalLayout(desc);
@@ -776,7 +779,7 @@ void TextureImpl::ensureNativeTexture()
         // imageInfo.usage |= VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT;
     }
     imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    imageInfo.samples     = VK_SAMPLE_COUNT_1_BIT;
+    imageInfo.samples     = _sampleCount;
 
     auto device       = _driver->getDevice();
     auto vmaAllocator = _driver->getVmaAllocator();  // Assume driver provides VMA allocator

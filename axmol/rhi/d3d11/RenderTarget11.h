@@ -10,6 +10,7 @@
 #include "axmol/rhi/RenderTarget.h"
 #include <d3d11.h>
 #include <dxgi.h>
+#include <wrl/client.h>
 #include <optional>
 
 namespace ax::rhi::d3d11
@@ -50,6 +51,10 @@ public:
     Attachment getColorAttachment(int index) const;
     Attachment getDepthStencilAttachment() const;
 
+    void resolve(ID3D11DeviceContext* context);
+
+    ID3D11Texture2D* getReadableColor() const;
+
     bool rebuildSwapchainBuffers(IDXGISwapChain* swapchain,
                                  uint32_t width,
                                  uint32_t height,
@@ -60,6 +65,7 @@ private:
     ID3D11Device* _device{nullptr};
     tlx::inlined_vector<ID3D11RenderTargetView*, INITIAL_COLOR_CAPACITY> _rtvs{};
     ID3D11DepthStencilView* _dsv{nullptr};
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> _backBuffer;
 };
 
 /** @} */

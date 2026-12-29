@@ -50,6 +50,8 @@ public:
 
     uint32_t getColorAttachmentCount() const { return _numMRT; }
 
+    VkSampleCountFlagBits getSampleCount() const { return _sampleCount; }
+
 private:
     void updateRenderPass(const RenderPassDesc& desc, uint32_t imageIndex);
     void updateFramebuffer(VkCommandBuffer cmd, uint32_t imageIndex);
@@ -75,6 +77,9 @@ private:
     VkFramebuffer _framebuffer{VK_NULL_HANDLE};  // active framebuffer
 
     tlx::pod_vector<VkImageView> _swapchainImageViews;
+
+    TextureImpl* _msaaColor{nullptr};
+    VkSampleCountFlagBits _sampleCount{VK_SAMPLE_COUNT_1_BIT};
 
     // Caches keyed by (desc hash, attachment views hash)
     tlx::hash_map<uint64_t, VkRenderPass> _renderPassCache;

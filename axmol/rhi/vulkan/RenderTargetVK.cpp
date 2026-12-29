@@ -9,6 +9,7 @@
 #include "axmol/rhi/vulkan/GraphicsDeviceVK.h"
 #include "axmol/rhi/vulkan/UtilsVK.h"
 #include "axmol/base/Logging.h"
+#include "axmol/platform/Application.h"
 #include "axmol/tlx/hash.hpp"
 
 namespace ax::rhi::vk
@@ -20,7 +21,26 @@ RenderTargetImpl::RenderTargetImpl(GraphicsDeviceImpl* driver, bool defaultRende
     _clearValues.reserve(_color.size() + 1);
 }
 
-RenderTargetImpl::~RenderTargetImpl() {}
+static VkSampleCountFlagBits chooseSampleCount(VkPhysicalDevice physical)
+{
+    VkPhysicalDeviceProperties props{};
+    vkGetPhysicalDeviceProperties(physical, &props);
+    const VkSampleCountFlags supported = props.limits.framebufferColorSampleCounts &
+                                         props.limits.framebufferDepthSampleCounts &
+                                         props.limits.framebufferStencilSampleCounts;
+    const int wanted = Application::getContextAttrs().multisamplingCount;
+    for (int count = VK_SAMPLE_COUNT_64_BIT; count > 1; count >>= 1)
+    {
+        if (count <= wanted && (supported & count))
+            return static_cast<VkSampleCountFlagBits>(count);
+    }
+    return VK_SAMPLE_COUNT_1_BIT;
+}
+
+RenderTargetImpl::~RenderTargetImpl()
+{
+    AX_SAFE_RELEASE_NULL(_msaaColor);
+}
 
 void RenderTargetImpl::cleanupResources()
 {
@@ -39,6 +59,9 @@ void RenderTargetImpl::cleanupResources()
     _attachmentViews.clear();
     _renderHashSeeds.clear();
     _activeHashSeed = 0;
+
+    AX_SAFE_RELEASE_NULL(_msaaColor);
+    _sampleCount = VK_SAMPLE_COUNT_1_BIT;
 
     RenderTarget::cleanupResources();
 
@@ -135,7 +158,11 @@ void RenderTargetImpl::rebuildSwapchainAttachments(const tlx::pod_vector<VkImage
     depthDesc.pixelFormat  = PixelFormat::D24S8;
     depthDesc.textureUsage = TextureUsage::RENDER_TARGET;
 
-    auto tex              = new TextureImpl(_driver, depthDesc);
+    _sampleCount = chooseSampleCount(_driver->getPhysical());
+    if (_sampleCount != VK_SAMPLE_COUNT_1_BIT)
+        _msaaColor = new TextureImpl(_driver, colorDesc, _sampleCount);
+
+    auto tex              = new TextureImpl(_driver, depthDesc, _sampleCount);
     _depthStencil.texture = tex;
 }
 
@@ -348,7 +375,7 @@ void RenderTargetImpl::updateFramebuffer(VkCommandBuffer /*cmd*/, uint32_t image
         if (_defaultRenderTarget)
         {
             AXASSERT(_attachmentViews[imageIndex], "swapchain color attachment view can't be null");
-            views.push_back(_attachmentViews[imageIndex]);
+            views.push_back(_msaaColor ? _msaaColor->internalHandle().view : _attachmentViews[imageIndex]);
         }
         else
         {
@@ -362,6 +389,8 @@ void RenderTargetImpl::updateFramebuffer(VkCommandBuffer /*cmd*/, uint32_t image
         }
         if (_attachmentViews.back() != VK_NULL_HANDLE)
             views.push_back(_attachmentViews.back());
+        if (_msaaColor)
+            views.push_back(_attachmentViews[imageIndex]);
 
         // Derive framebuffer extent from color0 or depth if color0 absent (depth-only)
         const auto color0 = getColorAttachment(0);
@@ -409,8 +438,9 @@ void RenderTargetImpl::updateRenderPass(const RenderPassDesc& desc, uint32_t ima
         colorRefs.reserve(_color.size());
 
         const bool isDefaultRT = _defaultRenderTarget;
+        const bool isPresented = isDefaultRT && !_msaaColor;
 
-        const auto appendAttachmentDesc = [this, &desc, isDefaultRT, &attachments, &colorRefs](int i) {
+        const auto appendAttachmentDesc = [this, &desc, isPresented, &attachments, &colorRefs](int i) {
             auto attachment     = getColorAttachment(static_cast<int>(i));
             const auto& attDesc = attachment->getDesc();
 
@@ -426,7 +456,7 @@ void RenderTargetImpl::updateRenderPass(const RenderPassDesc& desc, uint32_t ima
 
             VkAttachmentDescription& ad = attachments.emplace_back();
             ad.format         = UtilsVK::toVkFormat(attDesc.pixelFormat, attDesc.colorSpace == ColorSpace::Srgb);
-            ad.samples        = VK_SAMPLE_COUNT_1_BIT;
+            ad.samples        = _sampleCount;
             ad.loadOp         = loadOp;
             ad.storeOp        = storeOp;
             ad.stencilLoadOp  = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
@@ -435,10 +465,10 @@ void RenderTargetImpl::updateRenderPass(const RenderPassDesc& desc, uint32_t ima
             // Use UNDEFINED when not loading to minimize mismatch risk
             ad.initialLayout =
                 (loadOp == VK_ATTACHMENT_LOAD_OP_LOAD)
-                    ? (isDefaultRT ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
+                    ? (isPresented ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
                     : VK_IMAGE_LAYOUT_UNDEFINED;
 
-            ad.finalLayout = isDefaultRT ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+            ad.finalLayout = isPresented ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 
             VkAttachmentReference ref{};
             ref.attachment = static_cast<uint32_t>(colorRefs.size());
@@ -491,7 +521,7 @@ void RenderTargetImpl::updateRenderPass(const RenderPassDesc& desc, uint32_t ima
 
             VkAttachmentDescription& ad = attachments.emplace_back();
             ad.format                   = UtilsVK::toVkFormat(dsDesc.pixelFormat);
-            ad.samples                  = VK_SAMPLE_COUNT_1_BIT;
+            ad.samples                  = _sampleCount;
             ad.loadOp                   = depthLoad;
             ad.storeOp                  = depthStore;
             ad.stencilLoadOp            = stencilLoad;
@@ -509,11 +539,27 @@ void RenderTargetImpl::updateRenderPass(const RenderPassDesc& desc, uint32_t ima
             depthRef.layout     = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         }
 
+        VkAttachmentReference resolveRef{};
+        if (_msaaColor)
+        {
+            VkAttachmentDescription& ad = attachments.emplace_back();
+            ad                          = attachments.front();
+            ad.samples                  = VK_SAMPLE_COUNT_1_BIT;
+            ad.loadOp                   = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+            ad.storeOp                  = VK_ATTACHMENT_STORE_OP_STORE;
+            ad.initialLayout            = VK_IMAGE_LAYOUT_UNDEFINED;
+            ad.finalLayout              = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+
+            resolveRef.attachment = static_cast<uint32_t>(attachments.size() - 1);
+            resolveRef.layout     = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        }
+
         // Subpass
         VkSubpassDescription subpass{};
         subpass.pipelineBindPoint       = VK_PIPELINE_BIND_POINT_GRAPHICS;
         subpass.colorAttachmentCount    = static_cast<uint32_t>(colorRefs.size());
         subpass.pColorAttachments       = colorRefs.data();
+        subpass.pResolveAttachments     = _msaaColor ? &resolveRef : nullptr;
         subpass.pDepthStencilAttachment = hasDepth ? &depthRef : nullptr;
 
         // Dependencies

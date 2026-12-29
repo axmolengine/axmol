@@ -9,6 +9,7 @@
 #include "axmol/rhi/d3d11/Texture11.h"
 #include "axmol/rhi/d3d11/GraphicsDevice11.h"
 #include "axmol/rhi/DXUtils.h"
+#include "axmol/platform/Application.h"
 
 namespace ax::rhi::d3d11
 {
@@ -24,6 +25,7 @@ void RenderTargetImpl::cleanupResources()
         SafeRelease(rtv);
     _rtvs.clear();
     SafeRelease(_dsv);
+    _backBuffer.Reset();
 
     RenderTarget::cleanupResources();
 }
@@ -150,7 +152,38 @@ bool RenderTargetImpl::rebuildSwapchainBuffers(IDXGISwapChain* swapchain,
     /// rebuild color attachment: texture
     ComPtr<ID3D11Texture2D> backBuffer;
     _AXASSERT_HR(swapchain->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)backBuffer.GetAddressOf()));
-    _color[0].texture = new TextureImpl(_device, backBuffer.Get());
+
+    DXGI_SAMPLE_DESC sampleDesc{1, 0};
+    for (UINT count = static_cast<UINT>((std::max)(Application::getContextAttrs().multisamplingCount, 1)); count > 1;
+         --count)
+    {
+        UINT colorLevels = 0;
+        UINT depthLevels = 0;
+        _device->CheckMultisampleQualityLevels(DEFAULT_SWAPCHAIN_FORMAT, count, &colorLevels);
+        _device->CheckMultisampleQualityLevels(DXGI_FORMAT_D24_UNORM_S8_UINT, count, &depthLevels);
+        if (colorLevels > 0 && depthLevels > 0)
+        {
+            sampleDesc.Count = count;
+            break;
+        }
+    }
+
+    if (sampleDesc.Count > 1)
+    {
+        D3D11_TEXTURE2D_DESC colorDesc{};
+        backBuffer->GetDesc(&colorDesc);
+        colorDesc.SampleDesc = sampleDesc;
+        colorDesc.BindFlags  = D3D11_BIND_RENDER_TARGET;
+        colorDesc.MiscFlags  = 0;
+        ComPtr<ID3D11Texture2D> colorTexture;
+        _AXASSERT_HR(_device->CreateTexture2D(&colorDesc, nullptr, colorTexture.GetAddressOf()));
+        _color[0].texture = new TextureImpl(_device, colorTexture.Get());
+        _backBuffer       = backBuffer;
+    }
+    else
+    {
+        _color[0].texture = new TextureImpl(_device, backBuffer.Get());
+    }
 
     UINT fmtSupport = 0;
     _device->CheckFormatSupport(DXGI_FORMAT_D24_UNORM_S8_UINT, &fmtSupport);
@@ -165,8 +198,7 @@ bool RenderTargetImpl::rebuildSwapchainBuffers(IDXGISwapChain* swapchain,
     depthDesc.Format               = DXGI_FORMAT_D24_UNORM_S8_UINT;  // 24-bit depth, 8-bit stencil
     depthDesc.Usage                = D3D11_USAGE_DEFAULT;
     depthDesc.BindFlags            = D3D11_BIND_DEPTH_STENCIL;
-    depthDesc.SampleDesc.Count     = 1;
-    depthDesc.SampleDesc.Quality   = 0;
+    depthDesc.SampleDesc           = sampleDesc;
 
     ComPtr<ID3D11Texture2D> depthStencilTexture;
     _AXASSERT_HR(_device->CreateTexture2D(&depthDesc, nullptr, depthStencilTexture.GetAddressOf()));
@@ -175,6 +207,17 @@ bool RenderTargetImpl::rebuildSwapchainBuffers(IDXGISwapChain* swapchain,
     _dirtyFlags = TargetBufferFlags::ALL;
 
     return true;
+}
+
+void RenderTargetImpl::resolve(ID3D11DeviceContext* context)
+{
+    if (_backBuffer)
+        context->ResolveSubresource(_backBuffer.Get(), 0, getColorAttachment(0).texure, 0, DEFAULT_SWAPCHAIN_FORMAT);
+}
+
+ID3D11Texture2D* RenderTargetImpl::getReadableColor() const
+{
+    return _backBuffer ? _backBuffer.Get() : getColorAttachment(0).texure;
 }
 
 RenderTargetImpl::Attachment RenderTargetImpl::getColorAttachment(int index) const
