@@ -8,7 +8,7 @@
 #include "axmol/3d/ShadowMap.h"
 
 #include <algorithm>
-#include <cfloat>
+#include <float.h>
 #include <cmath>
 
 #include "axmol/2d/Light.h"
