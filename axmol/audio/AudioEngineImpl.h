@@ -56,6 +56,10 @@ public:
     ax::Vec3 getSourcePosition(AudioId audioId);
     void setSourcePosition(AudioId audioId, const ax::Vec3& position);
     void setListenerPosition(const ax::Vec3& position);
+    void setListenerOrientation(const ax::Vec3& forward, const ax::Vec3& up);
+    void setListenerVelocity(const ax::Vec3& velocity);
+    void setSourceVelocity(AudioId audioId, const ax::Vec3& velocity);
+    void setSourceAttenuation(AudioId audioId, float referenceDistance, float maxDistance, float rolloffFactor);
     ax::Vec3 getListenerPosition();
     void setReverbProperties(AudioId audioId, const ReverbProperties* reverbProperties);
 

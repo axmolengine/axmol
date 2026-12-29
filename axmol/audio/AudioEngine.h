@@ -413,6 +413,14 @@ public:
      */
     static void setListenerPosition(const ax::Vec3& position);
 
+    static void setListenerOrientation(const ax::Vec3& forward, const ax::Vec3& up);
+
+    static void setListenerVelocity(const ax::Vec3& velocity);
+
+    static void setSourceVelocity(AudioId audioId, const ax::Vec3& velocity);
+
+    static void setSourceAttenuation(AudioId audioId, float referenceDistance, float maxDistance, float rolloffFactor);
+
     /**
      * Gets the position of the listener.
      *
