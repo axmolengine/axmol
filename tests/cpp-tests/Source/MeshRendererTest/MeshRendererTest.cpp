@@ -61,6 +61,7 @@ MeshRendererTests::MeshRendererTests()
     ADD_TEST_CASE(MeshRendererPropertyTest);
     ADD_TEST_CASE(MeshRendererNormalMappingTest);
     ADD_TEST_CASE(Issue16155Test);
+    ADD_TEST_CASE(MeshTextureAddressModeTest);
 };
 
 //------------------------------------------------------------------
@@ -2807,4 +2808,85 @@ std::string Issue16155Test::title() const
 std::string Issue16155Test::subtitle() const
 {
     return "Should not leak texture. See console";
+}
+
+//
+// MeshTextureAddressModeTest
+//
+MeshTextureAddressModeTest::MeshTextureAddressModeTest()
+{
+    using enum MeshMaterial::MaterialType;
+    using enum rhi::SamplerAddressMode;
+
+    // a texture without any symmetry, so that clamp, repeat and mirror cannot be mistaken for each other
+    constexpr int size = 32;
+    std::vector<uint8_t> pixels(size * size * 4, 255);
+    for (int y = 0; y < size; ++y)
+    {
+        for (int x = 0; x < size; ++x)
+        {
+            const bool mark = x < 8 || (x < 20 && y < 8);
+            auto p          = &pixels[(y * size + x) * 4];
+            p[0]            = mark ? 250 : 40 + x * 4;
+            p[1]            = mark ? 200 : 40 + y * 4;
+            p[2]            = mark ? 40 : 160;
+        }
+    }
+
+    addChild(AmbientLight::create(Color32(200, 200, 200)));
+
+    const auto canvas = Director::getInstance()->getCanvasSize();
+    const float edge  = canvas.height * 0.22f;
+
+    IndexArray indices(rhi::IndexFormat::U_SHORT);
+    for (uint16_t i : {0, 1, 2, 0, 2, 3})
+        indices.push_back(i);
+
+    const std::pair<std::string_view, rhi::SamplerAddressMode> modes[] = {
+        {"CLAMP", CLAMP}, {"REPEAT", REPEAT}, {"MIRROR", MIRROR}};
+    for (int column = 0; column < 3; ++column)
+    {
+        const auto& [name, mode] = modes[column];
+        const float x            = canvas.width * (0.25f + 0.25f * column);
+
+        auto label = Label::createWithTTF(name, "fonts/arial.ttf", 12);
+        label->setPosition(x, canvas.height * 0.73f);
+        addChild(label);
+
+        for (int row = 0; row < 2; ++row)
+        {
+            auto texture = new Texture2D();
+            texture->initWithData(pixels.data(), pixels.size(), rhi::PixelFormat::RGBA8, rhi::PixelFormat::RGBA8, size,
+                                  size, false);
+
+            // texture coordinates from 0 to 3
+            auto mesh = Mesh::create({0, 0, 0, edge, 0, 0, edge, edge, 0, 0, edge, 0},
+                                     {0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1}, {0, 3, 3, 3, 3, 0, 0, 0}, indices);
+
+            auto renderer = MeshRenderer::create();
+            renderer->addMesh(mesh);
+            renderer->setMaterial(MeshMaterial::createBuiltInMaterial(row == 0 ? UNLIT : DIFFUSE, false));
+            renderer->setCullFaceEnabled(false);
+            mesh->setTexture(texture);
+            renderer->setPosition(Vec2(x - edge * 0.5f, canvas.height * (row == 0 ? 0.45f : 0.2f)));
+            addChild(renderer);
+
+            // on purpose after the mesh has got the texture
+            rhi::SamplerDesc desc{};
+            desc.sAddressMode = mode;
+            desc.tAddressMode = mode;
+            texture->setTexParameters(desc);
+            texture->release();
+        }
+    }
+}
+
+std::string MeshTextureAddressModeTest::title() const
+{
+    return "Texture address modes of a Mesh";
+}
+
+std::string MeshTextureAddressModeTest::subtitle() const
+{
+    return "The three columns must differ. Top: unlit, bottom: lit";
 }

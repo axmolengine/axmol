@@ -657,3 +657,12 @@ public:
     virtual std::string title() const override;
     virtual std::string subtitle() const override;
 };
+
+class MeshTextureAddressModeTest : public MeshRendererTestDemo
+{
+public:
+    CREATE_FUNC(MeshTextureAddressModeTest);
+    MeshTextureAddressModeTest();
+    std::string title() const override;
+    std::string subtitle() const override;
+};

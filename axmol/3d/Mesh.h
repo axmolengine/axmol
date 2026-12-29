@@ -266,9 +266,13 @@ protected:
     void resetLightUniformValues();
     void setLightUniforms(Pass* pass, Scene* scene, const Vec4& color, unsigned int lightmask);
     void bindMeshCommand();
+    // Lets the material sample with the parameters of the texture, see Texture2D::setTexParameters.
+    void updateSampler(Texture2D* tex, NTextureData::Usage usage);
     tlx::hash_map<NTextureData::Usage, Texture2D*> _textures;  // textures that submesh is using
-    MeshSkin* _skin;                                           // skin
-    bool _visible;                                             // is the submesh visible
+    rhi::SamplerId _diffuseSamplerId;                          // sampler last given to the material
+    rhi::SamplerId _normalSamplerId;
+    MeshSkin* _skin;  // skin
+    bool _visible;    // is the submesh visible
 
     bool _instancing;
     rhi::Buffer* _instanceTransformBuffer;
