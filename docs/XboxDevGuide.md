@@ -41,6 +41,14 @@ Axmol normalizes gamepad input consistently across **Win32/Linux** (`Controller-
   - **Linux**: native `evdev` Force Feedback (`FF_RUMBLE` via `EVIOCSFF`, heavy/light motors).
   - **Apple (macOS / iOS / tvOS)**: native Core Haptics via `GCController.haptics` (main handles and optional trigger motors; macOS 15+ also provides opt-in wired Xbox USB HID rumble via `-DAX_ENABLE_XBOX_USB_RUMBLE=ON`).
 
+### Support Scope & Hardware Verification
+
+- **Official regression baseline (verified on physical hardware)**: Standard Xbox / XInput controllers. Verified with an **Xbox Series X|S Wireless Controller** running `cpp-tests` -> `ControllerTest` across **Win32**, **WinUWP**, **Linux**, and **macOS**.
+- **Other mainstream controllers (PS4 DualShock 4, PS5 DualSense / DualSense Edge, Nintendo Switch Pro, etc.)**: Standard buttons, thumbsticks, and triggers are supported through **GLFW 3.5** (`SDL_GameControllerDB` + runtime `Controller::updateGamepadMappings()`) on Win32/Linux and **Apple `GCController`** on macOS/iOS/tvOS, with `getDeviceGuid()` / `getDeviceName()` exposed so games can switch button glyphs.
+  - **Community-verified on Win32 (GLFW, USB)**: PlayStation 4, PlayStation 5, Nintendo Switch Pro, Xbox One, and Xbox Series X|S (*standard input verified; on Win32, vibration uses XInput and applies to XInput-compatible controllers, and WinUWP `Windows::Gaming::Input::Gamepad` natively enumerates Xbox-protocol controllers*).
+  - Model-specific mapping fixes rely on community contributors with physical hardware.
+- **Out of engine core scope**: Vendor-proprietary HID protocols and platform-fragmented features (adaptive triggers, lightbars, touchpads, HD rumble, or vendor-only IMU/motion packets) are intentionally kept out of `axmol/base` and should be implemented as optional extensions or game-side integrations.
+
 ---
 
 ## 3. Xbox-Specific UWP Runtime Behavior (Built into Axmol)
@@ -74,15 +82,15 @@ axmol -p winrt -t cpp-tests -O0 -xc "-DAX_RENDER_API=d3d12"
 axmol -p winrt -t cpp-tests -O0 -xc "-DAX_RENDER_API=d3d11"
 ```
 
-### PC Verification Checklist
+### Desktop Verification Checklist (Verified: Xbox Series X|S on Win32, WinUWP, Linux, macOS)
 
-- [ ] Controller is auto-detected on launch when already connected, and displays both device name and GUID
-- [ ] Hot-plug disconnect & reconnect updates `Controller::getAllController()` and fires `onDisconnected` / `onConnected` cleanly
-- [ ] All face buttons (`A`/`B`/`X`/`Y`), D-Pad, `LB`/`RB`, `L3`/`R3`, `View` (`SELECT`), `Menu` (`START`) highlight and report `KeyDown`/`KeyUp` once per edge (*the center Xbox Guide button is OS-reserved*)
-- [ ] Left & right sticks move smoothly in all 4 directions (`-Y` up, `+Y` down) with radial deadzone and settle cleanly at `(0.00, 0.00)` when released
-- [ ] `LT` / `RT` triggers smoothly read `[0.00, 1.00]`
-- [ ] Rumble works via `LB+RB` 0.5s pulse or `[LT/RT->Rumble]` live feedback mode (including LT/RT impulse triggers on WinUWP/Xbox)
-- [ ] Pressing `B` in WinUWP does not exit the app and does not emit unsupported `VirtualKey` warnings
+- [x] Controller is auto-detected on launch when already connected, and displays both device name and GUID
+- [x] Hot-plug disconnect & reconnect updates `Controller::getAllController()` and fires `onDisconnected` / `onConnected` cleanly
+- [x] All face buttons (`A`/`B`/`X`/`Y`), D-Pad, `LB`/`RB`, `L3`/`R3`, `View` (`SELECT`), `Menu` (`START`) highlight and report `KeyDown`/`KeyUp` once per edge (*the center Xbox Guide button is OS-reserved*)
+- [x] Left & right sticks move smoothly in all 4 directions (`-Y` up, `+Y` down) with radial deadzone and settle cleanly at `(0.00, 0.00)` when released
+- [x] `LT` / `RT` triggers smoothly read `[0.00, 1.00]`
+- [x] Rumble works via `LB+RB` 0.5s pulse or `[LT/RT->Rumble]` live feedback mode (including LT/RT impulse triggers on WinUWP/Xbox)
+- [x] Pressing `B` in WinUWP does not exit the app and does not emit unsupported `VirtualKey` warnings
 
 ---
 
