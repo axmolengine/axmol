@@ -1066,6 +1066,17 @@
           "isStatic": false,
           "isConst": false,
           "isVariadic": false
+        },
+        {
+          "nativeName": "usesCustomProgram",
+          "luaName": "usesCustomProgram",
+          "declaringType": "ax::Mesh",
+          "returnType": "bool",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
         }
       ],
       "fields": []
@@ -1373,6 +1384,17 @@
           "isVariadic": false
         },
         {
+          "nativeName": "getFrustumCulling",
+          "luaName": "getFrustumCulling",
+          "declaringType": "ax::MeshRenderer",
+          "returnType": "ax::MeshRenderer::FrustumCulling",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
           "nativeName": "getLightMask",
           "luaName": "getLightMask",
           "declaringType": "ax::MeshRenderer",
@@ -1615,6 +1637,21 @@
           "returnType": "void",
           "parameterTypes": [
             "bool"
+          ],
+          "defaultValues": [
+            null
+          ],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "setFrustumCulling",
+          "luaName": "setFrustumCulling",
+          "declaringType": "ax::MeshRenderer",
+          "returnType": "void",
+          "parameterTypes": [
+            "ax::MeshRenderer::FrustumCulling"
           ],
           "defaultValues": [
             null
@@ -2747,6 +2784,31 @@
           "name": "CUSTOM",
           "signedValue": 9,
           "unsignedValue": 9,
+          "isUnsigned": false
+        }
+      ]
+    },
+    {
+      "nativeName": "FrustumCulling",
+      "qualifiedName": "ax::MeshRenderer::FrustumCulling",
+      "ownerQualifiedName": "ax::MeshRenderer",
+      "values": [
+        {
+          "name": "AUTO",
+          "signedValue": 0,
+          "unsignedValue": 0,
+          "isUnsigned": false
+        },
+        {
+          "name": "ALWAYS",
+          "signedValue": 1,
+          "unsignedValue": 1,
+          "isUnsigned": false
+        },
+        {
+          "name": "NEVER",
+          "signedValue": 2,
+          "unsignedValue": 2,
           "isUnsigned": false
         }
       ]
