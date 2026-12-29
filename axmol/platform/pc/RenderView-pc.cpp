@@ -1496,7 +1496,7 @@ void RenderView::setFullscreen()
 void RenderView::setFullscreen(int w, int h, int refreshRate)
 {
     auto monitor = glfwGetPrimaryMonitor();
-    if (nullptr == monitor || monitor == _monitor)
+    if (nullptr == monitor)
     {
         return;
     }
@@ -1517,7 +1517,7 @@ void RenderView::setFullscreen(int monitorIndex, int w, int h, int refreshRate)
         return;
     }
     GLFWmonitor* monitor = monitors[monitorIndex];
-    if (nullptr == monitor || _monitor == monitor)
+    if (nullptr == monitor)
     {
         return;
     }
@@ -1526,8 +1526,8 @@ void RenderView::setFullscreen(int monitorIndex, int w, int h, int refreshRate)
 
 void RenderView::setFullscreen(GLFWmonitor* monitor, int w, int h, int refreshRate)
 {
-    _monitor = monitor;
-
+    const bool sameMonitor       = _monitor == monitor;
+    _monitor                     = monitor;
     const GLFWvidmode* videoMode = glfwGetVideoMode(_monitor);
     if (w == -1)
         w = videoMode->width;
@@ -1535,6 +1535,9 @@ void RenderView::setFullscreen(GLFWmonitor* monitor, int w, int h, int refreshRa
         h = videoMode->height;
     if (refreshRate == -1)
         refreshRate = videoMode->refreshRate;
+
+    if (sameMonitor && w == videoMode->width && h == videoMode->height && refreshRate == videoMode->refreshRate)
+        return;
 
     glfwSetWindowMonitor(_mainWindow, _monitor, 0, 0, w, h, refreshRate);
 }
