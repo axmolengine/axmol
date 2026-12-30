@@ -26,6 +26,7 @@ SPDX-License-Identifier: MIT
 #include "axmol/platform/RenderViewCore.h"
 #include "concurrentqueue/concurrentqueue.h"
 #include "axmol/base/JobSystem.h"
+#include "axmol/tlx/bitmask.hpp"
 
 extern void _axmolPerformFrameBoundaryTasks();
 
@@ -54,6 +55,15 @@ class SceneCompositor;
 class Application;
 class ApplicationCore;
 class PoolManager;
+
+/** @brief Flags that control which parts of the main loop the Director runs. */
+enum class DirectorLoopFlags : uint8_t
+{
+    None             = 0,
+    Active           = 1 << 0,
+    RenderingEnabled = 1 << 1
+};
+AX_ENABLE_BITMASK_OPS(DirectorLoopFlags)
 
 /**
  @brief Class that creates and handles the main Window and manages how
@@ -395,7 +405,8 @@ public:
      * 2. Handles pending Director lifecycle states (e.g., restart or cleanup).
      * 3. If the Director is active (`isActive() == true`):
      *    - Advances the scheduler and game logic (if not paused).
-     *    - Submits render commands via the RHI and swaps buffers.
+     *    - Changes to the next scene and steps physics and navigation.
+     *    - Submits render commands via the RHI and swaps buffers (if rendering is enabled).
      *
      * @note This method should be called continuously by the platform-specific application loop.
      * @note This replaces the legacy `stepFrame()` and `processFrame()` methods.
@@ -540,19 +551,22 @@ public:
     void clearPendingTasks(TaskTiming timing = TaskTiming::NextUpdate);
 
     /** @brief Checks whether the Director is currently active and processing frames. */
-    bool isActive() const { return _active; }
+    bool isActive() const { return bitmask::any(_loopFlags, DirectorLoopFlags::Active); }
 
     /**
-     * @brief Sets whether the Director keeps updating while it is inactive, for example while the window is minimized.
-     * Only the scheduler and posted tasks keep running. Rendering, physics and scene changes wait until the Director is
-     * active again.
+     * @brief Sets whether the Director renders frames.
      *
-     * @param enabled True to keep updating, false (the default) to pause while inactive.
+     * While rendering is disabled, an active Director keeps running the scheduler, posted tasks, scene changes, physics
+     * and navigation, but draws nothing. This is useful for keeping game logic or networking alive while the window is
+     * minimized. The update rate can be lowered with `setAnimationInterval()`.
+     *
+     * @note This does not change whether the Director is active. `deactivate()` still stops updates and rendering.
+     * @param enabled True (the default) to render frames, false to only update.
      */
-    void setUpdateWhenInactive(bool enabled) { _updateWhenInactive = enabled; }
+    void setRenderingEnabled(bool enabled);
 
-    /** @brief Checks whether the Director keeps updating while it is inactive. */
-    bool isUpdateWhenInactive() const { return _updateWhenInactive; }
+    /** @brief Checks whether the Director renders frames. */
+    bool isRenderingEnabled() const { return bitmask::any(_loopFlags, DirectorLoopFlags::RenderingEnabled); }
 
 protected:
     static void performFrameTasks(FrameTaskQueue& frameTasks);
@@ -703,9 +717,8 @@ protected:
     Color _clearColor          = {0, 0, 0, 1};
     bool _isStatusLabelUpdated = true;
 
-    /* whether or not the director is in a valid state */
-    bool _active             = false;
-    bool _updateWhenInactive = false;
+    /* which parts of the main loop are running */
+    DirectorLoopFlags _loopFlags = DirectorLoopFlags::RenderingEnabled;
 
     bool _childrenIndexerEnabled = false;
 
