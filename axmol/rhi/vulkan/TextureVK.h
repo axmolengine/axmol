@@ -98,6 +98,7 @@ class TextureImpl : public rhi::Texture
 public:
     /**
      * @param desc Specifies the texture description.
+     * @param sampleCount Specifies the number of samples per pixel.
      */
     TextureImpl(GraphicsDeviceImpl*,
                 const TextureDesc& desc,

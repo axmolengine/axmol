@@ -50,6 +50,10 @@ public:
 
     uint32_t getColorAttachmentCount() const { return _numMRT; }
 
+    /**
+     * Gets the number of samples per pixel.
+     * @return VK_SAMPLE_COUNT_1_BIT if the target is not multisampled.
+     */
     VkSampleCountFlagBits getSampleCount() const { return _sampleCount; }
 
 private:

@@ -52,6 +52,11 @@ public:
 
     void endRenderPass(ID3D12GraphicsCommandList* cmd, uint32_t imageIndex);
 
+    /**
+     * Resolves the multisampled color buffer into the back buffer. Does nothing without multisampling.
+     * @param cmd Specifies the command list to record into.
+     * @param imageIndex Specifies the index of the back buffer.
+     */
     void resolve(ID3D12GraphicsCommandList* cmd, uint32_t imageIndex);
 
     Attachment getColorAttachment(int index) const;
