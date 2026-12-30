@@ -65,9 +65,8 @@ static TextureImpl* createMultisampledTexture(GraphicsDeviceImpl* driver,
     clearValue.DepthStencil.Depth = 1.0f;
 
     Microsoft::WRL::ComPtr<ID3D12Resource> resource;
-    const HRESULT hr = driver->getDevice()->CreateCommittedResource(&heapProps, D3D12_HEAP_FLAG_NONE, &desc,
-                                                                    D3D12_RESOURCE_STATE_COMMON, &clearValue,
-                                                                    IID_PPV_ARGS(&resource));
+    const HRESULT hr = driver->getDevice()->CreateCommittedResource(
+        &heapProps, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COMMON, &clearValue, IID_PPV_ARGS(&resource));
     if (FAILED(hr))
     {
         AXLOGE("D3D12: failed to create a multisampled texture, hr=0x{:08X}", static_cast<uint32_t>(hr));
@@ -384,8 +383,8 @@ bool RenderTargetImpl::rebuildSwapchainBuffers(IDXGISwapChain4* swapchain,
     {
         _msaaColor = createMultisampledTexture(_driver, DEFAULT_SWAPCHAIN_FORMAT,
                                                D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, width, height, _sampleCount);
-        tex        = createMultisampledTexture(_driver, DXGI_FORMAT_D24_UNORM_S8_UINT,
-                                               D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL, width, height, _sampleCount);
+        tex = createMultisampledTexture(_driver, DXGI_FORMAT_D24_UNORM_S8_UINT, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL,
+                                        width, height, _sampleCount);
         if (tex)
             tex->setKnownState(D3D12_RESOURCE_STATE_DEPTH_WRITE);
         if (!_msaaColor || !tex)
