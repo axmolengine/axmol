@@ -293,6 +293,11 @@ public:
      */
     virtual uint64_t getCompletedFenceValue() const;
 
+    /**
+     * Checks whether the graphics device was lost. Once it is lost, no more frames are rendered.
+     * Only Direct3D 11 and Direct3D 12 report this.
+     * @return True if the device was lost, false otherwise.
+     */
     bool isDeviceLost() const { return _deviceLost; }
 
     static bool validateTextureCopy(const Texture* src, const Texture* dst);
