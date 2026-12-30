@@ -206,6 +206,31 @@ Existing engine shaders may use packing helpers from `base.hlsli`, such as
 `vfloat_def` and `vvec3_def`. New shaders should prefer ordinary HLSL types
 unless they need to match an existing packed uniform layout.
 
+### Use One cbuffer per Stage
+
+Put all uniforms of a stage in a single cbuffer. Vulkan and OpenGL share uniform
+buffer bindings between the stages, so a second cbuffer in the vertex stage gets
+`b1`, the same slot as the first cbuffer of the fragment stage. The shaders
+compile without a warning, but a stage may read the wrong buffer. On Metal, `b1`
+of the vertex stage is also the slot of the instancing buffer.
+
+If a vertex shader really needs several cbuffers, reserve their slots in the
+fragment shader:
+
+```hlsl
+// Vertex shader
+cbuffer Camera { float4x4 u_MVPMatrix; }; // b0
+cbuffer Tint   { float4 u_tint; };        // b1
+
+// Fragment shader
+#if 0
+cbuffer ReservedTintSlot { float4 u_reserved; }; // reserves b1
+#endif
+cbuffer Paint  { float4 u_paint; };       // b2
+```
+
+`axslcc` counts the block inside `#if 0`, although it is never compiled.
+
 ## Textures and Storage Resources
 
 Declare textures and storage resources without registers:
