@@ -39,7 +39,7 @@
 // This message is used for reloading resources before renderer is recreated on Android/WP8.
 // This message is posted in axmol/platform/android/javaactivity.cpp and
 // cocos\platform\wp8-xaml\cpp\Cocos2dRenderer.cpp.
-#define EVENT_RENDERER_RECREATED "event_renderer_recreated"
+#define EVENT_RENDERER_RECREATED   "event_renderer_recreated"
 
 // The graphics device was lost, for example after a driver update or a driver crash. Nothing is rendered anymore.
 // This message is used for notifying application code, so it can save its state and restart.
