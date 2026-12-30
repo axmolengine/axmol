@@ -244,9 +244,9 @@ void register_ax_3d(lua_State* L)
     enum_3_MaterialType.set("QUAD_COLOR", 8ll);
     enum_3_MaterialType.set("CUSTOM", 9ll);
     auto enum_4_FrustumCulling = class_8_MeshRenderer.get_or_create_table("FrustumCulling");
-    enum_4_FrustumCulling.set("AUTO", 0ll);
-    enum_4_FrustumCulling.set("ALWAYS", 1ll);
-    enum_4_FrustumCulling.set("NEVER", 2ll);
+    enum_4_FrustumCulling.set("Auto", 0ll);
+    enum_4_FrustumCulling.set("Always", 1ll);
+    enum_4_FrustumCulling.set("Never", 2ll);
     auto enum_5_CrackFixedType = class_13_Terrain.get_or_create_table("CrackFixedType");
     enum_5_CrackFixedType.set("SKIRT", 0ll);
     enum_5_CrackFixedType.set("INCREASE_LOWER", 1ll);

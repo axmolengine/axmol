@@ -869,8 +869,8 @@ void MeshRenderer::draw(const SceneRenderState& state, const Mat4& transform, ui
     for (auto&& mesh : _meshes)
     {
 #if AX_USE_CULLING
-        if (_frustumCulling == FrustumCulling::ALWAYS ||
-            (_frustumCulling == FrustumCulling::AUTO && !mesh->usesCustomProgram()))
+        if (_frustumCulling == FrustumCulling::Always ||
+            (_frustumCulling == FrustumCulling::Auto && !mesh->usesCustomProgram()))
         {
             if (!mesh->isInsideView(state, transform))
                 continue;

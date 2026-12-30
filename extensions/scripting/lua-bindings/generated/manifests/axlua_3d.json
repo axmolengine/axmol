@@ -2794,19 +2794,19 @@
       "ownerQualifiedName": "ax::MeshRenderer",
       "values": [
         {
-          "name": "AUTO",
+          "name": "Auto",
           "signedValue": 0,
           "unsignedValue": 0,
           "isUnsigned": false
         },
         {
-          "name": "ALWAYS",
+          "name": "Always",
           "signedValue": 1,
           "unsignedValue": 1,
           "isUnsigned": false
         },
         {
-          "name": "NEVER",
+          "name": "Never",
           "signedValue": 2,
           "unsignedValue": 2,
           "isUnsigned": false
