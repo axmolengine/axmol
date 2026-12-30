@@ -91,6 +91,7 @@ void register_ax_physics3d_members_1(lua_State* L)
     class_4_Rigidbody3D.method("isAllowSleeping", static_cast<bool (ax::Rigidbody3D::*)() const>(&ax::Rigidbody3D::isAllowSleeping));
     class_4_Rigidbody3D.method("isAttached", static_cast<bool (ax::Rigidbody3D::*)() const>(&ax::Rigidbody3D::isAttached));
     class_4_Rigidbody3D.method("isDynamic", static_cast<bool (ax::Rigidbody3D::*)() const>(&ax::Rigidbody3D::isDynamic));
+    class_4_Rigidbody3D.method("isInternalEdgeRemovalEnabled", static_cast<bool (ax::Rigidbody3D::*)() const>(&ax::Rigidbody3D::isInternalEdgeRemovalEnabled));
     class_4_Rigidbody3D.method("isKinematic", static_cast<bool (ax::Rigidbody3D::*)() const>(&ax::Rigidbody3D::isKinematic));
     class_4_Rigidbody3D.method("isRotationEnabled", static_cast<bool (ax::Rigidbody3D::*)(int) const>(&ax::Rigidbody3D::isRotationEnabled));
     class_4_Rigidbody3D.method("local2World", static_cast<ax::Vec3 (ax::Rigidbody3D::*)(const ax::Vec3 &)>(&ax::Rigidbody3D::local2World));
@@ -102,6 +103,7 @@ void register_ax_physics3d_members_1(lua_State* L)
     class_4_Rigidbody3D.method("setDynamic", static_cast<void (ax::Rigidbody3D::*)()>(&ax::Rigidbody3D::setDynamic));
     class_4_Rigidbody3D.method("setGravityScale", static_cast<void (ax::Rigidbody3D::*)(float)>(&ax::Rigidbody3D::setGravityScale));
     class_4_Rigidbody3D.method("setInertia", static_cast<void (ax::Rigidbody3D::*)(const ax::Vec3 &)>(&ax::Rigidbody3D::setInertia));
+    class_4_Rigidbody3D.method("setInternalEdgeRemovalEnabled", static_cast<void (ax::Rigidbody3D::*)(bool)>(&ax::Rigidbody3D::setInternalEdgeRemovalEnabled));
     class_4_Rigidbody3D.method("setKinematic", static_cast<void (ax::Rigidbody3D::*)()>(&ax::Rigidbody3D::setKinematic));
     class_4_Rigidbody3D.method("setLinearDamping", static_cast<void (ax::Rigidbody3D::*)(float)>(&ax::Rigidbody3D::setLinearDamping));
     class_4_Rigidbody3D.method("setLinearVelocity", static_cast<void (ax::Rigidbody3D::*)(const ax::Vec3 &)>(&ax::Rigidbody3D::setLinearVelocity));

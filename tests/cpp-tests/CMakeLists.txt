@@ -194,6 +194,7 @@ list(APPEND GAME_HEADER
   Source/BaseTest.h
   Source/SceneTest/SceneTest.h
   Source/ReleasePoolTest/ReleasePoolTest.h
+  Source/InputTest/ControllerTest.h
   Source/InputTest/MouseTest.h
   Source/SpineTest/SpineTest.h
   Source/Scene3DTest/Scene3DTest.h
@@ -294,6 +295,7 @@ list(APPEND GAME_SOURCE
   Source/ExtensionsTest/TableViewTest/CustomTableViewCell.cpp
   Source/ExtensionsTest/TableViewTest/TableViewTestScene.cpp
   Source/FontTest/FontTest.cpp
+  Source/InputTest/ControllerTest.cpp
   Source/InputTest/MouseTest.cpp
   Source/IntervalTest/IntervalTest.cpp
   Source/LabelTest/LabelTest.cpp

@@ -12,6 +12,7 @@
 
 #include "axmol/base/Config.h"
 #include "axmol/math/Math.h"
+#include "axmol/physics/PhysicsConsts.h"
 
 #if defined(AX_ENABLE_PHYSICS_3D)
 
@@ -62,6 +63,10 @@ JPH::Mat44 cast(const ax::Mat4& m);
 ax::Mat4 cast(const JPH::Mat44& m);
 
 void stripScaleFromTransform(Mat4& mat);
+
+// Registers the allocator, trace and assert hooks. This must be done before creating any Jolt object, including shapes,
+// which can be created before the first PhysicsWorld3D. It is safe to call it more than once.
+void registerHooks();
 
 }  // namespace jphutil
 

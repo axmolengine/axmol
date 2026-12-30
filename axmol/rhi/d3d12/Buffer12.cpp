@@ -340,7 +340,7 @@ void BufferImpl::copyFromUploadBuffer(const void* data, size_t offset, size_t si
 
     // Allocate upload memory from allocator
     auto allocator = _driver->getUploadBufferAllocator();  // raw pointer
-    auto span      = allocator->allocBytes(size, D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT);
+    auto span      = allocator->allocBytes(size, D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT);
 
     // Copy data into upload memory
     ::memcpy(span.cpuPtr, data, size);

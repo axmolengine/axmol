@@ -665,6 +665,11 @@ struct _GLFWcursor
     GLFW_PLATFORM_CURSOR_STATE
 };
 
+// Internal constants for gamepad mapping source types
+#define _GLFW_JOYSTICK_AXIS     1
+#define _GLFW_JOYSTICK_BUTTON   2
+#define _GLFW_JOYSTICK_HATBIT   3
+
 // Gamepad mapping element structure
 //
 struct _GLFWmapelement
@@ -701,6 +706,8 @@ struct _GLFWjoystick
     void*           userPointer;
     char            guid[33];
     _GLFWmapping*   mapping;
+    GLFWbool        hasFallbackMapping;
+    _GLFWmapping    fallbackMapping;
 
     // This is defined in platform.h
     GLFW_PLATFORM_JOYSTICK_STATE

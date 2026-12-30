@@ -10,6 +10,7 @@
 #include "App.h"
 
 #include "SwapChainPage.h"
+#include <winrt/Windows.UI.ViewManagement.h>
 
 using namespace winrt;
 using namespace Windows::ApplicationModel;
@@ -34,6 +35,11 @@ using namespace AxmolAppWinRT::implementation;
 /// </summary>
 App::App()
 {
+    // Disable Xbox virtual mouse mode so gamepad input goes directly to the game.
+    RequiresPointerMode(ApplicationRequiresPointerMode::WhenRequested);
+    // Disable Xbox 200% TV layout scaling so SwapChainPanel renders at native resolution.
+    Windows::UI::ViewManagement::ApplicationViewScaling::TrySetDisableLayoutScaling(true);
+
     Suspending({this, &App::OnSuspending});
     Resuming({this, &App::OnResuming});
 

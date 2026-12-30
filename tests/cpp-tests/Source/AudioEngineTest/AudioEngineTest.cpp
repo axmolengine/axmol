@@ -44,6 +44,9 @@ AudioEngineTests::AudioEngineTests()
 #if AX_USE_ALSOFT
     ADD_TEST_CASE(AudioReverbTest);
 #endif
+    ADD_TEST_CASE(AudioListenerOrientationTest);
+    ADD_TEST_CASE(AudioVelocityTest);
+    ADD_TEST_CASE(AudioAttenuationTest);
     ADD_TEST_CASE(AudioIssue3317Test);
     // FIXME: Please keep AudioSwitchStateTest to the last position since this test case doesn't work well on each
     // platforms.
@@ -187,6 +190,27 @@ public:
 private:
     float _ratio;
 };
+
+DrawNode* createListenerNode()
+{
+    auto node = DrawNode::create();
+    node->drawSolidTriangle(Vec2(-10.0f, -10.0f), Vec2(10.0f, -10.0f), Vec2(0.0f, 16.0f), Color::green, Color::green);
+    return node;
+}
+
+DrawNode* createSourceNode()
+{
+    auto node = DrawNode::create();
+    node->drawSolidCircle(Vec2::zero, 8.0f, 0.0f, 24, Color::yellow);
+    return node;
+}
+
+void resetListener()
+{
+    AudioEngine::setListenerPosition(Vec3::zero);
+    AudioEngine::setListenerVelocity(Vec3::zero);
+    AudioEngine::setListenerOrientation(Vec3(0.0f, 0.0f, -1.0f), Vec3(0.0f, 1.0f, 0.0f));
+}
 }  // namespace
 
 AudioEngineTestDemo::AudioEngineTestDemo() : _isDestroyed(std::make_shared<bool>(false)) {}
@@ -1755,3 +1779,195 @@ std::string AudioReverbTest::title() const
     return "Audio reverb test";
 }
 #endif
+
+bool AudioListenerOrientationTest::init()
+{
+    if (!AudioEngineTestDemo::init())
+        return false;
+
+    const auto center = Vec2(_contentSize / 2);
+
+    auto source = createSourceNode();
+    source->setPosition(center + Vec2(0.0f, 70.0f));
+    addChild(source);
+
+    _listener = createListenerNode();
+    _listener->setPosition(center);
+    addChild(_listener);
+
+    _angleLabel = Label::createWithTTF("", "fonts/arial.ttf", 16);
+    _angleLabel->setPosition(center.x, center.y - 50.0f);
+    addChild(_angleLabel);
+
+    auto slider = SliderEx::create();
+    slider->setRatio(0.5f);
+    slider->setPosition(Vec2(center.x, center.y - 80.0f));
+    slider->addEventListener([this](Object* sender, Slider::EventType) {
+        setListenerAngle(static_cast<SliderEx*>(sender)->getRatio() * 360.0f - 180.0f);
+    });
+    addChild(slider);
+
+    AudioEngine::play3d("background.mp3", Vec3(0.0f, 0.0f, -1.0f), true);
+    setListenerAngle(0.0f);
+
+    return true;
+}
+
+void AudioListenerOrientationTest::setListenerAngle(float degrees)
+{
+    const float radians = AX_DEGREES_TO_RADIANS(degrees);
+    AudioEngine::setListenerOrientation(Vec3(std::sin(radians), 0.0f, -std::cos(radians)), Vec3(0.0f, 1.0f, 0.0f));
+
+    _listener->setRotation(degrees);
+    _angleLabel->setString(fmt::format("Listener angle: {:.0f}", degrees));
+}
+
+void AudioListenerOrientationTest::onExit()
+{
+    resetListener();
+    AudioEngineTestDemo::onExit();
+}
+
+std::string AudioListenerOrientationTest::title() const
+{
+    return "Audio listener orientation test";
+}
+
+std::string AudioListenerOrientationTest::subtitle() const
+{
+    return "Turn right: the sound moves to the left ear";
+}
+
+bool AudioVelocityTest::init()
+{
+    if (!AudioEngineTestDemo::init())
+        return false;
+
+    _center = Vec2(_contentSize / 2);
+
+    _source = createSourceNode();
+    addChild(_source);
+
+    _listener = createListenerNode();
+    addChild(_listener);
+
+    auto moveItem = TextButton::create("moving: source", [this](TextButton* button) {
+        _moveListener = !_moveListener;
+        button->setString(_moveListener ? "moving: listener" : "moving: source");
+    });
+    moveItem->setPosition(_center.x, _center.y + 70.0f);
+    addChild(moveItem);
+
+    _speedLabel = Label::createWithTTF("", "fonts/arial.ttf", 16);
+    _speedLabel->setPosition(_center.x, _center.y - 50.0f);
+    addChild(_speedLabel);
+
+    auto slider = SliderEx::create();
+    slider->setRatio(_speed / 200.0f);
+    slider->setPosition(Vec2(_center.x, _center.y - 80.0f));
+    slider->addEventListener(
+        [this](Object* sender, Slider::EventType) { _speed = static_cast<SliderEx*>(sender)->getRatio() * 200.0f; });
+    addChild(slider);
+
+    _audioID = AudioEngine::play3d("background.mp3", Vec3(_offset, 0.0f, -30.0f), true);
+    AudioEngine::setSourceAttenuation(_audioID, 100.0f, 1000.0f, 1.0f);
+
+    update(0.0f);
+    scheduleUpdate();
+
+    return true;
+}
+
+void AudioVelocityTest::update(float dt)
+{
+    _offset += _direction * _speed * dt;
+    if (std::abs(_offset) > 180.0f)
+    {
+        _direction = _offset > 0.0f ? -1.0f : 1.0f;
+        _offset    = clampf(_offset, -180.0f, 180.0f);
+    }
+
+    const Vec3 moving(_offset, 0.0f, 0.0f);
+    const Vec3 velocity(_direction * _speed, 0.0f, 0.0f);
+    const Vec3 listenerPosition = _moveListener ? moving : Vec3::zero;
+    const Vec3 sourcePosition   = (_moveListener ? Vec3::zero : moving) + Vec3(0.0f, 0.0f, -30.0f);
+
+    AudioEngine::setListenerPosition(listenerPosition);
+    AudioEngine::setListenerVelocity(_moveListener ? velocity : Vec3::zero);
+    AudioEngine::setSourcePosition(_audioID, sourcePosition);
+    AudioEngine::setSourceVelocity(_audioID, _moveListener ? Vec3::zero : velocity);
+
+    _listener->setPosition(_center + Vec2(listenerPosition.x, -listenerPosition.z));
+    _source->setPosition(_center + Vec2(sourcePosition.x, -sourcePosition.z));
+    _speedLabel->setString(fmt::format("Speed: {:.0f}", _speed));
+}
+
+void AudioVelocityTest::onExit()
+{
+    resetListener();
+    AudioEngineTestDemo::onExit();
+}
+
+std::string AudioVelocityTest::title() const
+{
+    return "Audio velocity test";
+}
+
+std::string AudioVelocityTest::subtitle() const
+{
+    return "Higher pitch when approaching, lower when moving away";
+}
+
+bool AudioAttenuationTest::init()
+{
+    if (!AudioEngineTestDemo::init())
+        return false;
+
+    _audioID = AudioEngine::play3d("background.mp3", Vec3(0.0f, 0.0f, -_distance), true);
+    applySettings();
+
+    addSlider("Distance", 0.68f, 200.0f, &_distance);
+    addSlider("Reference distance", 0.55f, 50.0f, &_referenceDistance);
+    addSlider("Max distance", 0.42f, 200.0f, &_maxDistance);
+    addSlider("Rolloff factor", 0.29f, 5.0f, &_rolloffFactor);
+
+    return true;
+}
+
+void AudioAttenuationTest::addSlider(std::string_view name, float y, float maxValue, float* value)
+{
+    auto label = Label::createWithTTF("", "fonts/arial.ttf", 14);
+    label->setPosition(_contentSize.width / 2, _contentSize.height * y + 18.0f);
+    addChild(label);
+
+    auto updateLabel = [label, name = std::string(name), value] {
+        label->setString(fmt::format("{}: {:.1f}", name, *value));
+    };
+    updateLabel();
+
+    auto slider = SliderEx::create();
+    slider->setRatio(*value / maxValue);
+    slider->setPosition(Vec2(_contentSize.width / 2, _contentSize.height * y));
+    slider->addEventListener([this, updateLabel, maxValue, value](Object* sender, Slider::EventType) {
+        *value = static_cast<SliderEx*>(sender)->getRatio() * maxValue;
+        updateLabel();
+        applySettings();
+    });
+    addChild(slider);
+}
+
+void AudioAttenuationTest::applySettings()
+{
+    AudioEngine::setSourcePosition(_audioID, Vec3(0.0f, 0.0f, -_distance));
+    AudioEngine::setSourceAttenuation(_audioID, _referenceDistance, _maxDistance, _rolloffFactor);
+}
+
+std::string AudioAttenuationTest::title() const
+{
+    return "Audio attenuation test";
+}
+
+std::string AudioAttenuationTest::subtitle() const
+{
+    return "Quieter with distance, up to the max distance";
+}

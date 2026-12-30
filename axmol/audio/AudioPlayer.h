@@ -10,6 +10,7 @@
 
 #pragma once
 
+#include <limits>
 #include <string>
 #include <condition_variable>
 #include <mutex>
@@ -75,7 +76,10 @@ protected:
 
     float _pan{};
     float _distanceScale;
+    float _maxDistance{(std::numeric_limits<float>::max)()};
+    float _rolloffFactor{1.0f};
     Vec3 _sourcePosition;
+    Vec3 _sourceVelocity;
 
     bool _streamingSource{false};
     bool _timeDirty{false};

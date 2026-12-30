@@ -937,16 +937,7 @@ void GraphicsContextImpl::readPixels(RenderTarget* rt, std::function<void(const 
 
     if (rt->isDefaultRenderTarget())
     {
-        D3D11_VIEWPORT vp;
-        UINT numViewports = 1;
-        _d3d11Context->RSGetViewports(&numViewports, &vp);
-        uint32_t width  = static_cast<uint32_t>(vp.Width);
-        uint32_t height = static_cast<uint32_t>(vp.Height);
-        uint32_t x      = static_cast<uint32_t>(vp.TopLeftX);
-        uint32_t y      = static_cast<uint32_t>(vp.TopLeftY);
-
-        // FIXME: After maximizing the window, the viewport not hold whole render target color attachment
-        readPixels(rt, x, y, width, height, pbd);
+        readPixels(rt, 0, 0, _screenWidth, _screenHeight, pbd);
     }
     else
     {

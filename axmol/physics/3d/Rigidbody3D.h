@@ -246,6 +246,27 @@ public:
     bool isAllowSleeping() const { return _allowSleeping; }
 
     /**
+     * @brief Enables or disables internal edge removal for the body.
+     *
+     * A body that moves over a triangle mesh can hit the edges between the triangles, even when the surface is flat,
+     * which makes it hop. Enabling this asks the physics backend to remove those contacts, at the cost of slower
+     * collision detection.
+     *
+     * @param enabled True to remove contacts with internal edges, false (the default) for regular collision detection.
+     *
+     * @note How this is done, and how much it helps, depends on the physics backend. With the current one, it is enough
+     *       to enable it on the moving body, and it has no effect on the edges between separate colliders that are next
+     *       to each other.
+     */
+    void setInternalEdgeRemovalEnabled(bool enabled);
+
+    /**
+     * @brief Checks if internal edge removal is enabled for the body.
+     * @return True if enabled, false otherwise.
+     */
+    bool isInternalEdgeRemovalEnabled() const { return _internalEdgeRemoval; }
+
+    /**
      * @brief Sets the gravity scale factor.
      * @param scale Multiplier for global gravity (1.0 = normal gravity, 0 disables gravity).
      */
@@ -449,6 +470,7 @@ protected:
     float _angularDamping{0.0f};
 
     bool _allowSleeping{true};
+    bool _internalEdgeRemoval{false};
     MotionType _motionType{MotionType::Unspec};
     CollisionDetectionMode _collisionDetection{CollisionDetectionMode::Discrete};
     Mat4 _transformInPhysics;
