@@ -542,7 +542,16 @@ public:
     /** @brief Checks whether the Director is currently active and processing frames. */
     bool isActive() const { return _active; }
 
+    /**
+     * @brief Sets whether the Director keeps updating while it is inactive, for example while the window is minimized.
+     * Only the scheduler and posted tasks keep running. Rendering, physics and scene changes wait until the Director is
+     * active again.
+     *
+     * @param enabled True to keep updating, false (the default) to pause while inactive.
+     */
     void setUpdateWhenInactive(bool enabled) { _updateWhenInactive = enabled; }
+
+    /** @brief Checks whether the Director keeps updating while it is inactive. */
     bool isUpdateWhenInactive() const { return _updateWhenInactive; }
 
 protected:
