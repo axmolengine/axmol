@@ -22,8 +22,6 @@
 #    include "axmol/base/Profiling.h"
 
 #    include <Jolt/Core/Factory.h>
-#    include <Jolt/Core/IssueReporting.h>
-#    include <Jolt/Core/Memory.h>
 #    include <Jolt/Physics/Body/BodyCreationSettings.h>
 #    include <Jolt/Physics/Body/BodyLock.h>
 #    include <Jolt/Physics/Collision/CastResult.h>
@@ -33,7 +31,6 @@
 #    include <Jolt/Physics/Collision/ShapeCast.h>
 #    include <Jolt/RegisterTypes.h>
 
-#    include <stdarg.h>
 #    include <algorithm>
 #    include <iterator>
 #    include <mutex>
@@ -43,28 +40,6 @@ namespace ax
 {
 namespace
 {
-void joltTrace(const char* fmt, ...)
-{
-    va_list args;
-    va_start(args, fmt);
-    char buffer[1024];
-#    if defined(_MSC_VER)
-    vsnprintf_s(buffer, sizeof(buffer), _TRUNCATE, fmt, args);
-#    else
-    vsnprintf(buffer, sizeof(buffer), fmt, args);
-#    endif
-    va_end(args);
-    AXLOGD("Jolt: {}", buffer);
-}
-
-#    ifdef JPH_ENABLE_ASSERTS
-bool joltAssertFailed(const char* expression, const char* message, const char* file, uint32_t line)
-{
-    AXLOGE("Jolt assert failed: {} message={} at {}:{}", expression, message ? message : "", file, line);
-    return false;
-}
-#    endif
-
 void clearHitResult(PhysicsWorld3D::HitResult& result)
 {
     result.hitPosition = Vec3::zero;
@@ -199,12 +174,7 @@ private:
     // Perform Jolt initialization. Marked noexcept to avoid throwing from destructor paths.
     void doInit() noexcept
     {
-        // Register allocator and hooks
-        JPH::RegisterDefaultAllocator();
-        JPH::Trace = joltTrace;
-#    ifdef JPH_ENABLE_ASSERTS
-        JPH::AssertFailed = joltAssertFailed;
-#    endif
+        jphutil::registerHooks();
         // Create factory and register types
         JPH::Factory::sInstance = new JPH::Factory();
         JPH::RegisterTypes();
