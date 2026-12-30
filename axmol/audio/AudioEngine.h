@@ -414,6 +414,43 @@ public:
     static void setListenerPosition(const ax::Vec3& position);
 
     /**
+     * Sets the direction in which the listener looks.
+     *
+     * @param forward The direction in front of the listener. Default is (0, 0, -1).
+     * @param up The direction above the listener. Default is (0, 1, 0). Must not be parallel to forward.
+     */
+    static void setListenerOrientation(const ax::Vec3& forward, const ax::Vec3& up);
+
+    /**
+     * Sets the velocity of the listener, which is used for the Doppler effect. It does not move the listener.
+     *
+     * @param velocity Velocity of the listener in units per second. Default is (0, 0, 0).
+     */
+    static void setListenerVelocity(const ax::Vec3& velocity);
+
+    /**
+     * Sets the velocity of the audio source, which is used for the Doppler effect. It does not move the source.
+     *
+     * @param audioId An audioID returned by the play3d function.
+     * @param velocity Velocity of the source in units per second. Default is (0, 0, 0).
+     */
+    static void setSourceVelocity(AudioId audioId, const ax::Vec3& velocity);
+
+    /**
+     * Sets how the volume of the audio source decreases with the distance to the listener.
+     *
+     * @param audioId An audioID returned by the play3d function.
+     * @param referenceDistance The distance up to which the source has its full volume. Default is the distance scale
+     * at the time the source was played.
+     * @param maxDistance The distance beyond which the volume does not decrease any further. Default is unlimited.
+     * @param rolloffFactor How fast the volume decreases beyond the reference distance. Default is 1.0f, and 0.0f
+     * keeps the full volume at any distance.
+     *
+     * @see `setDistanceScale`
+     */
+    static void setSourceAttenuation(AudioId audioId, float referenceDistance, float maxDistance, float rolloffFactor);
+
+    /**
      * Gets the position of the listener.
      *
      * @return Vec3 position of listener
