@@ -266,6 +266,7 @@ bool Rigidbody3D::attachToWorld(PhysicsWorld3D* world)
     settings.mUserData                     = std::bit_cast<uintptr_t>(this);
     settings.mAllowSleeping                = _allowSleeping;
     settings.mMotionQuality                = toJoltMotionQuality(_collisionDetection);
+    settings.mEnhancedInternalEdgeRemoval  = _internalEdgeRemoval;
     settings.mCollideKinematicVsNonDynamic = isKinematic();
     settings.mAllowDynamicOrKinematic      = _mass > phconsts::LowerBound;
 
@@ -734,6 +735,16 @@ void Rigidbody3D::setAllowSleeping(bool allow)
     withBodyWriteLock(this, [allow](JPH::Body& body) { body.SetAllowSleeping(allow); });
     if (!allow)
         _world->internalHandle().GetBodyInterface().ActivateBody(_bodyID);
+}
+
+void Rigidbody3D::setInternalEdgeRemovalEnabled(bool enabled)
+{
+    _internalEdgeRemoval = enabled;
+
+    if (!isAttached())
+        return;
+
+    withBodyWriteLock(this, [enabled](JPH::Body& body) { body.SetEnhancedInternalEdgeRemoval(enabled); });
 }
 
 void Rigidbody3D::setGravityScale(float scale)

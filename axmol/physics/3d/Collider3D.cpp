@@ -71,6 +71,9 @@ Collider3D::~Collider3D()
 
 bool Collider3D::init(const PhysicsMaterial& mat)
 {
+    // A collider can be created before any physics world exists
+    jphutil::registerHooks();
+
     _shape = createShape();
     if (!_shape)
         return false;

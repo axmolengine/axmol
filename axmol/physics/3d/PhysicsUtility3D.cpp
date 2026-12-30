@@ -12,8 +12,41 @@
 
 #if defined(AX_ENABLE_PHYSICS_3D)
 
+#    include "axmol/base/Logging.h"
+
+#    include <Jolt/Core/IssueReporting.h>
+#    include <Jolt/Core/Memory.h>
+
+#    include <stdarg.h>
+#    include <mutex>
+
 namespace ax
 {
+namespace
+{
+void joltTrace(const char* fmt, ...)
+{
+    va_list args;
+    va_start(args, fmt);
+    char buffer[1024];
+#    if defined(_MSC_VER)
+    vsnprintf_s(buffer, sizeof(buffer), _TRUNCATE, fmt, args);
+#    else
+    vsnprintf(buffer, sizeof(buffer), fmt, args);
+#    endif
+    va_end(args);
+    AXLOGD("Jolt: {}", buffer);
+}
+
+#    ifdef JPH_ENABLE_ASSERTS
+bool joltAssertFailed(const char* expression, const char* message, const char* file, uint32_t line)
+{
+    AXLOGE("Jolt assert failed: {} message={} at {}:{}", expression, message ? message : "", file, line);
+    return false;
+}
+#    endif
+}  // namespace
+
 namespace jphutil
 {
 JPH::Mat44 cast(const ax::Mat4& mat4)
@@ -67,6 +100,18 @@ void stripScaleFromTransform(Mat4& mat)
     mat.m[8] *= oneOverLen;
     mat.m[9] *= oneOverLen;
     mat.m[10] *= oneOverLen;
+}
+
+void registerHooks()
+{
+    static std::once_flag s_once;
+    std::call_once(s_once, [] {
+        JPH::RegisterDefaultAllocator();
+        JPH::Trace = joltTrace;
+#    ifdef JPH_ENABLE_ASSERTS
+        JPH::AssertFailed = joltAssertFailed;
+#    endif
+    });
 }
 
 }  // namespace jphutil

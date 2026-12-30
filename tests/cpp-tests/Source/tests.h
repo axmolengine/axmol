@@ -64,6 +64,7 @@
 #if AX_ENABLE_EXT_IMGUI
 #    include "ImGuiTest/ImGuiTest.h"
 #endif
+#include "InputTest/ControllerTest.h"
 #include "InputTest/MouseTest.h"
 #include "IntervalTest/IntervalTest.h"
 #include "LabelTest/LabelTest.h"

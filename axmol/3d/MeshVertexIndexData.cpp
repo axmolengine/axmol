@@ -151,6 +151,7 @@ MeshVertexData* MeshVertexData::create(const MeshData& meshdata, CustomCommand::
 #if AX_ENABLE_CONTEXT_LOSS_RECOVERY
         indexdata->setIndexData(indices);
 #endif
+        indexdata->_indexFormat = indices.format();
         vertexdata->_indices.pushBack(indexdata);
     }
 

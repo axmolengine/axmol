@@ -168,6 +168,7 @@ cmake_dependent_option(AX_ENABLE_MFMEDIA "Enabling microsoft media foundation" $
 cmake_dependent_option(AX_ENABLE_VLC_MEDIA "Enabling vlc media" OFF "(WIN32 AND NOT WINRT) OR LINUX" OFF)
 
 cmake_dependent_option(AX_ENABLE_WAYLAND "Enabling linux wayland" OFF "LINUX" OFF)
+cmake_dependent_option(AX_ENABLE_XBOX_USB_RUMBLE "Enable direct HID rumble for wired Xbox controllers on macOS" OFF "MACOSX" OFF)
 
 option(AX_ENABLE_PHYSICS_2D "Build Physics2D support" ${AX_FEAT_HINT})
 cmake_dependent_option(AX_ENABLE_VIDEO "Build video support" ${AX_FEAT_HINT} "AX_ENABLE_MFMEDIA OR AX_ENABLE_VLC_MEDIA OR APPLE OR ANDROID OR WASM" OFF)
@@ -367,6 +368,8 @@ list(APPEND _AX_SRC ${_AX_HEADER})
 add_library(${_AX_CORE_LIB} ${_AX_SRC})
 
 if(APPLE)
+  # Controller haptics are optional on older Apple deployment targets.
+  target_link_options(${_AX_CORE_LIB} PUBLIC "LINKER:-weak_framework,CoreHaptics")
   set_xcode_property(${_AX_CORE_LIB} CLANG_ENABLE_OBJC_WEAK "YES")
   # Keep the Xcode project setting visible while also covering non-Xcode
   # Apple generators.
@@ -457,6 +460,7 @@ ax_config_pred(${_AX_CORE_LIB} AX_ENABLE_VR)
 ax_config_pred(${_AX_CORE_LIB} AX_ENABLE_OPENXR)
 ax_config_pred(${_AX_CORE_LIB} AX_CORE_PROFILE)
 ax_config_pred(${_AX_CORE_LIB} AX_ENABLE_WAYLAND)
+ax_config_pred(${_AX_CORE_LIB} AX_ENABLE_XBOX_USB_RUMBLE)
 
 ax_config_pred1(${_AX_CORE_LIB} AX_ENABLE_D3D11)
 ax_config_pred1(${_AX_CORE_LIB} AX_ENABLE_D3D12)

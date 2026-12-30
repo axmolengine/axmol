@@ -33,6 +33,7 @@ namespace ax
 class Texture2D;
 class MeshSkin;
 class MeshIndexData;
+class MeshVertexData;
 class Material;
 class Renderer;
 class Scene;
@@ -283,6 +284,7 @@ protected:
 
     std::string _name;
     MeshIndexData* _meshIndexData;
+    MeshVertexData* _meshVertexData = nullptr;
     BlendFunc _blend;
     bool _blendDirty;
     Material* _material;
