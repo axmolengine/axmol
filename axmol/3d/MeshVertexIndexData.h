@@ -84,6 +84,7 @@ public:
 
     void setIndexData(const MeshData::IndexArray& indexdata);
 
+    /**get index format, empty if it was not created by MeshVertexData*/
     std::optional<CustomCommand::IndexFormat> getIndexFormat() const { return _indexFormat; }
 
     MeshIndexData();
