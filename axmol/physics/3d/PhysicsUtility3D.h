@@ -12,6 +12,7 @@
 
 #include "axmol/base/Config.h"
 #include "axmol/math/Math.h"
+#include "axmol/physics/PhysicsConsts.h"
 
 #if defined(AX_ENABLE_PHYSICS_3D)
 
