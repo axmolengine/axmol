@@ -45,6 +45,7 @@ set(GAME_SOURCE
 
     Source/axmol/2d/ActionManagerTests.cpp
     Source/axmol/2d/NodeTests.cpp
+    Source/axmol/3d/SkyboxTests.cpp
     Source/axmol/3d/TerrainTests.cpp
 
     Source/axmol/base/EventDispatcherTests.cpp

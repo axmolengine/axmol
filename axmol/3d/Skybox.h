@@ -56,7 +56,7 @@ public:
      @param negative_y texture for the bottom side of the texture cube face
      @param positive_z texture for the forward side of the texture cube face.
      @param negative_z texture for the rear side of the texture cube face.
-     @return  A new skybox inited with given parameters.
+     @return  A new skybox inited with given parameters, or nullptr if an image can't be used.
      */
     static Skybox* create(std::string_view positive_x,
                           std::string_view negative_x,
