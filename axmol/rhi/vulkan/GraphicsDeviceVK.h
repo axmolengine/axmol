@@ -70,6 +70,7 @@ struct VulkanCaps
     bool samplerAnisotropySupported{false};
     bool memoryPrioritySupported{false};
     bool geometryShaderSupported{false};
+    bool fillModeNonSolidSupported{false};
     bool timelineSemaphoreSupported{false};
     bool computeQueueSupported{false};
 };
@@ -172,6 +173,7 @@ public:
     bool isExtendedDynamicStateSupported() const { return _vkCaps.extendedDynamicStateSupported; }
     bool isDynamicPrimitiveTopologyUnrestricted() const { return _vkCaps.dynamicPrimitiveTopologyUnrestricted; }
     bool isSamplerAnisotropySupported() const { return _vkCaps.samplerAnisotropySupported; }
+    bool isFillModeNonSolidSupported() const { return _vkCaps.fillModeNonSolidSupported; }
     bool isMemoryPrioritySupported() const { return _vkCaps.memoryPrioritySupported; }
 
     void setFrameIndex(int index) { _frameIndex = index; }

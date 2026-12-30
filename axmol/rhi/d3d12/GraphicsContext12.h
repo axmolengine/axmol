@@ -7,6 +7,7 @@
  ****************************************************************************/
 #pragma once
 #include "axmol/rhi/GraphicsContext.h"
+#include "axmol/rhi/PipelineDesc.h"
 #include "axmol/rhi/d3d12/GraphicsPipeline12.h"
 #include "axmol/rhi/d3d12/ComputePipeline12.h"
 #include "axmol/rhi/d3d12/DepthStencilState12.h"
@@ -127,6 +128,10 @@ private:
     void createCommandObjects();
     void createDescriptorHeaps();
 
+    // The fill mode is part of the PSO, but only known when drawing: a draw call whose fill mode
+    // differs from the bound PSO binds the matching one first.
+    void bindPipeline(bool wireframe);
+
     void prepareDrawing(ID3D12GraphicsCommandList* cmd);
 
     void readPixelsInternal(RenderTarget* rt, std::function<void(const PixelBufferDesc&)>& callback);
@@ -166,6 +171,12 @@ private:
 
     ID3D12RootSignature* _boundRootSig{nullptr};
     ID3D12PipelineState* _boundPSO{nullptr};  // weak pointer
+
+    // inputs of the last updatePipelineState
+    const RenderTarget* _pipelineRT{nullptr};  // weak pointer
+    PipelineDesc _pipelineDesc{};
+    PrimitiveType _primitiveType{PrimitiveType::TRIANGLE};
+    bool _boundWireframe{false};
 
     uint32_t _imageIndex{0};
     int _frameIndex{0};

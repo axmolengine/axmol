@@ -634,6 +634,13 @@ bool GraphicsDeviceImpl::initializeDevice()
         enabledFeatures.geometryShader  = VK_TRUE;
     }
 
+    // required for wireframe rendering
+    if (supportedFeatures.fillModeNonSolid)
+    {
+        _vkCaps.fillModeNonSolidSupported = true;
+        enabledFeatures.fillModeNonSolid  = VK_TRUE;
+    }
+
     if (interop)
         interop->configureDeviceFeatures(_physical, enabledFeatures, featureChain);
 

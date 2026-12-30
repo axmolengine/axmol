@@ -154,7 +154,11 @@ public:
     explicit GraphicsPipelineImpl(GraphicsDeviceImpl* driver);
     ~GraphicsPipelineImpl();
 
-    void prepareUpdate(DepthStencilStateImpl* ds) { _dsState = ds; }
+    void prepareUpdate(DepthStencilStateImpl* ds, bool wireframe)
+    {
+        _dsState                 = ds;
+        _rasterState.polygonMode = wireframe ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL;
+    }
 
     void update(const RenderTarget*, const PipelineDesc& desc, const ExtendedDynamicState& state);
 

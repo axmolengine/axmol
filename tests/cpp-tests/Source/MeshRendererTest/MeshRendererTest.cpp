@@ -61,6 +61,7 @@ MeshRendererTests::MeshRendererTests()
     ADD_TEST_CASE(MeshRendererPropertyTest);
     ADD_TEST_CASE(MeshRendererNormalMappingTest);
     ADD_TEST_CASE(Issue16155Test);
+    ADD_TEST_CASE(MeshRendererWireframeTest);
 };
 
 //------------------------------------------------------------------
@@ -2807,4 +2808,42 @@ std::string Issue16155Test::title() const
 std::string Issue16155Test::subtitle() const
 {
     return "Should not leak texture. See console";
+}
+
+MeshRendererWireframeTest::MeshRendererWireframeTest()
+{
+    const auto& s = _director->getCanvasSize();
+
+    // solid, wireframe, wireframe with instancing, solid again: the mode must not leak into the next draw
+    for (int i = 0; i < 4; ++i)
+    {
+        auto mesh = MeshRenderer::create("MeshRendererTest/boss1.obj");
+        mesh->setTexture("MeshRendererTest/boss.png");
+        mesh->setScale(5.0f);
+        mesh->setRotation3D(Vec3(20.0f, 30.0f, 0.0f));
+        mesh->setPosition(s.width * (0.14f + 0.24f * i), s.height * 0.5f);
+        mesh->setWireframe(i == 1 || i == 2);
+        if (i == 2)
+        {
+            mesh->enableInstancing(MeshMaterial::InstanceMaterialType::UNLIT_INSTANCE);
+            for (int k = 0; k < 2; ++k)
+            {
+                auto instance = Node::create();
+                instance->setPositionY(k * 16.0f - 8.0f);
+                mesh->addInstanceChild(instance, false);
+            }
+            mesh->shrinkToFitInstances();
+        }
+        addChild(mesh);
+    }
+}
+
+std::string MeshRendererWireframeTest::title() const
+{
+    return "Wireframe";
+}
+
+std::string MeshRendererWireframeTest::subtitle() const
+{
+    return "Solid, wireframe, wireframe with instancing, solid";
 }

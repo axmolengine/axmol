@@ -657,3 +657,12 @@ public:
     virtual std::string title() const override;
     virtual std::string subtitle() const override;
 };
+
+class MeshRendererWireframeTest : public MeshRendererTestDemo
+{
+public:
+    CREATE_FUNC(MeshRendererWireframeTest);
+    MeshRendererWireframeTest();
+    virtual std::string title() const override;
+    virtual std::string subtitle() const override;
+};

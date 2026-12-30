@@ -991,9 +991,17 @@ void GraphicsContextImpl::updatePipelineState(const RenderTarget* rt,
     }
 
     GraphicsContext::updatePipelineState(rt, desc, primitiveType);
+    _pipelineRT   = rt;
+    _pipelineDesc = desc;
+    bindPipeline(false);
+}
+
+void GraphicsContextImpl::bindPipeline(bool wireframe)
+{
     AXASSERT(_graphicsPipeline, "GraphicsPipelineImpl not set");
-    _graphicsPipeline->prepareUpdate(_depthStencilState);
-    _graphicsPipeline->update(rt, desc, _extendedDynamicState);
+    _boundWireframe = wireframe;
+    _graphicsPipeline->prepareUpdate(_depthStencilState, wireframe);
+    _graphicsPipeline->update(_pipelineRT, _pipelineDesc, _extendedDynamicState);
 
     // Bind pipeline
     auto pipeline = _graphicsPipeline->getVkPipeline();
@@ -1065,11 +1073,16 @@ void GraphicsContextImpl::removeCachedPipelineObjects(Program* key)
         _graphicsPipeline->removeCachedObjects(key);
 }
 
-void GraphicsContextImpl::prepareDrawing()
+void GraphicsContextImpl::prepareDrawing(bool wireframe)
 {
     AXASSERT(_programState, "ProgramState must be set before drawing");
     AXASSERT(_graphicsPipeline, "GraphicsPipelineImpl must be set before drawing");
     AXASSERT(_boundPipeline, "boundPipeline must be set before drawing");
+
+    // drawn filled when the device has no fillModeNonSolid feature
+    wireframe = wireframe && _driver->isFillModeNonSolidSupported();
+    if (_boundWireframe != wireframe)
+        bindPipeline(wireframe);
 
     applyPendingDynamicStates();
 
@@ -1278,9 +1291,9 @@ void GraphicsContextImpl::prepareDrawing()
     }
 }
 
-void GraphicsContextImpl::drawArrays(size_t start, size_t count, bool /*wireframe*/)
+void GraphicsContextImpl::drawArrays(size_t start, size_t count, bool wireframe)
 {
-    prepareDrawing();
+    prepareDrawing(wireframe);
     vkCmdDraw(_currentCmdBuffer, static_cast<uint32_t>(count), 1, static_cast<uint32_t>(start), 0);
 }
 
@@ -1559,16 +1572,16 @@ bool GraphicsContextImpl::dispatch(const ComputeDispatchDesc& desc)
     return true;
 }
 
-void GraphicsContextImpl::drawArraysInstanced(size_t start, size_t count, int instanceCount, bool /*wireframe*/)
+void GraphicsContextImpl::drawArraysInstanced(size_t start, size_t count, int instanceCount, bool wireframe)
 {
-    prepareDrawing();
+    prepareDrawing(wireframe);
     vkCmdDraw(_currentCmdBuffer, static_cast<uint32_t>(count), static_cast<uint32_t>(instanceCount),
               static_cast<uint32_t>(start), 0);
 }
 
-void GraphicsContextImpl::drawElements(IndexFormat indexType, size_t count, size_t offset, bool /*wireframe*/)
+void GraphicsContextImpl::drawElements(IndexFormat indexType, size_t count, size_t offset, bool wireframe)
 {
-    prepareDrawing();
+    prepareDrawing(wireframe);
 
     AXASSERT(_indexBuffer, "Index buffer must be set for drawElements");
     _indexBuffer->setLastFenceValue(_frameFenceValue);
@@ -1582,9 +1595,9 @@ void GraphicsContextImpl::drawElementsInstanced(IndexFormat indexType,
                                                 size_t count,
                                                 size_t offset,
                                                 int instanceCount,
-                                                bool /*wireframe*/)
+                                                bool wireframe)
 {
-    prepareDrawing();
+    prepareDrawing(wireframe);
 
     AXASSERT(_indexBuffer, "Index buffer must be set for drawElementsInstanced");
     _indexBuffer->setLastFenceValue(_frameFenceValue);

@@ -7,6 +7,7 @@
  ****************************************************************************/
 #pragma once
 #include "axmol/rhi/GraphicsContext.h"
+#include "axmol/rhi/PipelineDesc.h"
 #include "axmol/rhi/vulkan/GraphicsPipelineVK.h"
 #include "axmol/rhi/vulkan/ComputePipelineVK.h"
 #include "axmol/base/RefPtr.h"
@@ -130,7 +131,7 @@ public:
 
     void setStencilReferenceValue(uint32_t value) override;
 
-    void prepareDrawing();
+    void prepareDrawing(bool wireframe);
 
     void removeCachedPipelineObjects(VkRenderPass key);
     void removeCachedPipelineObjects(Program* key);
@@ -161,6 +162,10 @@ private:
     void markExtendedDynamicStateDirty(ExtendedDynamicStateBits bits) noexcept;
 
     void applyPendingDynamicStates();
+
+    // The polygon mode is part of the pipeline, but only known when drawing: a draw call whose polygon mode
+    // differs from the bound pipeline binds the matching one first.
+    void bindPipeline(bool wireframe);
 
     GraphicsDeviceImpl* _driver{nullptr};
     VkSurfaceKHR _surface{VK_NULL_HANDLE};
@@ -205,6 +210,11 @@ private:
     BufferImpl* _instanceBuffer{nullptr};
 
     VkPipeline _boundPipeline{VK_NULL_HANDLE};
+
+    // inputs of the last updatePipelineState
+    const RenderTarget* _pipelineRT{nullptr};  // weak pointer
+    PipelineDesc _pipelineDesc{};
+    bool _boundWireframe{false};
 
 #pragma region Uniform ring buffer
 
