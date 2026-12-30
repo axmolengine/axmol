@@ -223,6 +223,7 @@ private:
     BufferImpl* _instanceBuffer{nullptr};
 
     std::vector<std::function<void(uint64_t)>> _frameCompletionOps;
+    std::vector<std::function<void()>> _beforePresentOps;
 
     // Compute pipelines retained until their frame fence completes (the
     // command list does not retain the PSO; the caller may release it early).

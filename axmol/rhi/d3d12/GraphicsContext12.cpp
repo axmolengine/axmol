@@ -485,6 +485,15 @@ void GraphicsContextImpl::endFrame()
     ID3D12CommandList* lists[] = {_currentCmdList};
     _graphicsQueue->ExecuteCommandLists(1, lists);
 
+    if (!_beforePresentOps.empty())
+    {
+        _driver->waitForGPU();
+        auto ops = std::move(_beforePresentOps);
+        _beforePresentOps.clear();
+        for (auto&& op : ops)
+            op();
+    }
+
     // Present
     hr = _swapchain->Present(_syncInterval, _presentFlags);
     if (hr == DXGI_ERROR_WAS_STILL_DRAWING)
@@ -1039,6 +1048,16 @@ void GraphicsContextImpl::readPixels(RenderTarget* rt, std::function<void(const 
     }
     rt->retain();
 
+    if (_inFrame)
+    {
+        _beforePresentOps.emplace_back([this, rt, callback = std::move(callback)]() mutable {
+            readPixelsInternal(rt, callback);
+
+            rt->release();
+        });
+        return;
+    }
+
     _frameCompletionOps.emplace_back([this, rt, callback = std::move(callback)](uint64_t) mutable {
         readPixelsInternal(rt, callback);
 
@@ -1051,7 +1070,8 @@ void GraphicsContextImpl::readPixelsInternal(RenderTarget* rt, std::function<voi
     PixelBufferDesc pbd{};
     auto* rtImpl = static_cast<RenderTargetImpl*>(rt);
 
-    auto colorAttachment = rtImpl->getColorAttachment(0);
+    const bool isScreen  = rtImpl->isDefaultRenderTarget();
+    auto colorAttachment = rtImpl->getColorAttachment(isScreen ? _imageIndex : 0);
     if (!colorAttachment)
     {
         callback(pbd);
@@ -1105,8 +1125,8 @@ void GraphicsContextImpl::readPixelsInternal(RenderTarget* rt, std::function<voi
 
     cmd->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
 
-    // Transition source back to sampling
-    colorAttachment->transitionState(cmd, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    colorAttachment->transitionState(
+        cmd, isScreen ? D3D12_RESOURCE_STATE_PRESENT : colorAttachment->getRenderTargetFinalState());
     _driver->finishIsolateSubmission(cmd, true);
 
     // Map and read data
