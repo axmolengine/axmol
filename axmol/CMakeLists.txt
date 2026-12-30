@@ -590,6 +590,12 @@ ax_apply_profiler_backend(${_AX_CORE_LIB} PUBLIC)
 message(STATUS "AX_PROFILER_BACKEND=${AX_PROFILER_BACKEND}")
 
 # 3rd libs
+if(AX_ENABLE_PHYSICS_3D)
+  # Jolt enables floating point exceptions on its worker threads by default. Optimized MSVC builds raise them for valid
+  # input too (0 / 0 in unused SIMD lanes), which ends the program, e.g. when a ConeTwistJoint3D reaches its swing limit.
+  set(FLOATING_POINT_EXCEPTIONS_ENABLED OFF CACHE BOOL "Enable floating point exceptions" FORCE)
+endif()
+
 add_subdirectory(${_AX_ROOT}/3rdparty ${ENGINE_BINARY_PATH}/3rdparty)
 target_link_libraries(${_AX_CORE_LIB} 3rdparty)
 

@@ -65,6 +65,7 @@ set(GAME_SOURCE
     Source/axmol/network/UriTests.cpp
 
     Source/axmol/physics/3d/Collider3DTests.cpp
+    Source/axmol/physics/3d/Joint3DTests.cpp
     Source/axmol/physics/3d/Rigidbody3DTests.cpp
 
     Source/axmol/platform/FileUtilsTests.cpp
