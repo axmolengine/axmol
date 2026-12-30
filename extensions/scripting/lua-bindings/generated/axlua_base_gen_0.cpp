@@ -471,6 +471,7 @@ void register_ax_base_members_0(lua_State* L)
     class_50_Director.method("isPaused", static_cast<bool (ax::Director::*)()>(&ax::Director::isPaused));
     class_50_Director.method("isSendCleanupToScene", static_cast<bool (ax::Director::*)()>(&ax::Director::isSendCleanupToScene));
     class_50_Director.method("isStatsDisplay", static_cast<bool (ax::Director::*)()>(&ax::Director::isStatsDisplay));
+    class_50_Director.method("isUpdateWhenInactive", static_cast<bool (ax::Director::*)() const>(&ax::Director::isUpdateWhenInactive));
     class_50_Director.method("pause", static_cast<void (ax::Director::*)()>(&ax::Director::pause));
     class_50_Director.method("popPreviousSceneOut", static_cast<ax::Scene * (ax::Director::*)()>(&ax::Director::popPreviousSceneOut));
     class_50_Director.method("popScene", static_cast<void (ax::Director::*)()>(&ax::Director::popScene));
@@ -499,6 +500,7 @@ void register_ax_base_members_0(lua_State* L)
     class_50_Director.method("setScheduler", static_cast<void (ax::Director::*)(ax::Scheduler *)>(&ax::Director::setScheduler));
     class_50_Director.method("setStatsAnchor", axlua::overload(axlua::overload_candidate<ax::AnchorPreset>(static_cast<void (ax::Director::*)(ax::AnchorPreset)>(&ax::Director::setStatsAnchor)), axlua::overload_candidate<>([](ax::Director& self) -> void { static_cast<ax::Director&>(self).setStatsAnchor((ax::AnchorPreset)0); })));
     class_50_Director.method("setStatsDisplay", static_cast<void (ax::Director::*)(bool)>(&ax::Director::setStatsDisplay));
+    class_50_Director.method("setUpdateWhenInactive", static_cast<void (ax::Director::*)(bool)>(&ax::Director::setUpdateWhenInactive));
     class_50_Director.method("setViewport", static_cast<void (ax::Director::*)()>(&ax::Director::setViewport));
 }
 

@@ -4748,6 +4748,17 @@
           "isVariadic": false
         },
         {
+          "nativeName": "isUpdateWhenInactive",
+          "luaName": "isUpdateWhenInactive",
+          "declaringType": "ax::Director",
+          "returnType": "bool",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
           "nativeName": "pause",
           "luaName": "pause",
           "declaringType": "ax::Director",
@@ -5121,6 +5132,21 @@
         {
           "nativeName": "setStatsDisplay",
           "luaName": "setStatsDisplay",
+          "declaringType": "ax::Director",
+          "returnType": "void",
+          "parameterTypes": [
+            "bool"
+          ],
+          "defaultValues": [
+            null
+          ],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "setUpdateWhenInactive",
+          "luaName": "setUpdateWhenInactive",
           "declaringType": "ax::Director",
           "returnType": "void",
           "parameterTypes": [
