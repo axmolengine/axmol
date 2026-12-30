@@ -1063,6 +1063,48 @@ void AudioEngineImpl::setSourcePosition(int audioId, const ax::Vec3& position)
     alSource3f(player->_alSource, AL_POSITION, position.x, position.y, position.z);
 }
 
+void AudioEngineImpl::setListenerOrientation(const ax::Vec3& forward, const ax::Vec3& up)
+{
+    const ALfloat orientation[] = {forward.x, forward.y, forward.z, up.x, up.y, up.z};
+    alListenerfv(AL_ORIENTATION, orientation);
+}
+
+void AudioEngineImpl::setListenerVelocity(const ax::Vec3& velocity)
+{
+    alListener3f(AL_VELOCITY, velocity.x, velocity.y, velocity.z);
+}
+
+void AudioEngineImpl::setSourceVelocity(AudioId audioId, const ax::Vec3& velocity)
+{
+    std::unique_lock<std::recursive_mutex> lck(_threadMutex);
+    auto iter = _audioPlayers.find(audioId);
+    if (iter == _audioPlayers.end())
+        return;
+
+    auto player             = iter->second;
+    player->_sourceVelocity = velocity;
+    alSource3f(player->_alSource, AL_VELOCITY, velocity.x, velocity.y, velocity.z);
+}
+
+void AudioEngineImpl::setSourceAttenuation(AudioId audioId,
+                                           float referenceDistance,
+                                           float maxDistance,
+                                           float rolloffFactor)
+{
+    std::unique_lock<std::recursive_mutex> lck(_threadMutex);
+    auto iter = _audioPlayers.find(audioId);
+    if (iter == _audioPlayers.end())
+        return;
+
+    auto player            = iter->second;
+    player->_distanceScale = referenceDistance;
+    player->_maxDistance   = maxDistance;
+    player->_rolloffFactor = rolloffFactor;
+    alSourcef(player->_alSource, AL_REFERENCE_DISTANCE, referenceDistance);
+    alSourcef(player->_alSource, AL_MAX_DISTANCE, maxDistance);
+    alSourcef(player->_alSource, AL_ROLLOFF_FACTOR, rolloffFactor);
+}
+
 void AudioEngineImpl::setListenerPosition(const ax::Vec3& position)
 {
     alListener3f(AL_POSITION, position.x, position.y, position.z);

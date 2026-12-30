@@ -50,9 +50,14 @@
 //
 static void handleKeyEvent(_GLFWjoystick* js, int code, int value)
 {
-    _glfwInputJoystickButton(js,
-                             js->linjs.keyMap[code - BTN_MISC],
-                             value ? GLFW_PRESS : GLFW_RELEASE);
+    if (code < BTN_MISC || code >= KEY_CNT)
+        return;
+
+    const int button = js->linjs.keyMap[code - BTN_MISC];
+    if (button < 0)
+        return;
+
+    _glfwInputJoystickButton(js, button, value ? GLFW_PRESS : GLFW_RELEASE);
 }
 
 // Apply an EV_ABS event to the specified joystick
@@ -123,6 +128,211 @@ static void pollAbsState(_GLFWjoystick* js)
 
 #define isBitSet(bit, arr) (arr[(bit) / 8] & (1 << ((bit) % 8)))
 
+// Determine from Linux evdev capability bitmaps and properties whether an
+// event node is a joystick/gamepad rather than a keyboard, pointer, touch
+// surface, digitizer, accelerometer, or consumer control exposing unrelated
+// absolute axes such as ABS_VOLUME.
+//
+static GLFWbool isJoystickDevice(int fd,
+                                 const unsigned char* evBits,
+                                 const unsigned char* keyBits,
+                                 const unsigned char* absBits)
+{
+    if (!isBitSet(EV_ABS, evBits))
+        return GLFW_FALSE;
+
+#if defined(EVIOCGPROP) && defined(INPUT_PROP_CNT)
+    unsigned char propBits[(INPUT_PROP_CNT + 7) / 8] = {0};
+    if (ioctl(fd, EVIOCGPROP(sizeof(propBits)), propBits) >= 0)
+    {
+#if defined(INPUT_PROP_DIRECT)
+        if (isBitSet(INPUT_PROP_DIRECT, propBits))
+            return GLFW_FALSE;
+#endif
+#if defined(INPUT_PROP_POINTER)
+        if (isBitSet(INPUT_PROP_POINTER, propBits))
+            return GLFW_FALSE;
+#endif
+#if defined(INPUT_PROP_ACCELEROMETER)
+        if (isBitSet(INPUT_PROP_ACCELEROMETER, propBits))
+            return GLFW_FALSE;
+#endif
+    }
+#else
+    (void) fd;
+#endif
+
+    // Exclude pointers, touchpads/touchscreens, and pen digitizers
+    if (isBitSet(BTN_LEFT, keyBits) ||
+        isBitSet(BTN_TOOL_PEN, keyBits) ||
+        isBitSet(BTN_TOOL_FINGER, keyBits) ||
+        isBitSet(BTN_TOUCH, keyBits) ||
+        isBitSet(BTN_STYLUS, keyBits))
+    {
+        return GLFW_FALSE;
+    }
+
+#if defined(ABS_MT_POSITION_X)
+    if (isBitSet(ABS_MT_POSITION_X, absBits))
+        return GLFW_FALSE;
+#endif
+
+    // Exclude full keyboards while permitting gamepads that report media or
+    // capture keys (such as KEY_RECORD for the Xbox Share button)
+    if (isBitSet(KEY_A, keyBits) &&
+        isBitSet(KEY_Z, keyBits) &&
+        isBitSet(KEY_ENTER, keyBits))
+    {
+        return GLFW_FALSE;
+    }
+
+    // Require at least one stick, throttle, wheel, pedal, or hat axis so
+    // devices exposing only ABS_VOLUME / ABS_MISC are not treated as joysticks
+    static const int joystickAxes[] =
+    {
+        ABS_X, ABS_Y, ABS_Z,
+        ABS_RX, ABS_RY, ABS_RZ,
+        ABS_THROTTLE, ABS_RUDDER, ABS_WHEEL,
+        ABS_GAS, ABS_BRAKE,
+        ABS_HAT0X, ABS_HAT0Y,
+        ABS_HAT1X, ABS_HAT1Y,
+        ABS_HAT2X, ABS_HAT2Y,
+        ABS_HAT3X, ABS_HAT3Y
+    };
+
+    for (size_t i = 0;  i < sizeof(joystickAxes) / sizeof(joystickAxes[0]);  i++)
+    {
+        if (isBitSet(joystickAxes[i], absBits))
+            return GLFW_TRUE;
+    }
+
+    return GLFW_FALSE;
+}
+
+static void mapEvdevButton(_GLFWmapelement* e, const _GLFWjoystick* js, int code)
+{
+    if (code < BTN_MISC || code >= KEY_CNT)
+        return;
+
+    const int index = js->linjs.keyMap[code - BTN_MISC];
+    if (index >= 0 && index <= 255)
+    {
+        e->type = _GLFW_JOYSTICK_BUTTON;
+        e->index = (uint8_t) index;
+    }
+}
+
+static void mapEvdevAxis(_GLFWmapelement* e, const _GLFWjoystick* js, int code)
+{
+    if (code < 0 || code >= ABS_CNT)
+        return;
+
+    const int index = js->linjs.absMap[code];
+    if (index >= 0 && index <= 255)
+    {
+        e->type = _GLFW_JOYSTICK_AXIS;
+        e->index = (uint8_t) index;
+        e->axisScale = 1;
+        e->axisOffset = 0;
+    }
+}
+
+// Build a fallback gamepad mapping from standard Linux evdev gamepad codes
+// (Documentation/input/gamepad.rst) for controllers not matched in mappings.h.
+//
+static void buildEvdevFallbackMapping(_GLFWjoystick* js,
+                                      const unsigned char* keyBits,
+                                      const unsigned char* absBits)
+{
+    if (!isBitSet(BTN_A, keyBits) || !isBitSet(BTN_B, keyBits) ||
+        !isBitSet(BTN_X, keyBits) || !isBitSet(BTN_Y, keyBits) ||
+        !isBitSet(ABS_X, absBits) || !isBitSet(ABS_Y, absBits))
+    {
+        return;
+    }
+
+    _GLFWmapping* m = &js->fallbackMapping;
+    memset(m, 0, sizeof(*m));
+    strncpy(m->name, js->name, sizeof(m->name) - 1);
+    strncpy(m->guid, js->guid, sizeof(m->guid) - 1);
+
+    static const struct { int target; int code; } buttons[] =
+    {
+        { GLFW_GAMEPAD_BUTTON_A,            BTN_A      },
+        { GLFW_GAMEPAD_BUTTON_B,            BTN_B      },
+        { GLFW_GAMEPAD_BUTTON_X,            BTN_X      },
+        { GLFW_GAMEPAD_BUTTON_Y,            BTN_Y      },
+        { GLFW_GAMEPAD_BUTTON_LEFT_BUMPER,  BTN_TL     },
+        { GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER, BTN_TR     },
+        { GLFW_GAMEPAD_BUTTON_BACK,         BTN_SELECT },
+        { GLFW_GAMEPAD_BUTTON_START,        BTN_START  },
+        { GLFW_GAMEPAD_BUTTON_GUIDE,        BTN_MODE   },
+        { GLFW_GAMEPAD_BUTTON_LEFT_THUMB,   BTN_THUMBL },
+        { GLFW_GAMEPAD_BUTTON_RIGHT_THUMB,  BTN_THUMBR },
+    };
+
+    for (size_t i = 0;  i < sizeof(buttons) / sizeof(buttons[0]);  i++)
+        mapEvdevButton(&m->buttons[buttons[i].target], js, buttons[i].code);
+
+    if (isBitSet(ABS_HAT0X, absBits) && isBitSet(ABS_HAT0Y, absBits) &&
+        js->linjs.absMap[ABS_HAT0X] >= 0 && js->linjs.absMap[ABS_HAT0X] < 16)
+    {
+        static const struct { int target; uint8_t bit; } hats[] =
+        {
+            { GLFW_GAMEPAD_BUTTON_DPAD_UP,    GLFW_HAT_UP    },
+            { GLFW_GAMEPAD_BUTTON_DPAD_RIGHT, GLFW_HAT_RIGHT },
+            { GLFW_GAMEPAD_BUTTON_DPAD_DOWN,  GLFW_HAT_DOWN  },
+            { GLFW_GAMEPAD_BUTTON_DPAD_LEFT,  GLFW_HAT_LEFT  },
+        };
+        const uint8_t hat = (uint8_t) (js->linjs.absMap[ABS_HAT0X] << 4);
+        for (size_t i = 0;  i < sizeof(hats) / sizeof(hats[0]);  i++)
+        {
+            m->buttons[hats[i].target].type  = _GLFW_JOYSTICK_HATBIT;
+            m->buttons[hats[i].target].index = hat | hats[i].bit;
+        }
+    }
+#if defined(BTN_DPAD_UP) && defined(BTN_DPAD_RIGHT) && defined(BTN_DPAD_DOWN) && defined(BTN_DPAD_LEFT)
+    else
+    {
+        static const struct { int target; int code; } dpad[] =
+        {
+            { GLFW_GAMEPAD_BUTTON_DPAD_UP,    BTN_DPAD_UP    },
+            { GLFW_GAMEPAD_BUTTON_DPAD_RIGHT, BTN_DPAD_RIGHT },
+            { GLFW_GAMEPAD_BUTTON_DPAD_DOWN,  BTN_DPAD_DOWN  },
+            { GLFW_GAMEPAD_BUTTON_DPAD_LEFT,  BTN_DPAD_LEFT  },
+        };
+        for (size_t i = 0;  i < sizeof(dpad) / sizeof(dpad[0]);  i++)
+            mapEvdevButton(&m->buttons[dpad[i].target], js, dpad[i].code);
+    }
+#endif
+
+    mapEvdevAxis(&m->axes[GLFW_GAMEPAD_AXIS_LEFT_X], js, ABS_X);
+    mapEvdevAxis(&m->axes[GLFW_GAMEPAD_AXIS_LEFT_Y], js, ABS_Y);
+
+    const GLFWbool hasGasBrake = isBitSet(ABS_BRAKE, absBits) && isBitSet(ABS_GAS, absBits);
+    const GLFWbool hasRxRy = isBitSet(ABS_RX, absBits) && isBitSet(ABS_RY, absBits);
+    const GLFWbool hasZRz = isBitSet(ABS_Z, absBits) && isBitSet(ABS_RZ, absBits);
+
+    if (hasRxRy || hasZRz)
+    {
+        mapEvdevAxis(&m->axes[GLFW_GAMEPAD_AXIS_RIGHT_X], js, hasRxRy ? ABS_RX : ABS_Z);
+        mapEvdevAxis(&m->axes[GLFW_GAMEPAD_AXIS_RIGHT_Y], js, hasRxRy ? ABS_RY : ABS_RZ);
+    }
+
+    if (hasGasBrake || (hasRxRy && hasZRz))
+    {
+        mapEvdevAxis(&m->axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER],  js, hasGasBrake ? ABS_BRAKE : ABS_Z);
+        mapEvdevAxis(&m->axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER], js, hasGasBrake ? ABS_GAS   : ABS_RZ);
+    }
+    else
+    {
+        mapEvdevButton(&m->axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER],  js, BTN_TL2);
+        mapEvdevButton(&m->axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER], js, BTN_TR2);
+    }
+
+    js->hasFallbackMapping = GLFW_TRUE;
+}
+
 // Attempt to open the specified joystick device
 //
 static GLFWbool openJoystickDevice(const char* path)
@@ -140,9 +350,9 @@ static GLFWbool openJoystickDevice(const char* path)
     if (linjs.fd == -1)
         return GLFW_FALSE;
 
-    char evBits[(EV_CNT + 7) / 8] = {0};
-    char keyBits[(KEY_CNT + 7) / 8] = {0};
-    char absBits[(ABS_CNT + 7) / 8] = {0};
+    unsigned char evBits[(EV_CNT + 7) / 8] = {0};
+    unsigned char keyBits[(KEY_CNT + 7) / 8] = {0};
+    unsigned char absBits[(ABS_CNT + 7) / 8] = {0};
     struct input_id id;
 
     if (ioctl(linjs.fd, EVIOCGBIT(0, sizeof(evBits)), evBits) < 0 ||
@@ -158,7 +368,7 @@ static GLFWbool openJoystickDevice(const char* path)
     }
 
     // Ensure this device supports the events expected of a joystick
-    if (!isBitSet(EV_ABS, evBits))
+    if (!isJoystickDevice(linjs.fd, evBits, keyBits, absBits))
     {
         close(linjs.fd);
         return GLFW_FALSE;
@@ -193,6 +403,7 @@ static GLFWbool openJoystickDevice(const char* path)
 
     for (int code = BTN_MISC;  code < KEY_CNT;  code++)
     {
+        linjs.keyMap[code - BTN_MISC] = -1;
         if (!isBitSet(code, keyBits))
             continue;
 
@@ -233,6 +444,7 @@ static GLFWbool openJoystickDevice(const char* path)
 
     strncpy(linjs.path, path, sizeof(linjs.path) - 1);
     memcpy(&js->linjs, &linjs, sizeof(linjs));
+    buildEvdevFallbackMapping(js, keyBits, absBits);
 
     pollAbsState(js);
 

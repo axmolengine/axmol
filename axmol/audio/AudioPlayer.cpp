@@ -303,9 +303,13 @@ bool AudioPlayer::play3d()
         CHECK_AL_ERROR_DEBUG();
         alSource3f(_alSource, AL_POSITION, _sourcePosition.x, _sourcePosition.y, _sourcePosition.z);
         CHECK_AL_ERROR_DEBUG();
-        alSource3f(_alSource, AL_VELOCITY, 0, 0, 0);
+        alSource3f(_alSource, AL_VELOCITY, _sourceVelocity.x, _sourceVelocity.y, _sourceVelocity.z);
         CHECK_AL_ERROR_DEBUG();
         alSourcef(_alSource, AL_REFERENCE_DISTANCE, _distanceScale);
+        CHECK_AL_ERROR_DEBUG();
+        alSourcef(_alSource, AL_MAX_DISTANCE, _maxDistance);
+        CHECK_AL_ERROR_DEBUG();
+        alSourcef(_alSource, AL_ROLLOFF_FACTOR, _rolloffFactor);
         CHECK_AL_ERROR_DEBUG();
 
         if (_audioCache->_queBufferFrames == 0)

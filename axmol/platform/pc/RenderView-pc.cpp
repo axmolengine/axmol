@@ -202,6 +202,14 @@ public:
 
     static void setRenderView(RenderView* view) { _view = view; }
 
+    static void onGLFWMonitorCallback(GLFWmonitor* monitor, int event)
+    {
+        if (_view && event == GLFW_DISCONNECTED)
+        {
+            _view->onGLFWMonitorDisconnected(monitor);
+        }
+    }
+
     static void onGLFWWindowIconifyCallback(GLFWwindow* window, int iconified)
     {
         if (_view)
@@ -1225,6 +1233,7 @@ bool RenderView::initWithRect(std::string_view viewName, const ax::Rect& rect, f
     glfwSetWindowPosCallback(_mainWindow, GLFWEventHandler::onGLFWWindowPosCallback);
     glfwSetFramebufferSizeCallback(_mainWindow, GLFWEventHandler::onGLFWFramebufferSizeCallback);
     glfwSetWindowSizeCallback(_mainWindow, GLFWEventHandler::onGLFWWindowSizeCallback);
+    glfwSetMonitorCallback(GLFWEventHandler::onGLFWMonitorCallback);
     glfwSetWindowIconifyCallback(_mainWindow, GLFWEventHandler::onGLFWWindowIconifyCallback);
     glfwSetWindowFocusCallback(_mainWindow, GLFWEventHandler::onGLFWWindowFocusCallback);
     glfwSetWindowCloseCallback(_mainWindow, GLFWEventHandler::onGLFWWindowCloseCallback);
@@ -1496,7 +1505,7 @@ void RenderView::setFullscreen()
 void RenderView::setFullscreen(int w, int h, int refreshRate)
 {
     auto monitor = glfwGetPrimaryMonitor();
-    if (nullptr == monitor || monitor == _monitor)
+    if (nullptr == monitor)
     {
         return;
     }
@@ -1517,7 +1526,7 @@ void RenderView::setFullscreen(int monitorIndex, int w, int h, int refreshRate)
         return;
     }
     GLFWmonitor* monitor = monitors[monitorIndex];
-    if (nullptr == monitor || _monitor == monitor)
+    if (nullptr == monitor)
     {
         return;
     }
@@ -1526,8 +1535,8 @@ void RenderView::setFullscreen(int monitorIndex, int w, int h, int refreshRate)
 
 void RenderView::setFullscreen(GLFWmonitor* monitor, int w, int h, int refreshRate)
 {
-    _monitor = monitor;
-
+    const bool sameMonitor       = _monitor == monitor;
+    _monitor                     = monitor;
     const GLFWvidmode* videoMode = glfwGetVideoMode(_monitor);
     if (w == -1)
         w = videoMode->width;
@@ -1535,6 +1544,9 @@ void RenderView::setFullscreen(GLFWmonitor* monitor, int w, int h, int refreshRa
         h = videoMode->height;
     if (refreshRate == -1)
         refreshRate = videoMode->refreshRate;
+
+    if (sameMonitor && w == videoMode->width && h == videoMode->height && refreshRate == videoMode->refreshRate)
+        return;
 
     glfwSetWindowMonitor(_mainWindow, _monitor, 0, 0, w, h, refreshRate);
 }
@@ -1917,6 +1929,12 @@ void RenderView::onGLFWWindowPosCallback(GLFWwindow* /*window*/, int x, int y)
 
     Vec2 pos(x, y);
     director->getEventDispatcher()->dispatchCustomEvent(RenderView::EVENT_WINDOW_POSITIONED, &pos);
+}
+
+void RenderView::onGLFWMonitorDisconnected(GLFWmonitor* monitor)
+{
+    if (_monitor == monitor)
+        _monitor = nullptr;
 }
 
 void RenderView::onGLFWWindowIconifyCallback(GLFWwindow* /*window*/, int iconified)

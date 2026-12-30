@@ -364,6 +364,8 @@ bool GraphicsContextImpl::beginFrame()
 
     if (!_frameCompletionOps.empty())
     {
+        // The fence above belongs to an older frame, but the operations read the results of the last one.
+        _driver->waitForGPU();
         for (auto&& op : _frameCompletionOps)
             op(_completedFenceValue);
         _frameCompletionOps.clear();
