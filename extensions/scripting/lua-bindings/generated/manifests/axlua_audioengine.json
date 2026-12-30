@@ -510,8 +510,40 @@
           "isVariadic": false
         },
         {
+          "nativeName": "setListenerOrientation",
+          "luaName": "setListenerOrientation",
+          "declaringType": "ax::AudioEngine",
+          "returnType": "void",
+          "parameterTypes": [
+            "const ax::Vec3 \u0026",
+            "const ax::Vec3 \u0026"
+          ],
+          "defaultValues": [
+            null,
+            null
+          ],
+          "isStatic": true,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
           "nativeName": "setListenerPosition",
           "luaName": "setListenerPosition",
+          "declaringType": "ax::AudioEngine",
+          "returnType": "void",
+          "parameterTypes": [
+            "const ax::Vec3 \u0026"
+          ],
+          "defaultValues": [
+            null
+          ],
+          "isStatic": true,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "setListenerVelocity",
+          "luaName": "setListenerVelocity",
           "declaringType": "ax::AudioEngine",
           "returnType": "void",
           "parameterTypes": [
@@ -593,8 +625,46 @@
           "isVariadic": false
         },
         {
+          "nativeName": "setSourceAttenuation",
+          "luaName": "setSourceAttenuation",
+          "declaringType": "ax::AudioEngine",
+          "returnType": "void",
+          "parameterTypes": [
+            "ax::AudioId",
+            "float",
+            "float",
+            "float"
+          ],
+          "defaultValues": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "isStatic": true,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
           "nativeName": "setSourcePosition",
           "luaName": "setSourcePosition",
+          "declaringType": "ax::AudioEngine",
+          "returnType": "void",
+          "parameterTypes": [
+            "ax::AudioId",
+            "const ax::Vec3 \u0026"
+          ],
+          "defaultValues": [
+            null,
+            null
+          ],
+          "isStatic": true,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "setSourceVelocity",
+          "luaName": "setSourceVelocity",
           "declaringType": "ax::AudioEngine",
           "returnType": "void",
           "parameterTypes": [

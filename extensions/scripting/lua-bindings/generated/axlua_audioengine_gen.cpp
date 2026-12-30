@@ -49,12 +49,16 @@ void register_ax_audioengine(lua_State* L)
     class_0_AudioEngine.static_method("setEnabled", static_cast<void (*)(bool)>(&ax::AudioEngine::setEnabled));
     class_0_AudioEngine.static_method("setFinishCallback", static_cast<void (*)(ax::AudioId, const std::function<void (ax::AudioId, std::string_view)> &)>(&ax::AudioEngine::setFinishCallback));
     class_0_AudioEngine.static_method("setHRTFEnabled", static_cast<void (*)(bool)>(&ax::AudioEngine::setHRTFEnabled));
+    class_0_AudioEngine.static_method("setListenerOrientation", static_cast<void (*)(const ax::Vec3 &, const ax::Vec3 &)>(&ax::AudioEngine::setListenerOrientation));
     class_0_AudioEngine.static_method("setListenerPosition", static_cast<void (*)(const ax::Vec3 &)>(&ax::AudioEngine::setListenerPosition));
+    class_0_AudioEngine.static_method("setListenerVelocity", static_cast<void (*)(const ax::Vec3 &)>(&ax::AudioEngine::setListenerVelocity));
     class_0_AudioEngine.static_method("setLoop", static_cast<void (*)(ax::AudioId, bool)>(&ax::AudioEngine::setLoop));
     class_0_AudioEngine.static_method("setMaxAudioInstance", static_cast<bool (*)(int)>(&ax::AudioEngine::setMaxAudioInstance));
     class_0_AudioEngine.static_method("setPan", axlua::overload(axlua::overload_candidate<ax::AudioId, float, float>(static_cast<void (*)(ax::AudioId, float, float)>(&ax::AudioEngine::setPan)), axlua::overload_candidate<ax::AudioId, float>([](ax::AudioId arg0, float arg1) -> void { ax::AudioEngine::setPan(arg0, arg1, -0.5f); })));
     class_0_AudioEngine.static_method("setPitch", static_cast<void (*)(ax::AudioId, float)>(&ax::AudioEngine::setPitch));
+    class_0_AudioEngine.static_method("setSourceAttenuation", static_cast<void (*)(ax::AudioId, float, float, float)>(&ax::AudioEngine::setSourceAttenuation));
     class_0_AudioEngine.static_method("setSourcePosition", static_cast<void (*)(ax::AudioId, const ax::Vec3 &)>(&ax::AudioEngine::setSourcePosition));
+    class_0_AudioEngine.static_method("setSourceVelocity", static_cast<void (*)(ax::AudioId, const ax::Vec3 &)>(&ax::AudioEngine::setSourceVelocity));
     class_0_AudioEngine.static_method("setVolume", static_cast<void (*)(ax::AudioId, float)>(&ax::AudioEngine::setVolume));
     class_0_AudioEngine.static_method("stop", static_cast<void (*)(ax::AudioId)>(&ax::AudioEngine::stop));
     class_0_AudioEngine.static_method("stopAll", static_cast<void (*)()>(&ax::AudioEngine::stopAll));
