@@ -414,6 +414,7 @@ public:
 protected:
     friend class Director;
     friend class GroupCommand;
+    friend class RenderTexturePass;
 
     /**
      * Create and reuse vertex and index buffer for triangleCommand.
@@ -484,11 +485,21 @@ protected:
 
     void updateSurface(SurfaceHandle surface, uint32_t width, uint32_t height);
 
+    /**
+     * Tell the renderer that the projection mirrors the image, which reverses the winding of every triangle.
+     * The winding set by setWinding() is inverted for the backend then, so that front faces stay front faces.
+     * Set by RenderTexturePass, which flips the projection on OpenGL.
+     */
+    void setProjectionMirrored(bool mirrored) { _projectionMirrored = mirrored; }
+    bool isProjectionMirrored() const { return _projectionMirrored; }
+
     rhi::GraphicsPipeline* _graphicsPipeline = nullptr;
 
     Viewport _viewport;
     CullMode _cullMode = CullMode::NONE;
     Winding _winding   = Winding::COUNTER_CLOCK_WISE;  // default front face is CCW in GL
+
+    bool _projectionMirrored = false;
 
     LinearStack<int> _commandGroupStack;
 

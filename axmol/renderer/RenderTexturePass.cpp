@@ -135,9 +135,14 @@ void RenderTexturePass::begin(const Camera* camera)
     // Begin callback: save current render target / viewport, set new ones
     auto beginCmd = _renderer->nextCallbackCommand();
     beginCmd->init(RT_PASS_BEGIN_ORDER);
-    beginCmd->func = [target = _renderTarget, vp = _viewport, self = RefPtr<RenderTexturePass>(this), this]() {
+    beginCmd->func = [target = _renderTarget, vp = _viewport, flipped = _savedProjection.has_value(),
+                      self = RefPtr<RenderTexturePass>(this), this]() {
         SavedState state;
-        state.renderTarget = _renderer->getRenderTarget();
+        state.renderTarget       = _renderer->getRenderTarget();
+        state.projectionMirrored = _renderer->isProjectionMirrored();
+        // the flipped projection reverses the winding, back faces would be drawn instead of front faces
+        if (flipped)
+            _renderer->setProjectionMirrored(true);
         if (vp.has_value())
         {
             state.viewport = _renderer->getViewport();
@@ -174,6 +179,7 @@ void RenderTexturePass::end()
         auto state = _savedStates.back();
         _savedStates.pop_back();
         _renderer->setRenderTarget(state.renderTarget);
+        _renderer->setProjectionMirrored(state.projectionMirrored);
         if (state.viewport.has_value())
         {
             _renderer->setViewport(state.viewport->x, state.viewport->y, state.viewport->width, state.viewport->height);

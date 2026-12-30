@@ -206,4 +206,13 @@ private:
     ax::Camera* _captureCamera{nullptr};
 };
 
+class CameraTargetTexture3DTest : public RenderTextureTest
+{
+public:
+    CREATE_FUNC(CameraTargetTexture3DTest);
+    CameraTargetTexture3DTest();
+    virtual std::string title() const override;
+    virtual std::string subtitle() const override;
+};
+
 #endif
