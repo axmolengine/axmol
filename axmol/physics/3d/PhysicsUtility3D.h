@@ -64,6 +64,10 @@ ax::Mat4 cast(const JPH::Mat44& m);
 
 void stripScaleFromTransform(Mat4& mat);
 
+// Registers the allocator, trace and assert hooks. This must be done before creating any Jolt object, including shapes,
+// which can be created before the first PhysicsWorld3D. It is safe to call it more than once.
+void registerHooks();
+
 }  // namespace jphutil
 
 }  // namespace ax
