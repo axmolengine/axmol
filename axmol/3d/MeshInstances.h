@@ -36,22 +36,31 @@ public:
 
     ~MeshInstances() override;
 
+    /** Copies to make room for. There is always more room if it is needed. */
     void reserve(int count);
-    /** @return false if the node is a copy already */
+    /** Adds a copy. @return false if the node is a copy already */
     bool add(Node* node);
-    /** The last copy takes the place of the removed one. @return false if the node is not a copy */
+    /** Removes a copy. The last one takes its place. @return false if the node is not a copy */
     bool remove(Node* node);
+    /** Removes all copies */
     void clear();
+    /** Whether the node is a copy */
     bool contains(const Node* node) const { return _indices.contains(node); }
+    /** How many copies there are, seen by the camera or not */
     int getCount() const { return static_cast<int>(_nodes.size()); }
+    /** The nodes of all copies, in the order of the buffer */
     const std::vector<Node*>& getNodes() const { return _nodes; }
 
+    /** How many Vec4 values each copy has, from 0 to MAX_DATA_COUNT. Sets all of them to zero. */
     void setDataCount(int count);
+    /** How many Vec4 values each copy has */
     int getDataCount() const { return _dataCount; }
+    /** Sets one value of a copy. Does nothing if the node is not a copy. */
     void setData(const Node* node, int index, const Vec4& value);
 
     /** Whether the transforms are read again every frame */
     void setDynamic(bool dynamic) { _dynamic = dynamic; }
+    /** Reads the transforms again before the next draw */
     void setDirty() { ++_version; }
 
     /** Leaves out copies that the camera cannot see */
@@ -64,6 +73,7 @@ public:
      */
     void prepare(const Mat4& viewProjection, const Mat4& transform);
 
+    /** The buffer for the view of the last prepare(), or null if nothing has been drawn yet */
     rhi::Buffer* getBuffer() const { return _current ? _current->buffer : nullptr; }
     /** How many copies there are to draw after prepare() */
     int getDrawCount() const { return _current ? _current->count : 0; }

@@ -406,8 +406,8 @@ MeshRendererInstancingDataTest::MeshRendererInstancingDataTest()
     _model->setMaterial(MeshMaterial::createWithProgramState(state));
     state->release();
 
-    // keeps the material, and leaves room for fewer copies than there will be
-    _model->enableInstancing(8);
+    // keeps the material
+    _model->enableInstancing();
     _model->setInstanceDataCount(1);
     _model->setInstanceCulling(true);
     addChild(_model);

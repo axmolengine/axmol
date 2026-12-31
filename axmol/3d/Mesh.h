@@ -263,6 +263,7 @@ public:
 
     /** The copies of this mesh. A MeshRenderer gives all its meshes the same ones. */
     void setInstances(MeshInstances* instances);
+    /** The copies of this mesh, or null without instancing. */
     MeshInstances* getInstances() const { return _instances; }
 
     Mesh();

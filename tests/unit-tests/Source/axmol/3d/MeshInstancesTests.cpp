@@ -30,7 +30,7 @@ RefPtr<Node> makeCopy(float x = 0.0f)
 RefPtr<MeshRenderer> makeModel()
 {
     RefPtr<MeshRenderer> model(MeshRenderer::create());
-    model->enableInstancing(4);
+    model->enableInstancing();
     return model;
 }
 }  // namespace
@@ -76,7 +76,7 @@ TEST_SUITE("3d/MeshInstances")
         auto active  = makeCopy();
         {
             RefPtr<MeshRenderer> model(new MeshRenderer(), tlx::adopt_object);
-            model->enableInstancing(4);
+            model->enableInstancing();
             model->addInstanceChild(passive.get());
             model->addInstanceChild(active.get(), true);
         }

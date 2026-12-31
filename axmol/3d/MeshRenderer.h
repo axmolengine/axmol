@@ -274,9 +274,8 @@ public:
     should call `shrinkToFitInstances` after adding children to maximize performance.*/
     void enableInstancing(MeshMaterial* instanceMat, int count = 0);
 
-    /** Enables instancing and keeps the material of each mesh. Their vertex shaders have to support instancing.
-    @param count Copies to make room for. There is always more room if it is needed. */
-    void enableInstancing(int count = 0);
+    /** Enables instancing and keeps the material of each mesh. Their vertex shaders have to support instancing. */
+    void enableInstancing();
 
     // Disables instancing for this Mesh Renderer.
     void disableInstancing();
@@ -300,12 +299,16 @@ public:
 
     /** Removes a copy. The order of the others can change. */
     void removeInstanceChild(Node* child);
+    /** Removes all copies. */
     void removeAllInstanceChildren();
+    /** How many copies there are. */
     int getInstanceChildCount() const;
 
     /** Vec4 values that the vertex shader gets for each copy, for example a colour. All of them start as zero.
     @param count From 0 to 3. The shader reads them with AX_INSTANCE_DATA0 to AX_INSTANCE_DATA2. */
     void setInstanceDataCount(int count);
+    /** Sets one of the values of a copy. Call setInstanceDataCount first.
+    @param index From 0 to the count minus 1. */
     void setInstanceData(Node* child, int index, const Vec4& value);
 
     /** Leaves out copies that the camera cannot see. Off at first, because a shader could move vertices outside of the
@@ -320,6 +323,7 @@ public:
 
     /** Does not draw the model if the camera cannot see it. Models with a skeleton are always drawn. */
     void setFrustumCulling(bool culling) { _frustumCulling = culling; }
+    /** The same for all models that are created afterwards. Off at first. */
     static void setDefaultFrustumCulling(bool culling) { s_frustumCulling = culling; }
 
 protected:
