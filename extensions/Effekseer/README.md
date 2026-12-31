@@ -15,7 +15,7 @@
 
 ## Local Patches Against Upstream 1.80.8
 
-Only the following 5 files inside the vendored upstream directories carry Axmol-specific patches; all other upstream files are unmodified:
+Only the following 6 files inside the vendored upstream directories carry Axmol-specific patches; all other upstream files are unmodified:
 
 1. **`Effekseer/CMakeLists.txt`**
    Links the `EffekseerAxmolSIMDOptions` `INTERFACE` target (when defined) so top-level `CMakeLists.txt` can propagate `EFK_SIMD_LEVEL` and platform SIMD flags (e.g., WASM/Linux).
@@ -25,7 +25,9 @@ Only the following 5 files inside the vendored upstream directories carry Axmol-
    Replaces raw architecture macros with `EFK_SIMD_SSE2` / `EFK_SIMD_NEON` so `EFK_SIMD_LEVEL=0` cleanly disables SIMD paths.
 4. **`Effekseer/Effekseer/Effekseer.Matrix43.cpp`**
    Same `EFK_SIMD_SSE2` / `EFK_SIMD_NEON` macro gating as `Effekseer.Color.cpp`.
-5. **`EffekseerRendererCommon/EffekseerRendererCommon/EffekseerRenderer.GpuParticles.cpp`**
+5. **`Effekseer/Effekseer/Utils/Effekseer.CustomAllocator.cpp`**
+   Replaces `<xmmintrin.h>` + `_mm_malloc`/`_mm_free` on `_WIN32` with `<malloc.h>` + `_aligned_malloc`/`_aligned_free` so Windows ARM64 builds compile without x86 SSE headers.
+6. **`EffekseerRendererCommon/EffekseerRendererCommon/EffekseerRenderer.GpuParticles.cpp`**
    Fixes 4 free-list bugs in `GpuParticleSystem::BlockAllocator`:
    - Decrements `block.Size -= size;` when splitting a block in `Allocate()`.
    - Returns immediately (`return;` instead of `break;`) after coalescing or inserting in `Deallocate()`.
@@ -45,7 +47,7 @@ All shaders in `Shaders/` follow Axmol's single-UBO-per-stage convention (`docs/
 ## Upgrading Effekseer
 
 1. Sync `src/Effekseer/` and `src/EffekseerRendererCommon/` from the target `EffekseerForCpp` release.
-2. Re-apply (or drop, if upstreamed) the 5 local patches listed above.
+2. Re-apply (or drop, if upstreamed) the 6 local patches listed above.
 3. Check `Effekseer/Effekseer/Backend/` for interface changes and verify all `GpuParticles` ABI `static_assert`s in `EffekseerAxmol/EffekseerRendererAxmol.cpp`.
 4. Diff upstream `EffekseerRendererDX11/Shader/` and `EffekseerRendererDX12/Shader/` against the previous baseline and port any functional shader changes to `Shaders/` (for example, `tangentHandedness` in `sprite_unlit_vs.hlsl`).
 5. Rebuild `Effekseer_shaders`, `Effekseer`, and `EffekseerAxmol`, and verify in `cpp-tests -> Particles(Effekseer)` (see `tests/README.md`).
