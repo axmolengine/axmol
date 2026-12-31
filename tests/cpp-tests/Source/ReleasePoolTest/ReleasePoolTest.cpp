@@ -106,10 +106,20 @@ bool ReleasePoolTest::init()
 
     // object in pool2 should be released
 
+    // a local pool is the current one until it goes out of scope
+    [[maybe_unused]] auto outerPool = PoolManager::getInstance()->getCurrentPool();
     {
-        new AutoreleasePool;
-        PoolManager::destroyInstance();
+        AutoreleasePool pool3;
+        assert(PoolManager::getInstance()->getCurrentPool() == &pool3);
+
+        obj->retain();
+        obj->autorelease();
+        assert(pool3.contains(obj));
+        assert(obj->getReferenceCount() == 3);
     }
+
+    assert(PoolManager::getInstance()->getCurrentPool() == outerPool);
+    assert(obj->getReferenceCount() == 2);
 
     return true;
 }
