@@ -104,9 +104,15 @@ protected:
 
 	void BeginRendering_(RENDERER* renderer, int32_t count, const efkSpriteNodeParam& param, void* userData)
 	{
-		cameraMatrix_ = ::Effekseer::SIMD::Mat44f(renderer->GetCameraMatrix());
-		cameraFrontDirection_ = efkVector3D(renderer->GetCameraFrontDirection());
-		cameraPosition_ = efkVector3D(renderer->GetCameraPosition());
+		cameraMatrix_ = TransformCameraMatrixToEffectSpace(
+			::Effekseer::SIMD::Mat44f(renderer->GetCameraMatrix()),
+			param.RenderingCoordinateTransform);
+		cameraFrontDirection_ = TransformCameraFrontToEffectSpace(
+			efkVector3D(renderer->GetCameraFrontDirection()),
+			param.RenderingCoordinateTransform);
+		cameraPosition_ = TransformCameraPositionToEffectSpace(
+			efkVector3D(renderer->GetCameraPosition()),
+			param.RenderingCoordinateTransform);
 
 		EffekseerRenderer::StandardRendererState state;
 		state.CullingType = ::Effekseer::CullingType::Double;
@@ -330,11 +336,17 @@ protected:
 					R = -R;
 				}
 
+				if (parameter.RenderingTransform.IsEnabled)
+				{
+					F = SafeNormalize(TransformDirection(F, parameter.RenderingTransform.Transform));
+					R = SafeNormalize(TransformDirection(R, parameter.RenderingTransform.Transform));
+				}
+
 				StrideView<VERTEX> vs(verteies.pointerOrigin_, stride_, 4);
 				for (auto i = 0; i < 4; i++)
 				{
 					vs[i].SetPackedNormal(PackVector3DF(F), FLIP_RGB);
-					vs[i].SetPackedTangent(PackVector3DF(R), FLIP_RGB);
+					vs[i].SetPackedTangent(PackTangent(R, parameter.RenderingTransform.ReversesWinding), FLIP_RGB);
 				}
 			}
 		}
@@ -364,6 +376,11 @@ protected:
 					StrideView<VERTEX> vs(verteies.pointerOrigin_, stride_, 4);
 					auto tangentX = efkVector3D(mat.X.GetX(), mat.Y.GetX(), mat.Z.GetX());
 					auto tangentZ = efkVector3D(mat.X.GetZ(), mat.Y.GetZ(), mat.Z.GetZ());
+					if (parameter.RenderingTransform.IsEnabled)
+					{
+						tangentX = TransformDirection(tangentX, parameter.RenderingTransform.Transform);
+						tangentZ = TransformDirection(tangentZ, parameter.RenderingTransform.Transform);
+					}
 					tangentX = tangentX.GetNormal();
 					tangentZ = tangentZ.GetNormal();
 
@@ -375,9 +392,14 @@ protected:
 					}
 
 					vs[i].SetPackedNormal(PackVector3DF(tangentZ), FLIP_RGB);
-					vs[i].SetPackedTangent(PackVector3DF(tangentX), FLIP_RGB);
+					vs[i].SetPackedTangent(PackTangent(tangentX, parameter.RenderingTransform.ReversesWinding), FLIP_RGB);
 				}
 			}
+		}
+
+		if (parameter.RenderingTransform.IsEnabled)
+		{
+			TransformVertexes(verteies, 4, parameter.RenderingTransform.Transform);
 		}
 
 		// custom parameter
@@ -409,15 +431,18 @@ protected:
 	{
 		if (param.ZSort != Effekseer::ZSortType::None)
 		{
-			auto frontDirection = cameraFrontDirection_;
-			if (!param.IsRightHand)
-			{
-				frontDirection = -frontDirection;
-			}
+			const auto frontDirection = NormalizeCameraFrontForRenderingSpace(
+				efkVector3D(renderer->GetCameraFrontDirection()),
+				param.IsRightHand,
+				param.RenderingCoordinateTransform);
 
 			for (auto& kv : instances)
 			{
 				efkVector3D t = kv.Value.SRTMatrix43.GetTranslation();
+				if (param.RenderingTransform.IsEnabled)
+				{
+					t = Effekseer::SIMD::Vec3f::Transform(t, param.RenderingTransform.Transform);
+				}
 
 				kv.Key = Effekseer::SIMD::Vec3f::Dot(t, frontDirection);
 			}

@@ -1,4 +1,4 @@
-﻿
+
 #include "Effekseer.Color.h"
 #include "Effekseer.Base.h"
 #include "SIMD/Float4.h"

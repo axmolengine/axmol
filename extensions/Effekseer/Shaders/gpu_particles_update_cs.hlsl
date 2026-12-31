@@ -1,15 +1,9 @@
 #include "gpu_particles_utils.hlsli"
 
-cbuffer cb0
+cbuffer cs_ub
 {
     ComputeConstants constants;
-};
-cbuffer cb1
-{
     ParameterData paramData;
-};
-cbuffer cb2
-{
     EmitterData emitter;
 };
 

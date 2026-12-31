@@ -66,7 +66,8 @@ VS_OUT main(VS_IN input)
 #if defined(ENABLE_LIGHTING) || defined(ENABLE_DISTORTION)
     float4 worldNormal = float4((input.a_normal.xyz - float3(0.5, 0.5, 0.5)) * 2.0, 0.0);
     float4 worldTangent = float4((input.a_tangent.xyz - float3(0.5, 0.5, 0.5)) * 2.0, 0.0);
-    float4 worldBinormal = float4(cross(worldNormal.xyz, worldTangent.xyz), 0.0);
+    float tangentHandedness = input.a_tangent.w * 2.0 - 1.0;
+    float4 worldBinormal = float4(cross(worldNormal.xyz, worldTangent.xyz) * tangentHandedness, 0.0);
 #endif
 
     float4 worldPos = float4(input.a_position, 1.0);

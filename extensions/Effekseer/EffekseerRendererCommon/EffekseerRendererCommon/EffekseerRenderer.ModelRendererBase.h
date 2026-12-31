@@ -339,11 +339,10 @@ protected:
 		if (param.DepthParameterPtr->ZSort != Effekseer::ZSortType::None)
 		{
 			keyValues_.resize(matrixes_.size());
-			auto frontDirection = renderer->GetCameraFrontDirection();
-			if (!param.IsRightHand)
-			{
-				frontDirection = -frontDirection;
-			}
+			const auto frontDirection = NormalizeCameraFrontForRenderingSpace(
+				Effekseer::SIMD::Vec3f(renderer->GetCameraFrontDirection()),
+				param.IsRightHand,
+				param.RenderingCoordinateTransform);
 
 			for (size_t i = 0; i < keyValues_.size(); i++)
 			{
@@ -676,14 +675,12 @@ protected:
 				pcb->SetModelUVDistortionParameter(param.BasicParameterPtr->UVDistortionIntensity, param.BasicParameterPtr->BlendUVDistortionIntensity, {uvInversed[0], uvInversed[1]});
 				pcb->SetModelBlendTextureParameter(static_cast<float>(param.BasicParameterPtr->TextureBlendType));
 
-				::Effekseer::Vector3D CameraFront = renderer->GetCameraFrontDirection();
+				const auto cameraFront = NormalizeCameraFrontForRenderingSpace(
+					Effekseer::SIMD::Vec3f(renderer->GetCameraFrontDirection()),
+					param.IsRightHand,
+					param.RenderingCoordinateTransform);
 
-				if (!param.IsRightHand)
-				{
-					CameraFront = -CameraFront;
-				}
-
-				pcb->SetCameraFrontDirection(-CameraFront.X, -CameraFront.Y, -CameraFront.Z);
+				pcb->SetCameraFrontDirection(-cameraFront.GetX(), -cameraFront.GetY(), -cameraFront.GetZ());
 				pcb->SetFalloffParameter(
 					static_cast<float>(param.EnableFalloff),
 					static_cast<float>(param.FalloffParam.ColorBlendType),
@@ -837,7 +834,9 @@ public:
 			Effekseer::SIMD::Vec3f R;
 			Effekseer::SIMD::Vec3f F;
 
-			CalcBillboard(btype, mat43, s, R, F, baseMatrix, renderer->GetCameraFrontDirection(), instanceParameter.Direction);
+			const auto cameraFrontForRendering = TransformCameraFrontToEffectSpace(
+				::Effekseer::SIMD::Vec3f(renderer->GetCameraFrontDirection()), parameter.RenderingCoordinateTransform);
+			CalcBillboard(btype, mat43, s, R, F, baseMatrix, cameraFrontForRendering, instanceParameter.Direction);
 
 			mat44 = ::Effekseer::SIMD::Mat43f::Scaling(s) * mat43;
 		}
@@ -845,6 +844,11 @@ public:
 		if (parameter.Magnification != 1.0f)
 		{
 			mat44 = Effekseer::SIMD::Mat44f::Scaling(::Effekseer::SIMD::Vec3f(parameter.Magnification)) * mat44;
+		}
+
+		if (parameter.RenderingTransform.IsEnabled)
+		{
+			mat44 *= Effekseer::SIMD::Mat44f(parameter.RenderingTransform.Transform);
 		}
 
 		if (!parameter.IsRightHand)
@@ -1096,7 +1100,7 @@ public:
 		state.DepthTest = param.ZTest;
 		state.DepthWrite = param.ZWrite;
 		state.AlphaBlend = param.BasicParameterPtr->AlphaBlend;
-		state.CullingType = param.Culling;
+		state.CullingType = ::Effekseer::GetTransformedCullingType(param.Culling, param.RenderingTransform);
 
 		// TODO : refactor in 1.7
 		if (renderer->GetExternalShaderSettings() != nullptr)
@@ -1203,7 +1207,10 @@ public:
 					}
 
 					ApplyDepthParameters(modelMatrix,
-										 renderer->GetCameraFrontDirection(),
+										 NormalizeCameraFrontForRenderingSpace(
+											 Effekseer::SIMD::Vec3f(renderer->GetCameraFrontDirection()),
+											 param.IsRightHand,
+											 param.RenderingCoordinateTransform),
 										 renderer->GetCameraPosition(),
 										 param.DepthParameterPtr,
 										 param.IsRightHand);
@@ -1319,7 +1326,10 @@ public:
 				}
 
 				ApplyDepthParameters(modelMatrix,
-									 renderer->GetCameraFrontDirection(),
+									 NormalizeCameraFrontForRenderingSpace(
+										 Effekseer::SIMD::Vec3f(renderer->GetCameraFrontDirection()),
+										 param.IsRightHand,
+										 param.RenderingCoordinateTransform),
 									 renderer->GetCameraPosition(),
 									 param.DepthParameterPtr,
 									 param.IsRightHand);

@@ -12,6 +12,7 @@ set(effekseer_public_h
     Effekseer/Effekseer.Base.h
     Effekseer/Effekseer.Effect.h
     Effekseer/Effekseer.Color.h
+    Effekseer/Effekseer.CoordinateSystem.h
     Effekseer/Effekseer.DefaultFile.h
     Effekseer/Effekseer.File.h
     Effekseer/Effekseer.Manager.h
@@ -21,12 +22,14 @@ set(effekseer_public_h
     Effekseer/Effekseer.Matrix44.h
     Effekseer/Effekseer.Resource.h
     Effekseer/Effekseer.RectF.h
+    Effekseer/Effekseer.RenderingTransform.h
     Effekseer/Effekseer.Setting.h
     Effekseer/Effekseer.Vector2D.h
     Effekseer/Effekseer.Vector3D.h
     Effekseer/Backend/Effekseer.GraphicsDevice.h
     Effekseer/Network/Effekseer.Server.h
     Effekseer/Network/Effekseer.Client.h
+    Effekseer/Utils/Effekseer.BinaryReader.h
     Effekseer/Utils/Effekseer.CustomAllocator.h
     Effekseer/Utils/Effekseer.String.h
     Effekseer/IO/Effekseer.EfkEfcFactory.h
@@ -109,6 +112,7 @@ file(
 
 set(effekseer_src
     Effekseer/Effekseer.Color.cpp
+    Effekseer/Effekseer.CoordinateSystem.cpp
     Effekseer/Effekseer.CurveLoader.cpp
     Effekseer/Effekseer.DefaultEffectLoader.cpp
     Effekseer/Effekseer.DefaultFile.cpp
@@ -132,6 +136,7 @@ set(effekseer_src
     Effekseer/Effekseer.Matrix44.cpp
     Effekseer/Effekseer.Random.cpp
     Effekseer/Effekseer.RectF.cpp
+    Effekseer/Effekseer.RenderingTransform.cpp
     Effekseer/Effekseer.Resource.cpp
     Effekseer/Effekseer.ResourceManager.cpp
     Effekseer/Effekseer.Setting.cpp
