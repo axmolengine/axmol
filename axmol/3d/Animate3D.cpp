@@ -379,7 +379,22 @@ void Animate3D::update(float t)
                                                     curve->scaleStep ? EvaluateType::INT_STEP : _scaleEvaluate);
                         transform.scale(scaleDst[0], scaleDst[1], scaleDst[2]);
                     }
-                    node->setAdditionalTransform(&transform);
+                    // The transform of the target itself belongs to the application, so it is never replaced.
+                    if (_animation->isAbsoluteNodeTransforms() && node != _target)
+                    {
+                        if (curve->translateCurve)
+                            node->setPosition3D(Vec3(transDst));
+                        if (curve->rotCurve)
+                            node->setRotationQuat(Quat(rotDst));
+                        if (curve->scaleCurve)
+                        {
+                            node->setScaleX(scaleDst[0]);
+                            node->setScaleY(scaleDst[1]);
+                            node->setScaleZ(scaleDst[2]);
+                        }
+                    }
+                    else
+                        node->setAdditionalTransform(&transform);
                 }
                 if (!_keyFrameUserInfos.empty())
                 {

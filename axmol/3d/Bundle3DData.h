@@ -68,6 +68,7 @@ struct NodeData
     Mat4 transform;
     std::vector<ModelData*> modelNodeDatas;
     std::vector<NodeData*> children;
+    std::vector<NodeData*> attachedNodes;  // only for bones: scene nodes which follow the bone
 
     virtual ~NodeData() { resetData(); }
     virtual void resetData()
@@ -79,6 +80,11 @@ struct NodeData
             delete it;
         }
         children.clear();
+        for (auto&& it : attachedNodes)
+        {
+            delete it;
+        }
+        attachedNodes.clear();
 
         for (auto&& modeldata : modelNodeDatas)
         {
@@ -95,6 +101,7 @@ struct NodeDatas
 {
     std::vector<NodeData*> skeleton;  // skeleton
     std::vector<NodeData*> nodes;     // nodes, CCNode, MeshRenderer or parts of MeshRenderer
+    bool keepHierarchy = false;       // create every node, never merge a single mesh into its parent
 
     virtual ~NodeDatas() { resetData(); }
 
@@ -110,6 +117,7 @@ struct NodeDatas
             delete it;
         }
         nodes.clear();
+        keepHierarchy = false;
     }
 };
 
@@ -281,11 +289,21 @@ struct NTextureData
     Usage type;
     rhi::SamplerAddressMode wrapS;
     rhi::SamplerAddressMode wrapT;
+    /// The colors of the texture are not multiplied with alpha. Only used for PNG files.
+    bool straightAlpha = false;
+    /// The texture is loaded without its alpha channel.
+    bool ignoreAlpha = false;
 };
 struct NMaterialData
 {
     std::vector<NTextureData> textures;
     std::string id;
+    /// It is multiplied with the texture and the color of the mesh renderer.
+    Vec4 baseColor = Vec4(1.0f, 1.0f, 1.0f, 1.0f);
+    /// Pixels with a lower alpha are not drawn, all others are opaque. 0 turns it off.
+    float alphaCutoff = 0.0f;
+    bool transparent  = false;
+    bool doubleSided  = false;
     const NTextureData* getTextureData(const NTextureData::Usage& type) const
     {
         for (const auto& it : textures)
@@ -349,6 +367,9 @@ public:
 
     float _totalTime;
 
+    // The keys replace the transform of a node instead of being applied on top of it. Bones always work this way.
+    bool _absoluteNodeTransforms = false;
+
 public:
     Animation3DData() : _totalTime(0) {}
 
@@ -360,11 +381,13 @@ public:
         , _rotationStep(other._rotationStep)
         , _scaleStep(other._scaleStep)
         , _totalTime(other._totalTime)
+        , _absoluteNodeTransforms(other._absoluteNodeTransforms)
     {}
 
     void resetData()
     {
-        _totalTime = 0;
+        _totalTime              = 0;
+        _absoluteNodeTransforms = false;
         _translationKeys.clear();
         _rotationKeys.clear();
         _scaleKeys.clear();

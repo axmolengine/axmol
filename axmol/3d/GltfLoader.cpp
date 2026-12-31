@@ -1,13 +1,16 @@
 #include "axmol/3d/GltfLoader.h"
 
+#include "axmol/base/Logging.h"
+#include "axmol/base/Utils.h"
+#include "axmol/base/json.h"
 #include "axmol/platform/FileUtils.h"
-#include "rapidjson/document.h"
 
-#include <array>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <stdint.h>
 #include <string.h>
+#include <memory>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -16,26 +19,69 @@ namespace ax::GltfLoader
 {
 namespace
 {
+using JsonValue = simdjson::dom::element;
+using JsonArray = simdjson::dom::array;
+
+constexpr int COMPONENT_BYTE           = 5120;
+constexpr int COMPONENT_UNSIGNED_BYTE  = 5121;
+constexpr int COMPONENT_SHORT          = 5122;
+constexpr int COMPONENT_UNSIGNED_SHORT = 5123;
+constexpr int COMPONENT_UNSIGNED_INT   = 5125;
+constexpr int COMPONENT_FLOAT          = 5126;
+
+constexpr int64_t PRIMITIVE_MODE_TRIANGLES = 4;
+
+// Must match SKINNING_JOINT_COUNT of the built-in skinning shaders.
+constexpr size_t MAX_SKIN_JOINTS = 60;
+constexpr int MAX_NODE_DEPTH     = 512;
+
+constexpr std::string_view DEFAULT_MATERIAL_ID = "__gltf_default__";
+
 struct BufferView
 {
     const uint8_t* data = nullptr;
-    size_t size         = 0;
+    uint64_t size       = 0;
 };
 
 struct Accessor
 {
     const uint8_t* data = nullptr;
-    size_t stride       = 0;
-    size_t count        = 0;
+    uint64_t stride     = 0;
+    uint64_t count      = 0;
     int componentType   = 0;
     int components      = 0;
     bool normalized     = false;
+
+    const uint8_t* at(uint64_t index) const { return data + index * stride; }
 };
 
-struct SkinInfo
+struct GltfNode
+{
+    std::string name;
+    int mesh   = -1;
+    int skin   = -1;
+    int parent = -1;
+    std::vector<int> children;
+
+    Vec3 translation;
+    Quat rotation;
+    Vec3 scale{1.0f, 1.0f, 1.0f};
+    Mat4 transform;
+};
+
+struct GltfSkin
 {
     std::vector<int> joints;
     std::vector<Mat4> inverseBindPoses;
+};
+
+struct GltfPrimitive
+{
+    std::string meshId;
+    std::string materialId;
+    size_t meshDataIndex   = 0;
+    uint32_t maxJointIndex = 0;
+    bool skinned           = false;
 };
 
 uint32_t readUint32(const uint8_t* data)
@@ -59,1022 +105,1385 @@ int componentCount(std::string_view type)
     return 0;
 }
 
-size_t componentSize(int type)
+int componentSize(int type)
 {
     switch (type)
     {
-    case 5120:
-    case 5121:
+    case COMPONENT_BYTE:
+    case COMPONENT_UNSIGNED_BYTE:
         return 1;
-    case 5122:
-    case 5123:
+    case COMPONENT_SHORT:
+    case COMPONENT_UNSIGNED_SHORT:
         return 2;
-    case 5125:
-    case 5126:
+    case COMPONENT_UNSIGNED_INT:
+    case COMPONENT_FLOAT:
         return 4;
     default:
         return 0;
     }
 }
 
-float readComponent(const uint8_t* value, int type, bool normalized)
+template <typename T>
+T readRaw(const uint8_t* data)
 {
-    int8_t signedByte      = 0;
-    int16_t signedShort    = 0;
-    uint16_t unsignedShort = 0;
-    uint32_t unsignedInt   = 0;
-    float floatValue       = 0.0f;
+    T value;
+    memcpy(&value, data, sizeof(value));
+    return value;
+}
+
+float readComponent(const uint8_t* data, int type, bool normalized)
+{
     switch (type)
     {
-    case 5120:
-        std::memcpy(&signedByte, value, sizeof(signedByte));
-        return normalized ? std::max(-1.0f, static_cast<float>(signedByte) / 127.0f) : static_cast<float>(signedByte);
-    case 5121:
-        return normalized ? static_cast<float>(*value) / 255.0f : static_cast<float>(*value);
-    case 5122:
-        std::memcpy(&signedShort, value, sizeof(signedShort));
-        return normalized ? std::max(-1.0f, static_cast<float>(signedShort) / 32767.0f)
-                          : static_cast<float>(signedShort);
-    case 5123:
-        std::memcpy(&unsignedShort, value, sizeof(unsignedShort));
-        return normalized ? static_cast<float>(unsignedShort) / 65535.0f : static_cast<float>(unsignedShort);
-    case 5125:
-        std::memcpy(&unsignedInt, value, sizeof(unsignedInt));
-        return static_cast<float>(unsignedInt);
-    case 5126:
-        std::memcpy(&floatValue, value, sizeof(floatValue));
-        return floatValue;
+    case COMPONENT_BYTE:
+    {
+        const auto value = static_cast<float>(readRaw<int8_t>(data));
+        return normalized ? std::max(-1.0f, value / 127.0f) : value;
+    }
+    case COMPONENT_UNSIGNED_BYTE:
+        return normalized ? static_cast<float>(*data) / 255.0f : static_cast<float>(*data);
+    case COMPONENT_SHORT:
+    {
+        const auto value = static_cast<float>(readRaw<int16_t>(data));
+        return normalized ? std::max(-1.0f, value / 32767.0f) : value;
+    }
+    case COMPONENT_UNSIGNED_SHORT:
+    {
+        const auto value = static_cast<float>(readRaw<uint16_t>(data));
+        return normalized ? value / 65535.0f : value;
+    }
+    case COMPONENT_UNSIGNED_INT:
+        return static_cast<float>(readRaw<uint32_t>(data));
+    case COMPONENT_FLOAT:
+        return readRaw<float>(data);
     default:
         return 0.0f;
     }
 }
 
-uint32_t readIndex(const uint8_t* value, int type)
+void readElement(const Accessor& accessor, uint64_t index, float* values)
 {
-    if (type == 5121)
-        return *value;
-    if (type == 5123)
-    {
-        uint16_t result = 0;
-        std::memcpy(&result, value, sizeof(result));
-        return result;
-    }
-    uint32_t result = 0;
-    std::memcpy(&result, value, sizeof(result));
-    return result;
+    const auto* data = accessor.at(index);
+    const int size   = componentSize(accessor.componentType);
+    for (int component = 0; component < accessor.components; ++component)
+        values[component] = readComponent(data + component * size, accessor.componentType, accessor.normalized);
 }
 
-bool decodeBase64(std::string_view source, std::vector<uint8_t>& output)
+uint32_t readIndex(const Accessor& accessor, uint64_t index)
 {
-    static constexpr char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    int value                        = 0;
-    int bits                         = -8;
-    for (const char character : source)
+    const auto* data = accessor.at(index);
+    switch (accessor.componentType)
     {
-        if (character == '=')
-            break;
-        const char* found = std::strchr(alphabet, character);
-        if (!found)
-            continue;
-        value = (value << 6) + static_cast<int>(found - alphabet);
-        bits += 6;
-        if (bits >= 0)
-        {
-            output.push_back(static_cast<uint8_t>((value >> bits) & 0xff));
-            bits -= 8;
-        }
+    case COMPONENT_UNSIGNED_BYTE:
+        return *data;
+    case COMPONENT_UNSIGNED_SHORT:
+        return readRaw<uint16_t>(data);
+    default:
+        return readRaw<uint32_t>(data);
     }
-    return !output.empty();
+}
+
+bool isFinite(const float* values, int count)
+{
+    return std::all_of(values, values + count, [](float value) { return std::isfinite(value); });
+}
+
+// utils::urlDecode also turns '+' into a space, which would break file names.
+std::string percentDecode(std::string_view uri)
+{
+    auto hexValue = [](char c) {
+        if (c >= '0' && c <= '9')
+            return c - '0';
+        if (c >= 'a' && c <= 'f')
+            return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F')
+            return c - 'A' + 10;
+        return -1;
+    };
+    std::string result;
+    result.reserve(uri.size());
+    for (size_t i = 0; i < uri.size(); ++i)
+    {
+        if (uri[i] == '%' && i + 2 < uri.size())
+        {
+            const int high = hexValue(uri[i + 1]);
+            const int low  = hexValue(uri[i + 2]);
+            if (high >= 0 && low >= 0)
+            {
+                result.push_back(static_cast<char>((high << 4) | low));
+                i += 2;
+                continue;
+            }
+        }
+        result.push_back(uri[i]);
+    }
+    return result;
 }
 
 bool decodeDataUri(std::string_view uri, std::vector<uint8_t>& output)
 {
-    if (!uri.starts_with("data:"))
-        return false;
     const auto comma = uri.find(',');
-    if (comma == std::string_view::npos)
+    if (!uri.starts_with("data:") || comma == std::string_view::npos ||
+        uri.substr(0, comma).find(";base64") == std::string_view::npos)
         return false;
-    const auto metadata = uri.substr(5, comma - 5);
-    if (metadata.find(";base64") == std::string_view::npos)
-        return false;
-    return decodeBase64(uri.substr(comma + 1), output);
+    const auto decoded = utils::base64Decode(uri.substr(comma + 1));
+    output.assign(decoded.begin(), decoded.end());
+    return !output.empty();
 }
 
-bool getAccessor(const rapidjson::Value& root, const std::vector<BufferView>& buffers, int index, Accessor& result)
+/** Reads the optional member `key`. Returns false only if the member exists, but has a wrong type. */
+template <typename T>
+bool readOptional(const JsonValue& object, std::string_view key, T& value)
 {
-    if (!root.HasMember("accessors") || !root["accessors"].IsArray() || index < 0 ||
-        index >= static_cast<int>(root["accessors"].Size()))
+    const auto error = object[key].get(value);
+    return error == simdjson::SUCCESS || error == simdjson::NO_SUCH_FIELD;
+}
+
+template <typename T>
+bool readRequired(const JsonValue& object, std::string_view key, T& value)
+{
+    return object[key].get(value) == simdjson::SUCCESS;
+}
+
+bool hasMember(const JsonValue& object, std::string_view key)
+{
+    JsonValue value;
+    return object[key].get(value) == simdjson::SUCCESS;
+}
+
+/** Reads an optional index. `index` stays -1 if there is none, false is returned if it is not in [0, count). */
+bool readOptionalIndex(const JsonValue& object, std::string_view key, size_t count, int& index)
+{
+    index = -1;
+    JsonValue member;
+    if (object[key].get(member) != simdjson::SUCCESS)
+        return true;
+    uint64_t value = 0;
+    if (member.get(value) != simdjson::SUCCESS || value >= count)
         return false;
-    const auto& accessor = root["accessors"][index];
-    if (!accessor.IsObject() || accessor.HasMember("sparse") || !accessor.HasMember("bufferView") ||
-        !accessor["bufferView"].IsInt())
-        return false;
-    const int viewIndex = accessor["bufferView"].GetInt();
-    if (!root.HasMember("bufferViews") || !root["bufferViews"].IsArray() || viewIndex < 0 ||
-        viewIndex >= static_cast<int>(root["bufferViews"].Size()))
-        return false;
-    const auto& view = root["bufferViews"][viewIndex];
-    if (!view.IsObject() || !view.HasMember("buffer") || !view["buffer"].IsInt())
-        return false;
-    const size_t viewOffset =
-        view.HasMember("byteOffset") && view["byteOffset"].IsUint64() ? view["byteOffset"].GetUint64() : 0;
-    if (!view.HasMember("byteLength") || !view["byteLength"].IsUint64())
-        return false;
-    const size_t viewSize = view["byteLength"].GetUint64();
-    const int bufferIndex = view["buffer"].GetInt();
-    if (bufferIndex < 0 || bufferIndex >= static_cast<int>(buffers.size()) || viewOffset > buffers[bufferIndex].size ||
-        viewSize > buffers[bufferIndex].size - viewOffset)
-        return false;
-    if (!accessor.HasMember("count") || !accessor["count"].IsUint64() || !accessor.HasMember("componentType") ||
-        !accessor["componentType"].IsInt() || !accessor.HasMember("type") || !accessor["type"].IsString())
-        return false;
-    const size_t accessorOffset =
-        accessor.HasMember("byteOffset") && accessor["byteOffset"].IsUint64() ? accessor["byteOffset"].GetUint64() : 0;
-    result.count = accessor["count"].GetUint64();
-    if (result.count == 0)
-        return false;
-    result.componentType = accessor["componentType"].GetInt();
-    result.components    = componentCount(accessor["type"].GetString());
-    result.normalized =
-        accessor.HasMember("normalized") && accessor["normalized"].IsBool() && accessor["normalized"].GetBool();
-    const size_t elementSize = componentSize(result.componentType) * result.components;
-    if (view.HasMember("byteStride") && !view["byteStride"].IsUint64())
-        return false;
-    result.stride = view.HasMember("byteStride") ? view["byteStride"].GetUint64() : elementSize;
-    if (result.components <= 0 || elementSize == 0 || result.stride < elementSize || accessorOffset > viewSize ||
-        elementSize > viewSize - accessorOffset)
-        return false;
-    if ((result.count - 1) > (viewSize - accessorOffset - elementSize) / result.stride)
-        return false;
-    result.data = buffers[bufferIndex].data + viewOffset + accessorOffset;
+    index = static_cast<int>(value);
     return true;
 }
 
-bool getBufferView(const rapidjson::Value& root,
-                   const std::vector<BufferView>& buffers,
-                   int index,
-                   const uint8_t*& data,
-                   size_t& size)
+/** Reads an optional array with exactly `count` finite numbers. */
+bool readOptionalFloats(const JsonValue& object,
+                        std::string_view key,
+                        float* values,
+                        size_t count,
+                        bool* found = nullptr)
 {
-    if (!root.HasMember("bufferViews") || !root["bufferViews"].IsArray() || index < 0 ||
-        index >= static_cast<int>(root["bufferViews"].Size()))
+    if (found)
+        *found = false;
+    JsonValue member;
+    if (object[key].get(member) != simdjson::SUCCESS)
+        return true;
+    JsonArray array;
+    if (member.get(array) != simdjson::SUCCESS || array.size() != count)
         return false;
-    const auto& view = root["bufferViews"][index];
-    if (!view.IsObject() || !view.HasMember("buffer") || !view["buffer"].IsInt() || !view.HasMember("byteLength") ||
-        !view["byteLength"].IsUint64())
-        return false;
-    const int bufferIndex = view["buffer"].GetInt();
-    const size_t viewOffset =
-        view.HasMember("byteOffset") && view["byteOffset"].IsUint64() ? view["byteOffset"].GetUint64() : 0;
-    size = view["byteLength"].GetUint64();
-    if (bufferIndex < 0 || bufferIndex >= static_cast<int>(buffers.size()) || viewOffset > buffers[bufferIndex].size ||
-        size > buffers[bufferIndex].size - viewOffset)
-        return false;
-    data = buffers[bufferIndex].data + viewOffset;
-    return true;
-}
-
-bool readMatrixAccessor(const Accessor& accessor, size_t index, Mat4& matrix)
-{
-    if (accessor.componentType != 5126 || accessor.components != 16 || index >= accessor.count)
-        return false;
-    const auto* values = accessor.data + index * accessor.stride;
-    for (int component = 0; component < 16; ++component)
-        matrix.m[component] = readComponent(values + component * sizeof(float), 5126, false);
-    return true;
-}
-
-bool readBuffers(const rapidjson::Document& document,
-                 std::string_view path,
-                 const uint8_t* glbBin,
-                 size_t glbBinSize,
-                 std::vector<std::vector<uint8_t>>& owned,
-                 std::vector<BufferView>& buffers)
-{
-    if (!document.HasMember("buffers") || !document["buffers"].IsArray())
-        return false;
-    const auto directory = FileUtils::getPathDirName(path);
-    size_t bufferIndex   = 0;
-    for (const auto& buffer : document["buffers"].GetArray())
+    for (const JsonValue item : array)
     {
-        if (!buffer.IsObject() || !buffer.HasMember("byteLength") || !buffer["byteLength"].IsUint64())
+        double value = 0.0;
+        if (item.get(value) != simdjson::SUCCESS)
             return false;
-        const size_t declaredSize = buffer["byteLength"].GetUint64();
-        std::vector<uint8_t> data;
-        if (buffer.HasMember("uri") && buffer["uri"].IsString())
+        *values = static_cast<float>(value);
+        if (!std::isfinite(*values++))
+            return false;
+    }
+    if (found)
+        *found = true;
+    return true;
+}
+
+/** The mesh shaders always read a texture. An empty file name is a white one, so the mesh is still visible. */
+void addMissingTexture(NMaterialData& material)
+{
+    if (material.getTextureData(NTextureData::Usage::Diffuse))
+        return;
+    NTextureData texture;
+    texture.type          = NTextureData::Usage::Diffuse;
+    texture.wrapS         = rhi::SamplerAddressMode::REPEAT;
+    texture.wrapT         = rhi::SamplerAddressMode::REPEAT;
+    texture.straightAlpha = true;
+    material.textures.emplace_back(std::move(texture));
+}
+
+/** The factors of glTF are linear, but the built-in shaders calculate with sRGB values. */
+float linearToSrgb(float value)
+{
+    value = std::clamp(value, 0.0f, 1.0f);
+    return value <= 0.0031308f ? value * 12.92f : 1.055f * std::pow(value, 1.0f / 2.4f) - 0.055f;
+}
+
+/** A parsed glTF file. The arrays are copied out of the document, because simdjson has no random access to them. */
+/** Calculates TANGENT and BINORMAL. They are behind POSITION and NORMAL, TEXCOORD0 is behind them. */
+void addTangents(MeshData& mesh, const IndexArray& indexArray)
+{
+    constexpr int NORMAL = 3, TANGENT = 6, BINORMAL = 9, TEXCOORD = 12;
+    const bool use32Bit = indexArray.format() == rhi::IndexFormat::U_INT;
+    auto getVertex      = [&](size_t index) {
+        const size_t vertex = use32Bit ? reinterpret_cast<const uint32_t*>(indexArray.data())[index]
+                                            : reinterpret_cast<const uint16_t*>(indexArray.data())[index];
+        return &mesh.vertex[vertex * mesh.vertexSizeInFloat];
+    };
+    auto add = [](float* target, const Vec3& value) {
+        target[0] += value.x;
+        target[1] += value.y;
+        target[2] += value.z;
+    };
+    const size_t count = indexArray.size_bytes() / (use32Bit ? sizeof(uint32_t) : sizeof(uint16_t));
+    for (size_t index = 0; index + 2 < count; index += 3)
+    {
+        float* corners[] = {getVertex(index), getVertex(index + 1), getVertex(index + 2)};
+        const Vec3 origin(corners[0]);
+        const Vec3 edge1 = Vec3(corners[1]) - origin;
+        const Vec3 edge2 = Vec3(corners[2]) - origin;
+        const float u1   = corners[1][TEXCOORD] - corners[0][TEXCOORD];
+        const float v1   = corners[1][TEXCOORD + 1] - corners[0][TEXCOORD + 1];
+        const float u2   = corners[2][TEXCOORD] - corners[0][TEXCOORD];
+        const float v2   = corners[2][TEXCOORD + 1] - corners[0][TEXCOORD + 1];
+        // Only the sign of the area is used, so big triangles count more than small ones.
+        const float area = u1 * v2 - u2 * v1;
+        if (area == 0.0f)
+            continue;
+        const float sign    = area < 0.0f ? -1.0f : 1.0f;
+        const Vec3 tangent  = (edge1 * v2 - edge2 * v1) * sign;
+        const Vec3 binormal = (edge2 * u1 - edge1 * u2) * sign;
+        for (float* corner : corners)
         {
-            const std::string_view uri = buffer["uri"].GetString();
-            if (uri.starts_with("data:"))
-            {
-                if (!decodeDataUri(uri, data))
-                    return false;
-            }
-            else
-            {
-                const auto fileData = FileUtils::getInstance()->getDataFromFile(directory + "/" + std::string(uri));
-                if (!fileData.getBytes() || fileData.getSize() == 0)
-                    return false;
-                data.assign(fileData.getBytes(), fileData.getBytes() + fileData.getSize());
-            }
+            add(corner + TANGENT, tangent);
+            add(corner + BINORMAL, binormal);
         }
-        else if (glbBin && bufferIndex == 0)
+    }
+    for (size_t offset = 0; offset < mesh.vertex.size(); offset += mesh.vertexSizeInFloat)
+    {
+        float* vertex = &mesh.vertex[offset];
+        const Vec3 normal(vertex + NORMAL);
+        Vec3 tangent(vertex + TANGENT);
+        Vec3 binormal(vertex + BINORMAL);
+        tangent = tangent - normal * Vec3::dot(normal, tangent);
+        if (tangent.lengthSquared() < 1e-20f)
         {
-            if (declaredSize > glbBinSize)
-                return false;
-            data.assign(glbBin, glbBin + declaredSize);
+            // There are no usable texture coordinates, any direction is as good as another.
+            Vec3::cross(normal, std::abs(normal.x) < 0.9f ? Vec3::xAxis : Vec3::yAxis, &tangent);
         }
-        else
-            return false;
-        if (data.size() < declaredSize)
-            return false;
-        data.resize(declaredSize);
-        owned.emplace_back(std::move(data));
-        buffers.push_back({owned.back().data(), owned.back().size()});
-        ++bufferIndex;
+        tangent.normalize();
+        Vec3 direction;
+        Vec3::cross(normal, tangent, &direction);
+        if (Vec3::dot(direction, binormal) < 0.0f)
+            direction.scale(-1.0f);
+        memcpy(vertex + TANGENT, &tangent.x, 3 * sizeof(float));
+        memcpy(vertex + BINORMAL, &direction.x, 3 * sizeof(float));
+    }
+}
+
+class GltfAsset
+{
+public:
+    explicit GltfAsset(std::string_view path) : _path(path) {}
+
+    bool open();
+    bool readNodes();
+    bool readSkins();
+    bool readMaterials(MaterialDatas& materials);
+    bool readMeshes(MeshDatas& meshes);
+    bool buildNodes(MeshDatas& meshes, NodeDatas& result);
+    bool readAnimation(Animation3DData& animation, std::string_view animationName);
+
+private:
+    template <typename... Args>
+    bool fail(fmt::format_string<Args...> format, Args&&... args) const
+    {
+        AXLOGE("glTF: can't load {}: {}", _path, fmt::format(format, std::forward<Args>(args)...));
+        return false;
+    }
+
+    bool checkExtensions() const;
+    bool readList(std::string_view key, std::vector<JsonValue>& list) const;
+    bool readBuffers();
+    bool readUri(std::string_view uri, std::vector<uint8_t>& output) const;
+    bool getBufferView(int index, BufferView& result, uint64_t* stride = nullptr) const;
+    bool getAccessor(int index, Accessor& result) const;
+    bool getAttribute(const JsonValue& attributes, std::string_view name, Accessor& result, bool& found) const;
+    bool readTexture(const JsonValue& textureInfo, NTextureData::Usage usage, NMaterialData& material) const;
+    bool readPrimitive(const JsonValue& source, MeshDatas& meshes, GltfPrimitive& result) const;
+    bool checkHierarchy(int node, int depth, std::vector<uint8_t>& visited) const;
+    bool readSceneRoots(std::vector<int>& roots) const;
+    bool addModels(int node, bool skinned, NodeData* target) const;
+    bool addMeshParts(int node, NodeData* target) const;
+    bool addSkinnedMesh(int node, NodeDatas& result) const;
+    bool addSceneNode(int node, NodeDatas& result, std::vector<NodeData*>& siblings) const;
+    bool addBone(int node, bool visible, NodeDatas& result, std::vector<NodeData*>& siblings) const;
+    bool addMergedMesh(const std::vector<int>& roots, MeshDatas& meshes, NodeDatas& result, bool& merged) const;
+
+    std::string _path;
+    simdjson::dom::parser _parser;
+    JsonValue _root;
+    Data _file;
+    BufferView _glbChunk;
+
+    std::vector<std::vector<uint8_t>> _ownedBuffers;
+    std::vector<BufferView> _buffers;
+    std::vector<JsonValue> _bufferViews;
+    std::vector<JsonValue> _accessors;
+    std::vector<JsonValue> _animations;
+
+    std::vector<GltfNode> _nodes;
+    std::vector<GltfSkin> _skins;
+    std::vector<std::vector<GltfPrimitive>> _meshes;
+    std::vector<bool> _isBone;
+};
+
+bool GltfAsset::readList(std::string_view key, std::vector<JsonValue>& list) const
+{
+    list.clear();
+    JsonValue member;
+    if (_root[key].get(member) != simdjson::SUCCESS)
+        return true;
+    JsonArray array;
+    if (member.get(array) != simdjson::SUCCESS)
+        return fail("\"{}\" is not an array", key);
+    list.reserve(array.size());
+    for (const JsonValue item : array)
+    {
+        if (!item.is_object())
+            return fail("\"{}\" contains an entry which is not an object", key);
+        list.emplace_back(item);
     }
     return true;
 }
 
-bool readDocument(std::string_view path, rapidjson::Document& document, std::vector<uint8_t>& bin)
+bool GltfAsset::open()
 {
-    const auto data = FileUtils::getInstance()->getDataFromFile(path);
-    if (!data.getBytes() || data.getSize() == 0)
-        return false;
-    if (data.getSize() >= 12 && std::memcmp(data.getBytes(), "glTF", 4) == 0)
+    _file = FileUtils::getInstance()->getDataFromFile(_path);
+    if (_file.isNull())
+        return fail("the file can't be read");
+
+    const auto* bytes         = _file.getBytes();
+    const auto fileSize       = static_cast<uint64_t>(_file.getSize());
+    std::string_view json     = {reinterpret_cast<const char*>(bytes), static_cast<size_t>(fileSize)};
+    constexpr auto headerSize = 12u;
+    if (fileSize >= headerSize && memcmp(bytes, "glTF", 4) == 0)
     {
-        const auto* bytes      = data.getBytes();
         const uint32_t version = readUint32(bytes + 4);
-        const uint32_t length  = readUint32(bytes + 8);
-        if (version != 2 || length > data.getSize() || length < 12)
-            return false;
-        size_t offset = 12;
-        std::string json;
-        while (offset + 8 <= data.getSize() && offset < length)
+        const uint64_t length  = readUint32(bytes + 8);
+        if (version != 2)
+            return fail("GLB version {} is not supported", version);
+        if (length > fileSize || length < headerSize)
+            return fail("the GLB file is truncated");
+        json            = {};
+        uint64_t offset = headerSize;
+        while (offset + 8 <= length)
         {
-            const uint32_t chunkLength = readUint32(bytes + offset);
+            const uint64_t chunkLength = readUint32(bytes + offset);
             const uint32_t chunkType   = readUint32(bytes + offset + 4);
             offset += 8;
-            if (offset + chunkLength > length)
-                return false;
-            if (chunkType == 0x4e4f534a)
-                json.assign(reinterpret_cast<const char*>(bytes + offset), chunkLength);
-            if (chunkType == 0x004e4942)
-                bin.assign(bytes + offset, bytes + offset + chunkLength);
+            if (chunkLength > length - offset)
+                return fail("the GLB file is truncated");
+            if (chunkType == 0x4e4f534a && json.empty())
+                json = {reinterpret_cast<const char*>(bytes + offset), static_cast<size_t>(chunkLength)};
+            else if (chunkType == 0x004e4942 && !_glbChunk.data)
+                _glbChunk = {bytes + offset, chunkLength};
             offset += chunkLength;
         }
-        if (json.empty())
-            return false;
-        document.Parse(json.data(), json.size());
     }
-    else
-        document.Parse(reinterpret_cast<const char*>(data.getBytes()), data.getSize());
-    return !document.HasParseError() && document.IsObject();
+    else if (json.starts_with("\xEF\xBB\xBF"))
+        json.remove_prefix(3);
+
+    if (json.empty())
+        return fail("there is no JSON content");
+    if (const auto error = _parser.parse(json.data(), json.size()).get(_root); error != simdjson::SUCCESS)
+        return fail("invalid JSON: {}", simdjson::error_message(error));
+    if (!_root.is_object())
+        return fail("the JSON root is not an object");
+
+    JsonValue asset;
+    std::string_view version;
+    if (!readRequired(_root, "asset", asset) || !readRequired(asset, "version", version))
+        return fail("\"asset.version\" is missing");
+    if (!version.starts_with("2."))
+        return fail("glTF version {} is not supported", version);
+
+    return checkExtensions() && readList("bufferViews", _bufferViews) && readList("accessors", _accessors) &&
+           readList("animations", _animations) && readBuffers();
 }
 
-Mat4 readNodeTransform(const rapidjson::Value& node)
+bool GltfAsset::checkExtensions() const
 {
-    if (node.HasMember("matrix") && node["matrix"].IsArray() && node["matrix"].Size() == 16)
+    JsonArray required;
+    if (_root["extensionsRequired"].get(required) != simdjson::SUCCESS)
+        return true;
+    for (const JsonValue item : required)
     {
-        float matrix[16];
-        for (rapidjson::SizeType index = 0; index < 16; ++index)
+        std::string_view name;
+        if (item.get(name) != simdjson::SUCCESS)
+            return fail("\"extensionsRequired\" contains an entry which is not a string");
+        // The accessors of quantized meshes are converted to floats like all others.
+        if (name == "KHR_mesh_quantization")
+            continue;
+        // These only change the look, the model itself can be loaded.
+        if (name.starts_with("KHR_materials_"))
         {
-            if (!node["matrix"][index].IsNumber())
-            {
-                Mat4 identity;
-                identity.setIdentity();
-                return identity;
-            }
-            matrix[index] = node["matrix"][index].GetFloat();
+            AXLOGW("glTF: {}: the extension {} is not supported, the materials may look different", _path, name);
+            continue;
         }
-        return Mat4(matrix);
+        return fail("the required extension {} is not supported", name);
     }
-
-    Vec3 translation;
-    Vec3 scale(1.0f, 1.0f, 1.0f);
-    Quat rotation;
-    if (node.HasMember("translation") && node["translation"].IsArray() && node["translation"].Size() == 3 &&
-        node["translation"][0].IsNumber() && node["translation"][1].IsNumber() && node["translation"][2].IsNumber())
-        translation.set(node["translation"][0].GetFloat(), node["translation"][1].GetFloat(),
-                        node["translation"][2].GetFloat());
-    if (node.HasMember("scale") && node["scale"].IsArray() && node["scale"].Size() == 3 &&
-        node["scale"][0].IsNumber() && node["scale"][1].IsNumber() && node["scale"][2].IsNumber())
-        scale.set(node["scale"][0].GetFloat(), node["scale"][1].GetFloat(), node["scale"][2].GetFloat());
-    if (node.HasMember("rotation") && node["rotation"].IsArray() && node["rotation"].Size() == 4 &&
-        node["rotation"][0].IsNumber() && node["rotation"][1].IsNumber() && node["rotation"][2].IsNumber() &&
-        node["rotation"][3].IsNumber())
-        rotation.set(node["rotation"][0].GetFloat(), node["rotation"][1].GetFloat(), node["rotation"][2].GetFloat(),
-                     node["rotation"][3].GetFloat());
-
-    Mat4 translationMatrix;
-    Mat4 rotationMatrix;
-    Mat4 scaleMatrix;
-    Mat4::createTranslation(translation, &translationMatrix);
-    Mat4::createRotation(rotation, &rotationMatrix);
-    Mat4::createScale(scale, &scaleMatrix);
-    return translationMatrix * rotationMatrix * scaleMatrix;
+    return true;
 }
 
-std::vector<std::string> makeNodeNames(const rapidjson::Value& sourceNodes)
+bool GltfAsset::readUri(std::string_view uri, std::vector<uint8_t>& output) const
 {
-    std::vector<std::string> names;
-    std::unordered_set<std::string> usedNames;
-    names.reserve(sourceNodes.Size());
-    for (rapidjson::SizeType index = 0; index < sourceNodes.Size(); ++index)
+    if (uri.starts_with("data:"))
+        return decodeDataUri(uri, output) || fail("invalid data URI");
+    const auto file = FileUtils::getPathDirName(_path) + "/" + percentDecode(uri);
+    const auto data = FileUtils::getInstance()->getDataFromFile(file);
+    if (data.isNull())
+        return fail("the file {} can't be read", file);
+    output.assign(data.getBytes(), data.getBytes() + data.getSize());
+    return true;
+}
+
+bool GltfAsset::readBuffers()
+{
+    std::vector<JsonValue> sources;
+    if (!readList("buffers", sources))
+        return false;
+    _ownedBuffers.reserve(sources.size());
+    for (size_t index = 0; index < sources.size(); ++index)
     {
-        const auto& sourceNode = sourceNodes[index];
-        std::string name       = sourceNode.IsObject() && sourceNode.HasMember("name") && sourceNode["name"].IsString()
-                                     ? sourceNode["name"].GetString()
-                                     : "";
-        if (name.empty())
-            name = "gltf_node_" + std::to_string(index);
-        const std::string baseName = name;
-        size_t suffix              = 1;
-        while (!usedNames.emplace(name).second)
-            name = baseName + "#" + std::to_string(suffix++);
-        names.emplace_back(std::move(name));
+        uint64_t size = 0;
+        if (!readRequired(sources[index], "byteLength", size))
+            return fail("buffer {} has no valid \"byteLength\"", index);
+        BufferView buffer;
+        if (hasMember(sources[index], "uri"))
+        {
+            std::string_view uri;
+            if (!readRequired(sources[index], "uri", uri))
+                return fail("buffer {} has an invalid \"uri\"", index);
+            auto& owned = _ownedBuffers.emplace_back();
+            if (!readUri(uri, owned))
+                return false;
+            buffer = {owned.data(), owned.size()};
+        }
+        else if (index == 0 && _glbChunk.data)
+            buffer = _glbChunk;
+        else
+            return fail("buffer {} has no data", index);
+        if (buffer.size < size)
+            return fail("buffer {} is smaller than its \"byteLength\"", index);
+        buffer.size = size;
+        _buffers.emplace_back(buffer);
     }
-    return names;
+    return true;
+}
+
+bool GltfAsset::getBufferView(int index, BufferView& result, uint64_t* stride) const
+{
+    const auto& view = _bufferViews[index];
+    uint64_t offset  = 0;
+    uint64_t size    = 0;
+    int buffer       = -1;
+    if (!readOptionalIndex(view, "buffer", _buffers.size(), buffer) || buffer < 0 ||
+        !readOptional(view, "byteOffset", offset) || !readRequired(view, "byteLength", size) ||
+        (stride && !readOptional(view, "byteStride", *stride)) || offset > _buffers[buffer].size ||
+        size > _buffers[buffer].size - offset)
+        return fail("bufferView {} is invalid", index);
+    result = {_buffers[buffer].data + offset, size};
+    return true;
+}
+
+bool GltfAsset::getAccessor(int index, Accessor& result) const
+{
+    const auto& source = _accessors[index];
+    if (hasMember(source, "sparse"))
+        return fail("accessor {} is sparse, which is not supported", index);
+    int viewIndex = -1;
+    if (!readOptionalIndex(source, "bufferView", _bufferViews.size(), viewIndex) || viewIndex < 0)
+        return fail("accessor {} has no valid \"bufferView\"", index);
+
+    BufferView view;
+    uint64_t stride        = 0;
+    uint64_t offset        = 0;
+    uint64_t componentType = 0;
+    std::string_view type;
+    if (!getBufferView(viewIndex, view, &stride))
+        return false;
+    if (!readOptional(source, "byteOffset", offset) || !readRequired(source, "count", result.count) ||
+        !readRequired(source, "componentType", componentType) || !readRequired(source, "type", type) ||
+        !readOptional(source, "normalized", result.normalized))
+        return fail("accessor {} is invalid", index);
+
+    result.componentType       = componentType <= COMPONENT_FLOAT ? static_cast<int>(componentType) : 0;
+    result.components          = componentCount(type);
+    const uint64_t elementSize = static_cast<uint64_t>(componentSize(result.componentType) * result.components);
+    result.stride              = stride ? stride : elementSize;
+    if (elementSize == 0 || result.count == 0 || result.stride < elementSize || offset > view.size ||
+        elementSize > view.size - offset || (result.count - 1) > (view.size - offset - elementSize) / result.stride)
+        return fail("accessor {} is invalid or exceeds its bufferView", index);
+    result.data = view.data + offset;
+    return true;
+}
+
+bool GltfAsset::readNodes()
+{
+    std::vector<JsonValue> sources;
+    std::vector<JsonValue> meshes;
+    std::vector<JsonValue> skins;
+    if (!readList("nodes", sources) || !readList("meshes", meshes) || !readList("skins", skins))
+        return false;
+
+    std::unordered_set<std::string> usedNames;
+    _nodes.resize(sources.size());
+    for (size_t index = 0; index < sources.size(); ++index)
+    {
+        const auto& source = sources[index];
+        auto& node         = _nodes[index];
+
+        // Nodes, bones and animation curves are matched by name, so every name must be unique.
+        std::string_view name;
+        if (source["name"].get(name) != simdjson::SUCCESS || name.empty())
+            node.name = "gltf_node_" + std::to_string(index);
+        else
+            node.name = name;
+        const std::string baseName = node.name;
+        for (int suffix = 1; !usedNames.emplace(node.name).second; ++suffix)
+            node.name = baseName + "#" + std::to_string(suffix);
+
+        if (!readOptionalIndex(source, "mesh", meshes.size(), node.mesh) ||
+            !readOptionalIndex(source, "skin", skins.size(), node.skin))
+            return fail("node {} has an invalid mesh or skin", index);
+
+        bool hasMatrix = false;
+        if (!readOptionalFloats(source, "matrix", node.transform.m, 16, &hasMatrix) ||
+            !readOptionalFloats(source, "translation", &node.translation.x, 3) ||
+            !readOptionalFloats(source, "rotation", &node.rotation.x, 4) ||
+            !readOptionalFloats(source, "scale", &node.scale.x, 3))
+            return fail("node {} has an invalid transform", index);
+        if (hasMatrix)
+            node.transform.decompose(&node.scale, &node.rotation, &node.translation);
+        else
+        {
+            node.rotation.normalize();
+            Mat4 rotation;
+            Mat4 scale;
+            Mat4::createTranslation(node.translation, &node.transform);
+            Mat4::createRotation(node.rotation, &rotation);
+            Mat4::createScale(node.scale, &scale);
+            node.transform = node.transform * rotation * scale;
+        }
+
+        if (!hasMember(source, "children"))
+            continue;
+        JsonArray children;
+        if (!readRequired(source, "children", children))
+            return fail("node {} has invalid children", index);
+        for (const JsonValue child : children)
+        {
+            uint64_t childIndex = 0;
+            if (child.get(childIndex) != simdjson::SUCCESS || childIndex >= sources.size())
+                return fail("node {} has invalid children", index);
+            node.children.emplace_back(static_cast<int>(childIndex));
+        }
+    }
+
+    for (size_t index = 0; index < _nodes.size(); ++index)
+        for (const int child : _nodes[index].children)
+        {
+            if (_nodes[child].parent >= 0)
+                return fail("node {} has more than one parent", child);
+            _nodes[child].parent = static_cast<int>(index);
+        }
+
+    // Every node has at most one parent, so the nodes which can't be reached from a root form a cycle.
+    std::vector<uint8_t> visited(_nodes.size(), 0);
+    for (size_t index = 0; index < _nodes.size(); ++index)
+        if (_nodes[index].parent < 0 && !checkHierarchy(static_cast<int>(index), 0, visited))
+            return fail("the nodes are nested too deeply");
+    if (std::find(visited.begin(), visited.end(), 0) != visited.end())
+        return fail("the node hierarchy contains a cycle");
+
+    _isBone.assign(_nodes.size(), false);
+    return true;
+}
+
+bool GltfAsset::checkHierarchy(int node, int depth, std::vector<uint8_t>& visited) const
+{
+    if (depth > MAX_NODE_DEPTH)
+        return false;
+    visited[node] = 1;
+    return std::all_of(_nodes[node].children.begin(), _nodes[node].children.end(),
+                       [&](int child) { return checkHierarchy(child, depth + 1, visited); });
+}
+
+bool GltfAsset::readSkins()
+{
+    std::vector<JsonValue> sources;
+    if (!readList("skins", sources))
+        return false;
+    for (size_t index = 0; index < sources.size(); ++index)
+    {
+        auto& skin = _skins.emplace_back();
+        JsonArray joints;
+        if (!readRequired(sources[index], "joints", joints))
+            return fail("skin {} has no joints", index);
+        for (const JsonValue item : joints)
+        {
+            uint64_t joint = 0;
+            if (item.get(joint) != simdjson::SUCCESS || joint >= _nodes.size())
+                return fail("skin {} has an invalid joint", index);
+            skin.joints.emplace_back(static_cast<int>(joint));
+        }
+        if (skin.joints.empty())
+            return fail("skin {} has no joints", index);
+        if (skin.joints.size() > MAX_SKIN_JOINTS)
+            return fail("skin {} has {} joints, only {} are supported", index, skin.joints.size(), MAX_SKIN_JOINTS);
+
+        skin.inverseBindPoses.resize(skin.joints.size());
+        int accessorIndex = -1;
+        if (!readOptionalIndex(sources[index], "inverseBindMatrices", _accessors.size(), accessorIndex))
+            return fail("skin {} has invalid inverse bind matrices", index);
+        if (accessorIndex >= 0)
+        {
+            Accessor matrices;
+            if (!getAccessor(accessorIndex, matrices))
+                return false;
+            if (matrices.componentType != COMPONENT_FLOAT || matrices.components != 16 ||
+                matrices.count < skin.joints.size())
+                return fail("skin {} has invalid inverse bind matrices", index);
+            for (size_t joint = 0; joint < skin.joints.size(); ++joint)
+                readElement(matrices, joint, skin.inverseBindPoses[joint].m);
+        }
+
+        // The transforms of all ancestors are needed as well, even if they are no joints.
+        for (int joint : skin.joints)
+            for (; joint >= 0 && !_isBone[joint]; joint = _nodes[joint].parent)
+                _isBone[joint] = true;
+    }
+    return true;
+}
+
+bool GltfAsset::readTexture(const JsonValue& textureInfo, NTextureData::Usage usage, NMaterialData& material) const
+{
+    std::vector<JsonValue> textures;
+    std::vector<JsonValue> images;
+    std::vector<JsonValue> samplers;
+    if (!readList("textures", textures) || !readList("images", images) || !readList("samplers", samplers))
+        return false;
+
+    int textureIndex = -1;
+    int imageIndex   = -1;
+    int samplerIndex = -1;
+    if (!readOptionalIndex(textureInfo, "index", textures.size(), textureIndex) || textureIndex < 0)
+        return fail("material {} has an invalid texture", material.id);
+    if (!readOptionalIndex(textures[textureIndex], "source", images.size(), imageIndex) ||
+        !readOptionalIndex(textures[textureIndex], "sampler", samplers.size(), samplerIndex))
+        return fail("texture {} is invalid", textureIndex);
+    if (imageIndex < 0)
+    {
+        AXLOGW("glTF: {}: texture {} has no supported image", _path, textureIndex);
+        return true;
+    }
+
+    NTextureData texture;
+    texture.straightAlpha = true;
+    // Opaque materials have to ignore alpha.
+    texture.ignoreAlpha =
+        usage == NTextureData::Usage::Normal || (!material.transparent && material.alphaCutoff <= 0.0f);
+    texture.type  = usage;
+    texture.wrapS = rhi::SamplerAddressMode::REPEAT;
+    texture.wrapT = rhi::SamplerAddressMode::REPEAT;
+    if (samplerIndex >= 0)
+    {
+        auto readWrapMode = [&](std::string_view key, rhi::SamplerAddressMode& mode) {
+            uint64_t value = 10497;
+            if (!readOptional(samplers[samplerIndex], key, value))
+                return false;
+            switch (value)
+            {
+            case 33071:
+                mode = rhi::SamplerAddressMode::CLAMP;
+                return true;
+            case 33648:
+                mode = rhi::SamplerAddressMode::MIRROR;
+                return true;
+            case 10497:
+                mode = rhi::SamplerAddressMode::REPEAT;
+                return true;
+            default:
+                return false;
+            }
+        };
+        if (!readWrapMode("wrapS", texture.wrapS) || !readWrapMode("wrapT", texture.wrapT))
+            return fail("sampler {} has an invalid wrap mode", samplerIndex);
+    }
+
+    const auto& image = images[imageIndex];
+    std::string_view uri;
+    if (!readOptional(image, "uri", uri))
+        return fail("image {} has an invalid \"uri\"", imageIndex);
+    if (!uri.empty() && !uri.starts_with("data:"))
+        texture.filename = FileUtils::getPathDirName(_path) + "/" + percentDecode(uri);
+    else
+    {
+        texture.filename = _path + "#image" + std::to_string(imageIndex);
+        if (!uri.empty())
+        {
+            std::vector<uint8_t> bytes;
+            if (!readUri(uri, bytes))
+                return false;
+            texture.imageData.copy(bytes.data(), bytes.size());
+        }
+        else
+        {
+            int viewIndex = -1;
+            BufferView view;
+            if (!readOptionalIndex(image, "bufferView", _bufferViews.size(), viewIndex) || viewIndex < 0)
+                return fail("image {} has no data", imageIndex);
+            if (!getBufferView(viewIndex, view))
+                return false;
+            texture.imageData.copy(view.data, static_cast<size_t>(view.size));
+        }
+    }
+    material.textures.emplace_back(std::move(texture));
+    return true;
+}
+
+bool GltfAsset::readMaterials(MaterialDatas& materials)
+{
+    std::vector<JsonValue> sources;
+    if (!readList("materials", sources))
+        return false;
+    for (size_t index = 0; index < sources.size(); ++index)
+    {
+        NMaterialData material;
+        material.id                = std::to_string(index);
+        std::string_view alphaMode = "OPAQUE";
+        double alphaCutoff         = 0.5;
+        if (!readOptional(sources[index], "alphaMode", alphaMode) ||
+            (alphaMode != "OPAQUE" && alphaMode != "MASK" && alphaMode != "BLEND"))
+            return fail("material {} has an invalid \"alphaMode\"", index);
+        if (!readOptional(sources[index], "alphaCutoff", alphaCutoff) || !(alphaCutoff >= 0.0))
+            return fail("material {} has an invalid \"alphaCutoff\"", index);
+        if (!readOptional(sources[index], "doubleSided", material.doubleSided))
+            return fail("material {} has an invalid \"doubleSided\"", index);
+
+        JsonValue pbr;
+        JsonValue texture;
+        std::array<float, 4> color{1.0f, 1.0f, 1.0f, 1.0f};
+        if (sources[index]["pbrMetallicRoughness"].get(pbr) == simdjson::SUCCESS &&
+            !readOptionalFloats(pbr, "baseColorFactor", color.data(), color.size()))
+            return fail("material {} has an invalid \"baseColorFactor\"", index);
+        material.baseColor.set(linearToSrgb(color[0]), linearToSrgb(color[1]), linearToSrgb(color[2]), 1.0f);
+        const float alpha = std::clamp(color[3], 0.0f, 1.0f);
+        if (alphaMode == "BLEND")
+        {
+            material.transparent = true;
+            material.baseColor.w = alpha;
+        }
+        else if (alphaMode == "MASK")
+        {
+            // The shader compares only the alpha of the texture. 2 hides everything.
+            material.alphaCutoff = alpha > 0.0f ? static_cast<float>(std::min(alphaCutoff / alpha, 2.0)) : 2.0f;
+            if (alphaCutoff <= 0.0)
+                material.alphaCutoff = 0.0f;
+        }
+
+        if (sources[index]["pbrMetallicRoughness"].get(pbr) == simdjson::SUCCESS &&
+            pbr["baseColorTexture"].get(texture) == simdjson::SUCCESS &&
+            !readTexture(texture, NTextureData::Usage::Diffuse, material))
+            return false;
+        if (sources[index]["normalTexture"].get(texture) == simdjson::SUCCESS &&
+            !readTexture(texture, NTextureData::Usage::Normal, material))
+            return false;
+        addMissingTexture(material);
+        materials.materials.emplace_back(std::move(material));
+    }
+
+    NMaterialData defaultMaterial;
+    defaultMaterial.id = DEFAULT_MATERIAL_ID;
+    addMissingTexture(defaultMaterial);
+    materials.materials.emplace_back(std::move(defaultMaterial));
+    return true;
+}
+
+bool GltfAsset::getAttribute(const JsonValue& attributes, std::string_view name, Accessor& result, bool& found) const
+{
+    int index = -1;
+    if (!readOptionalIndex(attributes, name, _accessors.size(), index))
+        return fail("the attribute {} has no valid accessor", name);
+    found = index >= 0;
+    return !found || getAccessor(index, result);
+}
+
+bool GltfAsset::readPrimitive(const JsonValue& source, MeshDatas& meshes, GltfPrimitive& result) const
+{
+    JsonValue attributes;
+    if (!readRequired(source, "attributes", attributes))
+        return fail("a primitive has no attributes");
+
+    Accessor position, normal, tangent, texCoord, joints, weights, indices;
+    bool hasPosition = false, hasNormal = false, hasTangent = false, hasTexCoord = false, hasJoints = false,
+         hasWeights = false;
+    if (!getAttribute(attributes, "POSITION", position, hasPosition) ||
+        !getAttribute(attributes, "NORMAL", normal, hasNormal) ||
+        !getAttribute(attributes, "TANGENT", tangent, hasTangent) ||
+        !getAttribute(attributes, "TEXCOORD_0", texCoord, hasTexCoord) ||
+        !getAttribute(attributes, "JOINTS_0", joints, hasJoints) ||
+        !getAttribute(attributes, "WEIGHTS_0", weights, hasWeights))
+        return false;
+    if (!hasPosition || position.components != 3)
+        return fail("a primitive has no valid POSITION attribute");
+    if (hasNormal && (normal.components != 3 || normal.count != position.count))
+        return fail("a primitive has an invalid NORMAL attribute");
+    if (hasTangent && (tangent.components != 4 || tangent.count != position.count))
+        return fail("a primitive has an invalid TANGENT attribute");
+    if (hasTexCoord && (texCoord.components != 2 || texCoord.count != position.count))
+        return fail("a primitive has an invalid TEXCOORD_0 attribute");
+    if (hasJoints != hasWeights || (hasJoints && (joints.components != 4 || joints.count != position.count ||
+                                                  weights.components != 4 || weights.count != position.count ||
+                                                  (joints.componentType != COMPONENT_UNSIGNED_BYTE &&
+                                                   joints.componentType != COMPONENT_UNSIGNED_SHORT))))
+        return fail("a primitive has invalid JOINTS_0 or WEIGHTS_0 attributes");
+
+    int indicesIndex  = -1;
+    int materialIndex = -1;
+    std::vector<JsonValue> materials;
+    if (!readList("materials", materials))
+        return false;
+    if (!readOptionalIndex(source, "indices", _accessors.size(), indicesIndex) ||
+        !readOptionalIndex(source, "material", materials.size(), materialIndex))
+        return fail("a primitive has invalid indices or an invalid material");
+    if (indicesIndex >= 0)
+    {
+        if (!getAccessor(indicesIndex, indices))
+            return false;
+        if (indices.components != 1 ||
+            (indices.componentType != COMPONENT_UNSIGNED_BYTE && indices.componentType != COMPONENT_UNSIGNED_SHORT &&
+             indices.componentType != COMPONENT_UNSIGNED_INT))
+            return fail("a primitive has invalid indices");
+    }
+    if (position.count > UINT32_MAX)
+        return fail("a primitive has too many vertices");
+
+    // The tangent space selects the shader with a normal map.
+    const bool hasNormalMap =
+        hasNormal && hasTexCoord && materialIndex >= 0 && hasMember(materials[materialIndex], "normalTexture");
+
+    auto mesh      = std::make_unique<MeshData>();
+    auto addAttrib = [&](MeshVertexAttribute attribute, rhi::VertexElementType type) {
+        MeshVertexAttrib value;
+        value.vertexAttrib = attribute;
+        value.type         = type;
+        mesh->attribs.emplace_back(value);
+    };
+    addAttrib(MeshVertexAttribute::POSITION, rhi::VertexElementType::FLOAT3);
+    if (hasNormal)
+        addAttrib(MeshVertexAttribute::NORMAL, rhi::VertexElementType::FLOAT3);
+    if (hasNormalMap)
+    {
+        addAttrib(MeshVertexAttribute::TANGENT, rhi::VertexElementType::FLOAT3);
+        addAttrib(MeshVertexAttribute::BINORMAL, rhi::VertexElementType::FLOAT3);
+    }
+    // All built-in mesh shaders need texture coordinates, even those which don't use a texture.
+    addAttrib(MeshVertexAttribute::TEXCOORD0, rhi::VertexElementType::FLOAT2);
+    if (hasJoints)
+    {
+        addAttrib(MeshVertexAttribute::BLENDINDICES, rhi::VertexElementType::FLOAT4);
+        addAttrib(MeshVertexAttribute::BLENDWEIGHT, rhi::VertexElementType::FLOAT4);
+    }
+    mesh->attribCount       = static_cast<int>(mesh->attribs.size());
+    mesh->vertexSizeInFloat = 3 + (hasNormal ? 3 : 0) + (hasNormalMap ? 6 : 0) + 2 + (hasJoints ? 8 : 0);
+    mesh->vertex.reserve(static_cast<size_t>(position.count) * mesh->vertexSizeInFloat);
+
+    for (uint64_t vertex = 0; vertex < position.count; ++vertex)
+    {
+        std::array<float, 4> values{};
+        readElement(position, vertex, values.data());
+        mesh->vertex.insert(mesh->vertex.end(), values.begin(), values.begin() + 3);
+        if (hasNormal)
+        {
+            readElement(normal, vertex, values.data());
+            mesh->vertex.insert(mesh->vertex.end(), values.begin(), values.begin() + 3);
+        }
+        if (hasNormalMap)
+        {
+            const Vec3 direction(values.data());
+            Vec3 tangentValue, binormal;
+            if (hasTangent)
+            {
+                readElement(tangent, vertex, values.data());
+                tangentValue.set(values.data());
+                Vec3::cross(direction, tangentValue, &binormal);
+                binormal.scale(values[3] < 0.0f ? -1.0f : 1.0f);
+            }
+            mesh->vertex.insert(mesh->vertex.end(),
+                                {tangentValue.x, tangentValue.y, tangentValue.z, binormal.x, binormal.y, binormal.z});
+        }
+        // The mesh shaders flip V back.
+        values = {};
+        if (hasTexCoord)
+            readElement(texCoord, vertex, values.data());
+        mesh->vertex.emplace_back(values[0]);
+        mesh->vertex.emplace_back(1.0f - values[1]);
+        if (hasJoints)
+        {
+            std::array<float, 4> jointValues{};
+            std::array<float, 4> weightValues{};
+            readElement(joints, vertex, jointValues.data());
+            readElement(weights, vertex, weightValues.data());
+            // The skinning shaders stop at the first weight of zero.
+            for (int first = 0; first < 4; ++first)
+                for (int second = first + 1; second < 4; ++second)
+                    if (weightValues[first] <= 0.0f && weightValues[second] > 0.0f)
+                    {
+                        std::swap(weightValues[first], weightValues[second]);
+                        std::swap(jointValues[first], jointValues[second]);
+                    }
+            for (int i = 0; i < 4; ++i)
+            {
+                if (weightValues[i] <= 0.0f)
+                    jointValues[i] = 0.0f;
+                result.maxJointIndex = std::max(result.maxJointIndex, static_cast<uint32_t>(jointValues[i]));
+            }
+            mesh->vertex.insert(mesh->vertex.end(), jointValues.begin(), jointValues.end());
+            mesh->vertex.insert(mesh->vertex.end(), weightValues.begin(), weightValues.end());
+        }
+    }
+
+    const uint64_t indexCount = indicesIndex >= 0 ? indices.count : position.count;
+    const bool use32Bit       = position.count > UINT16_MAX;
+    IndexArray indexArray(use32Bit ? rhi::IndexFormat::U_INT : rhi::IndexFormat::U_SHORT);
+    for (uint64_t index = 0; index < indexCount; ++index)
+    {
+        const uint32_t value = indicesIndex >= 0 ? readIndex(indices, index) : static_cast<uint32_t>(index);
+        if (value >= position.count)
+            return fail("a primitive has an index which is out of range");
+        if (use32Bit)
+            indexArray.emplace_back<uint32_t>(value);
+        else
+            indexArray.emplace_back<uint16_t>(static_cast<uint16_t>(value));
+    }
+
+    if (hasNormalMap && !hasTangent)
+        addTangents(*mesh, indexArray);
+
+    result.skinned       = hasJoints;
+    result.meshDataIndex = meshes.meshDatas.size();
+    result.meshId        = std::to_string(result.meshDataIndex);
+    result.materialId    = materialIndex >= 0 ? std::to_string(materialIndex) : std::string(DEFAULT_MATERIAL_ID);
+    mesh->numIndex       = static_cast<int>(indexCount);
+    mesh->subMeshIndices.emplace_back(std::move(indexArray));
+    mesh->subMeshIds.emplace_back(result.meshId);
+    meshes.meshDatas.emplace_back(mesh.release());
+    return true;
+}
+
+bool GltfAsset::readMeshes(MeshDatas& meshes)
+{
+    std::vector<JsonValue> sources;
+    if (!readList("meshes", sources))
+        return false;
+    for (size_t index = 0; index < sources.size(); ++index)
+    {
+        auto& primitives = _meshes.emplace_back();
+        JsonArray list;
+        if (!readRequired(sources[index], "primitives", list))
+            return fail("mesh {} has no primitives", index);
+        for (const JsonValue source : list)
+        {
+            int64_t mode = PRIMITIVE_MODE_TRIANGLES;
+            if (!readOptional(source, "mode", mode))
+                return fail("mesh {} has an invalid primitive mode", index);
+            if (mode != PRIMITIVE_MODE_TRIANGLES)
+            {
+                AXLOGW("glTF: {}: mesh {} has a primitive which is no triangle list, it is skipped", _path, index);
+                continue;
+            }
+            GltfPrimitive primitive;
+            if (!readPrimitive(source, meshes, primitive))
+                return false;
+            primitives.emplace_back(std::move(primitive));
+        }
+    }
+    return !meshes.meshDatas.empty() || fail("there is no mesh which can be displayed");
+}
+
+bool GltfAsset::readSceneRoots(std::vector<int>& roots) const
+{
+    std::vector<JsonValue> scenes;
+    if (!readList("scenes", scenes))
+        return false;
+    if (scenes.empty())
+    {
+        for (size_t index = 0; index < _nodes.size(); ++index)
+            if (_nodes[index].parent < 0)
+                roots.emplace_back(static_cast<int>(index));
+        return true;
+    }
+
+    int sceneIndex = -1;
+    if (!readOptionalIndex(_root, "scene", scenes.size(), sceneIndex))
+        return fail("the default scene is invalid");
+    const auto& scene = scenes[std::max(sceneIndex, 0)];
+    if (!hasMember(scene, "nodes"))
+        return true;
+    JsonArray nodes;
+    if (!readRequired(scene, "nodes", nodes))
+        return fail("the scene has invalid nodes");
+    for (const JsonValue item : nodes)
+    {
+        uint64_t node = 0;
+        if (item.get(node) != simdjson::SUCCESS || node >= _nodes.size() || _nodes[node].parent >= 0 ||
+            std::find(roots.begin(), roots.end(), static_cast<int>(node)) != roots.end())
+            return fail("the scene has invalid nodes");
+        roots.emplace_back(static_cast<int>(node));
+    }
+    return true;
+}
+
+/** Adds the primitives of the node's mesh to `target`. */
+bool GltfAsset::addModels(int nodeIndex, bool skinned, NodeData* target) const
+{
+    const auto& node = _nodes[nodeIndex];
+    for (const auto& primitive : _meshes[node.mesh])
+    {
+        auto* model = new ModelData();
+        target->modelNodeDatas.emplace_back(model);
+        model->subMeshId  = primitive.meshId;
+        model->materialId = primitive.materialId;
+        if (!skinned)
+            continue;
+        const auto& skin = _skins[node.skin];
+        if (!primitive.skinned || primitive.maxJointIndex >= skin.joints.size())
+            return fail("the mesh of node {} doesn't match its skin", node.name);
+        for (const int joint : skin.joints)
+            model->bones.emplace_back(_nodes[joint].name);
+        model->invBindPose = skin.inverseBindPoses;
+    }
+    return true;
+}
+
+/** Adds the mesh of a node without a skin, so that it moves with `target`. */
+bool GltfAsset::addMeshParts(int nodeIndex, NodeData* target) const
+{
+    NodeData models;
+    if (!addModels(nodeIndex, false, &models))
+        return false;
+    if (models.modelNodeDatas.size() == 1)
+        target->modelNodeDatas.swap(models.modelNodeDatas);
+    else
+    {
+        // Only one renderer can have the name of the node, so an animation could move only one of the parts.
+        for (size_t index = 0; index < models.modelNodeDatas.size(); ++index)
+        {
+            auto* part = new NodeData();
+            part->id   = _nodes[nodeIndex].name + ".primitive" + std::to_string(index);
+            part->modelNodeDatas.emplace_back(models.modelNodeDatas[index]);
+            target->children.emplace_back(part);
+        }
+        models.modelNodeDatas.clear();
+    }
+    return true;
+}
+
+/** The position of a skinned mesh depends only on its joints, so it doesn't belong to the node hierarchy. */
+bool GltfAsset::addSkinnedMesh(int nodeIndex, NodeDatas& result) const
+{
+    auto* mesh = new NodeData();
+    result.nodes.emplace_back(mesh);
+    mesh->id = _nodes[nodeIndex].name;
+    return addModels(nodeIndex, true, mesh);
+}
+
+bool GltfAsset::addSceneNode(int nodeIndex, NodeDatas& result, std::vector<NodeData*>& siblings) const
+{
+    const auto& source = _nodes[nodeIndex];
+    auto* node         = new NodeData();
+    siblings.emplace_back(node);
+    node->id        = source.name;
+    node->transform = source.transform;
+    if (source.mesh >= 0 && !(source.skin >= 0 ? addSkinnedMesh(nodeIndex, result) : addMeshParts(nodeIndex, node)))
+        return false;
+    // The ancestors of a bone are bones too, so a bone can't be a child of this node.
+    return std::all_of(source.children.begin(), source.children.end(),
+                       [&](int child) { return addSceneNode(child, result, node->children); });
+}
+
+bool GltfAsset::addBone(int nodeIndex, bool visible, NodeDatas& result, std::vector<NodeData*>& siblings) const
+{
+    const auto& source = _nodes[nodeIndex];
+    auto* bone         = new NodeData();
+    siblings.emplace_back(bone);
+    bone->id        = source.name;
+    bone->transform = source.transform;
+    if (visible && source.mesh >= 0)
+    {
+        if (source.skin >= 0)
+        {
+            if (!addSkinnedMesh(nodeIndex, result))
+                return false;
+        }
+        else
+        {
+            auto* mesh = new NodeData();
+            bone->attachedNodes.emplace_back(mesh);
+            mesh->id = source.name + ".mesh";
+            if (!addMeshParts(nodeIndex, mesh))
+                return false;
+        }
+    }
+    for (const int child : source.children)
+    {
+        if (_isBone[child])
+        {
+            if (!addBone(child, visible, result, bone->children))
+                return false;
+        }
+        else if (visible && !addSceneNode(child, result, bone->attachedNodes))
+            return false;
+    }
+    return true;
+}
+
+/**
+ * A scene which consists only of one mesh becomes one MeshRenderer like an .obj file, so setTexture(), setMaterial()
+ * and so on work on it. The transforms are applied to the vertices, because the transform of this MeshRenderer
+ * belongs to the application.
+ */
+bool GltfAsset::addMergedMesh(const std::vector<int>& roots, MeshDatas& meshes, NodeDatas& result, bool& merged) const
+{
+    merged = false;
+    if (roots.size() != 1 || !_skins.empty() || !_animations.empty())
+        return true;
+    int nodeIndex = roots[0];
+    Mat4 world    = _nodes[nodeIndex].transform;
+    while (_nodes[nodeIndex].mesh < 0 && _nodes[nodeIndex].children.size() == 1)
+    {
+        nodeIndex = _nodes[nodeIndex].children[0];
+        world     = world * _nodes[nodeIndex].transform;
+    }
+    const auto& node = _nodes[nodeIndex];
+    if (node.mesh < 0 || !node.children.empty() || _meshes[node.mesh].empty())
+        return true;
+
+    merged            = true;
+    auto* data        = new NodeData();
+    data->id          = node.name;
+    const bool mirror = world.determinant() < 0.0f;
+    Mat4 normalMatrix = world.getInversed();
+    normalMatrix.transpose();
+    result.nodes.emplace_back(data);
+    for (const auto& primitive : _meshes[node.mesh])
+    {
+        auto* mesh        = meshes.meshDatas[primitive.meshDataIndex];
+        const bool normal = mesh->attribs.size() > 1 && mesh->attribs[1].vertexAttrib == MeshVertexAttribute::NORMAL;
+        for (size_t offset = 0; offset < mesh->vertex.size(); offset += mesh->vertexSizeInFloat)
+        {
+            auto* values = &mesh->vertex[offset];
+            Vec3 position(values);
+            world.transformPoint(&position);
+            memcpy(values, &position.x, 3 * sizeof(float));
+            if (!normal)
+                continue;
+            Vec3 direction(values + 3);
+            normalMatrix.transformVector(&direction);
+            direction.normalize();
+            memcpy(values + 3, &direction.x, 3 * sizeof(float));
+            if (mesh->attribs[2].vertexAttrib != MeshVertexAttribute::TANGENT)
+                continue;
+            for (auto* value : {values + 6, values + 9})
+            {
+                Vec3 vector(value);
+                world.transformVector(&vector);
+                vector.normalize();
+                memcpy(value, &vector.x, 3 * sizeof(float));
+            }
+        }
+        if (mirror)
+        {
+            auto flip = [](auto* indices, size_t count) {
+                for (size_t index = 0; index + 2 < count; index += 3)
+                    std::swap(indices[index + 1], indices[index + 2]);
+            };
+            auto& indices = mesh->subMeshIndices[0];
+            if (indices.format() == rhi::IndexFormat::U_INT)
+                flip(reinterpret_cast<uint32_t*>(indices.data()), indices.size_bytes() / sizeof(uint32_t));
+            else
+                flip(reinterpret_cast<uint16_t*>(indices.data()), indices.size_bytes() / sizeof(uint16_t));
+        }
+    }
+    return addModels(nodeIndex, false, data);
+}
+
+bool GltfAsset::buildNodes(MeshDatas& meshes, NodeDatas& result)
+{
+    std::vector<int> roots;
+    bool merged = false;
+    if (!readSceneRoots(roots) || !addMergedMesh(roots, meshes, result, merged))
+        return false;
+    if (merged)
+        return true;
+
+    result.keepHierarchy = true;
+    for (size_t index = 0; index < _nodes.size(); ++index)
+    {
+        const bool isRoot  = _nodes[index].parent < 0;
+        const bool visible = std::find(roots.begin(), roots.end(), static_cast<int>(index)) != roots.end();
+        if (isRoot && _isBone[index] && !addBone(static_cast<int>(index), visible, result, result.skeleton))
+            return false;
+    }
+    return std::all_of(roots.begin(), roots.end(),
+                       [&](int root) { return _isBone[root] || addSceneNode(root, result, result.nodes); });
+}
+
+bool GltfAsset::readAnimation(Animation3DData& animation, std::string_view animationName)
+{
+    const JsonValue* source = nullptr;
+    for (const auto& candidate : _animations)
+    {
+        std::string_view name;
+        if (animationName.empty() || (candidate["name"].get(name) == simdjson::SUCCESS && name == animationName))
+        {
+            source = &candidate;
+            break;
+        }
+    }
+    if (!source)
+        return animationName.empty() ? fail("there is no animation")
+                                     : fail("there is no animation with the name {}", animationName);
+
+    JsonArray channels;
+    JsonArray samplerArray;
+    if (!readRequired(*source, "channels", channels) || !readRequired(*source, "samplers", samplerArray))
+        return fail("the animation has no channels or samplers");
+    std::vector<JsonValue> samplers;
+    for (const JsonValue sampler : samplerArray)
+        samplers.emplace_back(sampler);
+
+    std::vector<bool> animated(_nodes.size(), false);
+    for (const JsonValue channel : channels)
+    {
+        int samplerIndex = -1;
+        int nodeIndex    = -1;
+        JsonValue target;
+        std::string_view path;
+        if (!readOptionalIndex(channel, "sampler", samplers.size(), samplerIndex) || samplerIndex < 0 ||
+            !readRequired(channel, "target", target) || !readRequired(target, "path", path) ||
+            !readOptionalIndex(target, "node", _nodes.size(), nodeIndex))
+            return fail("the animation has an invalid channel");
+        if (nodeIndex < 0)
+            continue;  // Only extensions can define what is animated here.
+        const bool isTranslation = path == "translation";
+        const bool isRotation    = path == "rotation";
+        const bool isScale       = path == "scale";
+        if (!isTranslation && !isRotation && !isScale)
+        {
+            AXLOGW("glTF: {}: the animation of \"{}\" is not supported, it is skipped", _path, path);
+            continue;
+        }
+
+        std::string_view interpolation = "LINEAR";
+        int inputIndex                 = -1;
+        int outputIndex                = -1;
+        if (!readOptional(samplers[samplerIndex], "interpolation", interpolation) ||
+            !readOptionalIndex(samplers[samplerIndex], "input", _accessors.size(), inputIndex) || inputIndex < 0 ||
+            !readOptionalIndex(samplers[samplerIndex], "output", _accessors.size(), outputIndex) || outputIndex < 0)
+            return fail("animation sampler {} is invalid", samplerIndex);
+        const bool isStep = interpolation == "STEP";
+        if (!isStep && interpolation != "LINEAR")
+            return fail("the animation interpolation {} is not supported", interpolation);
+
+        Accessor input;
+        Accessor output;
+        if (!getAccessor(inputIndex, input) || !getAccessor(outputIndex, output))
+            return false;
+        const bool validOutput = output.componentType == COMPONENT_FLOAT ||
+                                 (isRotation && output.normalized && output.componentType != COMPONENT_UNSIGNED_INT);
+        if (input.componentType != COMPONENT_FLOAT || input.components != 1 || !validOutput ||
+            output.components != (isRotation ? 4 : 3) || input.count != output.count)
+            return fail("animation sampler {} is invalid", samplerIndex);
+
+        const auto& name    = _nodes[nodeIndex].name;
+        animated[nodeIndex] = true;
+        float previousTime  = -1.0f;
+        Quat previousRotation;
+        for (uint64_t key = 0; key < input.count; ++key)
+        {
+            float time = 0.0f;
+            std::array<float, 4> values{};
+            readElement(input, key, &time);
+            readElement(output, key, values.data());
+            if (!std::isfinite(time) || time < 0.0f || time <= previousTime || !isFinite(values.data(), 4))
+                return fail("animation sampler {} has invalid keys", samplerIndex);
+            previousTime         = time;
+            animation._totalTime = std::max(animation._totalTime, time);
+            if (isRotation)
+            {
+                Quat rotation(values.data());
+                rotation.normalize();
+                // Both signs are the same rotation, use the one which is the shorter way.
+                if (key > 0 && rotation.x * previousRotation.x + rotation.y * previousRotation.y +
+                                       rotation.z * previousRotation.z + rotation.w * previousRotation.w <
+                                   0.0f)
+                    rotation.set(-rotation.x, -rotation.y, -rotation.z, -rotation.w);
+                previousRotation = rotation;
+                animation._rotationKeys[name].emplace_back(time, rotation);
+            }
+            else
+                (isTranslation ? animation._translationKeys : animation._scaleKeys)[name].emplace_back(
+                    time, Vec3(values.data()));
+        }
+        if (isStep)
+            (isTranslation ? animation._translationStep
+             : isRotation  ? animation._rotationStep
+                           : animation._scaleStep)[name] = true;
+    }
+
+    if (std::find(animated.begin(), animated.end(), true) == animated.end())
+        return fail("the animation has no supported channel");
+
+    // A pose with a single key still needs a duration.
+    if (animation._totalTime <= 0.0f)
+        animation._totalTime = 1.0f / 60.0f;
+
+    // Bones need a complete transform, so the channels which are not animated keep the rest pose.
+    for (size_t index = 0; index < _nodes.size(); ++index)
+    {
+        if (!animated[index])
+            continue;
+        const auto& node = _nodes[index];
+        if (auto& keys = animation._translationKeys[node.name]; keys.empty())
+            keys.emplace_back(0.0f, node.translation);
+        if (auto& keys = animation._rotationKeys[node.name]; keys.empty())
+            keys.emplace_back(0.0f, node.rotation);
+        if (auto& keys = animation._scaleKeys[node.name]; keys.empty())
+            keys.emplace_back(0.0f, node.scale);
+    }
+
+    auto normalizeTimes = [&](auto& curves) {
+        for (auto& curve : curves)
+            for (auto& key : curve.second)
+                key._time /= animation._totalTime;
+    };
+    normalizeTimes(animation._translationKeys);
+    normalizeTimes(animation._rotationKeys);
+    normalizeTimes(animation._scaleKeys);
+    animation._absoluteNodeTransforms = true;
+    return true;
 }
 }  // namespace
 
 bool load(MeshDatas& meshes, MaterialDatas& materials, NodeDatas& nodes, std::string_view path)
 {
-    rapidjson::Document document;
-    std::vector<uint8_t> glbBin;
-    if (!readDocument(path, document, glbBin))
-        return false;
-    std::vector<std::vector<uint8_t>> owned;
-    std::vector<BufferView> buffers;
-    if (!readBuffers(document, path, glbBin.empty() ? nullptr : glbBin.data(), glbBin.size(), owned, buffers))
-        return false;
-
-    std::vector<SkinInfo> skins;
-    if (document.HasMember("skins") && document["skins"].IsArray())
-    {
-        skins.reserve(document["skins"].Size());
-        for (const auto& sourceSkin : document["skins"].GetArray())
-        {
-            if (!sourceSkin.IsObject() || !sourceSkin.HasMember("joints") || !sourceSkin["joints"].IsArray())
-                return false;
-            SkinInfo skin;
-            for (const auto& joint : sourceSkin["joints"].GetArray())
-            {
-                if (!joint.IsUint())
-                    return false;
-                skin.joints.emplace_back(static_cast<int>(joint.GetUint()));
-            }
-            if (skin.joints.empty() || skin.joints.size() > 60)
-                return false;
-            if (sourceSkin.HasMember("inverseBindMatrices"))
-            {
-                if (!sourceSkin["inverseBindMatrices"].IsInt())
-                    return false;
-                Accessor inverseBindMatrices;
-                if (!getAccessor(document, buffers, sourceSkin["inverseBindMatrices"].GetInt(), inverseBindMatrices) ||
-                    inverseBindMatrices.count != skin.joints.size())
-                    return false;
-                skin.inverseBindPoses.resize(skin.joints.size());
-                for (size_t index = 0; index < skin.joints.size(); ++index)
-                    if (!readMatrixAccessor(inverseBindMatrices, index, skin.inverseBindPoses[index]))
-                        return false;
-            }
-            else
-            {
-                skin.inverseBindPoses.resize(skin.joints.size());
-                for (auto& matrix : skin.inverseBindPoses)
-                    matrix.setIdentity();
-            }
-            skins.emplace_back(std::move(skin));
-        }
-    }
-
-    if (document.HasMember("materials") && document["materials"].IsArray())
-    {
-        for (const auto& source : document["materials"].GetArray())
-        {
-            NMaterialData material;
-            material.id = std::to_string(materials.materials.size());
-            if (source.IsObject() && source.HasMember("pbrMetallicRoughness") &&
-                source["pbrMetallicRoughness"].IsObject() &&
-                source["pbrMetallicRoughness"].HasMember("baseColorTexture") &&
-                source["pbrMetallicRoughness"]["baseColorTexture"].IsObject() &&
-                source["pbrMetallicRoughness"]["baseColorTexture"].HasMember("index") &&
-                source["pbrMetallicRoughness"]["baseColorTexture"]["index"].IsInt())
-            {
-                const int textureIndex = source["pbrMetallicRoughness"]["baseColorTexture"]["index"].GetInt();
-                if (document.HasMember("textures") && document["textures"].IsArray() && textureIndex >= 0 &&
-                    textureIndex < static_cast<int>(document["textures"].Size()))
-                {
-                    const auto& textureSource = document["textures"][textureIndex];
-                    const int imageIndex =
-                        textureSource.IsObject() && textureSource.HasMember("source") && textureSource["source"].IsInt()
-                            ? textureSource["source"].GetInt()
-                            : -1;
-                    if (document.HasMember("images") && document["images"].IsArray() && imageIndex >= 0 &&
-                        imageIndex < static_cast<int>(document["images"].Size()))
-                    {
-                        const auto& image = document["images"][imageIndex];
-                        NTextureData texture;
-                        texture.type  = NTextureData::Usage::Diffuse;
-                        texture.wrapS = rhi::SamplerAddressMode::REPEAT;
-                        texture.wrapT = rhi::SamplerAddressMode::REPEAT;
-                        if (textureSource.HasMember("sampler"))
-                        {
-                            if (!textureSource["sampler"].IsUint() || !document.HasMember("samplers") ||
-                                !document["samplers"].IsArray() ||
-                                textureSource["sampler"].GetUint() >= document["samplers"].Size())
-                                return false;
-                            const auto& sampler = document["samplers"][textureSource["sampler"].GetUint()];
-                            if (!sampler.IsObject())
-                                return false;
-                            auto readWrapMode = [&](const char* property, rhi::SamplerAddressMode& mode) {
-                                if (!sampler.HasMember(property))
-                                    return true;
-                                if (!sampler[property].IsInt())
-                                    return false;
-                                switch (sampler[property].GetInt())
-                                {
-                                case 33071:
-                                    mode = rhi::SamplerAddressMode::CLAMP;
-                                    break;
-                                case 33648:
-                                    mode = rhi::SamplerAddressMode::MIRROR;
-                                    break;
-                                case 10497:
-                                    mode = rhi::SamplerAddressMode::REPEAT;
-                                    break;
-                                default:
-                                    return false;
-                                }
-                                return true;
-                            };
-                            if (!readWrapMode("wrapS", texture.wrapS) || !readWrapMode("wrapT", texture.wrapT))
-                                return false;
-                        }
-                        texture.filename = std::string(path) + "#image" + std::to_string(imageIndex);
-                        if (image.IsObject() && image.HasMember("uri") && image["uri"].IsString())
-                        {
-                            const std::string_view uri = image["uri"].GetString();
-                            if (uri.starts_with("data:"))
-                            {
-                                std::vector<uint8_t> imageBytes;
-                                if (!decodeDataUri(uri, imageBytes))
-                                    return false;
-                                texture.imageData.copy(imageBytes.data(), imageBytes.size());
-                            }
-                            else
-                            {
-                                texture.filename = FileUtils::getPathDirName(path) + "/" + std::string(uri);
-                            }
-                        }
-                        else if (image.IsObject() && image.HasMember("bufferView") && image["bufferView"].IsInt())
-                        {
-                            const uint8_t* imageBytes = nullptr;
-                            size_t imageSize          = 0;
-                            if (!getBufferView(document, buffers, image["bufferView"].GetInt(), imageBytes, imageSize))
-                                return false;
-                            texture.imageData.copy(imageBytes, imageSize);
-                        }
-                        material.textures.emplace_back(std::move(texture));
-                    }
-                }
-            }
-            materials.materials.emplace_back(std::move(material));
-        }
-    }
-
-    if (!document.HasMember("meshes") || !document["meshes"].IsArray())
-        return false;
-    size_t meshIndex = 0;
-    std::vector<uint32_t> meshMaxJointIndex;
-    std::vector<std::vector<std::string>> primitiveIds;
-    std::vector<std::vector<std::string>> primitiveMaterials;
-    for (const auto& sourceMesh : document["meshes"].GetArray())
-    {
-        primitiveIds.emplace_back();
-        primitiveMaterials.emplace_back();
-        meshMaxJointIndex.emplace_back(0);
-        if (!sourceMesh.IsObject())
-            return false;
-        if (!sourceMesh.HasMember("primitives") || !sourceMesh["primitives"].IsArray())
-            continue;
-        for (const auto& primitive : sourceMesh["primitives"].GetArray())
-        {
-            if (!primitive.IsObject())
-                return false;
-            if (primitive.HasMember("mode") && (!primitive["mode"].IsInt() || primitive["mode"].GetInt() != 4))
-                continue;
-            if (!primitive.HasMember("attributes") || !primitive["attributes"].IsObject() ||
-                !primitive["attributes"].HasMember("POSITION") || !primitive["attributes"]["POSITION"].IsInt())
-                continue;
-            Accessor position;
-            if (!getAccessor(document, buffers, primitive["attributes"]["POSITION"].GetInt(), position))
-                return false;
-            if (position.components != 3)
-                return false;
-            Accessor normal, texcoord, joints, weights, indices;
-            const bool hasNormal = primitive["attributes"].HasMember("NORMAL") &&
-                                   primitive["attributes"]["NORMAL"].IsInt() &&
-                                   getAccessor(document, buffers, primitive["attributes"]["NORMAL"].GetInt(), normal) &&
-                                   normal.components == 3 && normal.count == position.count;
-            const bool hasTexcoord =
-                primitive["attributes"].HasMember("TEXCOORD_0") && primitive["attributes"]["TEXCOORD_0"].IsInt() &&
-                getAccessor(document, buffers, primitive["attributes"]["TEXCOORD_0"].GetInt(), texcoord) &&
-                texcoord.components == 2 && texcoord.count == position.count;
-            const bool hasJoints =
-                primitive["attributes"].HasMember("JOINTS_0") && primitive["attributes"]["JOINTS_0"].IsInt() &&
-                getAccessor(document, buffers, primitive["attributes"]["JOINTS_0"].GetInt(), joints) &&
-                joints.components == 4 && joints.count == position.count &&
-                (joints.componentType == 5121 || joints.componentType == 5123);
-            const bool hasWeights =
-                primitive["attributes"].HasMember("WEIGHTS_0") && primitive["attributes"]["WEIGHTS_0"].IsInt() &&
-                getAccessor(document, buffers, primitive["attributes"]["WEIGHTS_0"].GetInt(), weights) &&
-                weights.components == 4 && weights.count == position.count;
-            if ((primitive["attributes"].HasMember("NORMAL") && !hasNormal) ||
-                (primitive["attributes"].HasMember("TEXCOORD_0") && !hasTexcoord) ||
-                (primitive["attributes"].HasMember("JOINTS_0") && !hasJoints) ||
-                (primitive["attributes"].HasMember("WEIGHTS_0") && !hasWeights) || hasJoints != hasWeights)
-                return false;
-            const bool hasSkinAttributes = hasJoints && hasWeights;
-            bool hasIndices              = false;
-            if (primitive.HasMember("indices"))
-            {
-                if (!primitive["indices"].IsInt() ||
-                    !getAccessor(document, buffers, primitive["indices"].GetInt(), indices) ||
-                    indices.components != 1 ||
-                    (indices.componentType != 5121 && indices.componentType != 5123 && indices.componentType != 5125))
-                    return false;
-                hasIndices = true;
-            }
-            auto* mesh     = new MeshData();
-            auto addAttrib = [&](MeshVertexAttribute attribute, rhi::VertexElementType type) {
-                MeshVertexAttrib value;
-                value.vertexAttrib = attribute;
-                value.type         = type;
-                mesh->attribs.emplace_back(value);
-            };
-            addAttrib(MeshVertexAttribute::POSITION, rhi::VertexElementType::FLOAT3);
-            if (hasNormal)
-                addAttrib(MeshVertexAttribute::NORMAL, rhi::VertexElementType::FLOAT3);
-            if (hasTexcoord)
-                addAttrib(MeshVertexAttribute::TEXCOORD0, rhi::VertexElementType::FLOAT2);
-            if (hasSkinAttributes)
-            {
-                addAttrib(MeshVertexAttribute::BLENDINDICES, rhi::VertexElementType::FLOAT4);
-                addAttrib(MeshVertexAttribute::BLENDWEIGHT, rhi::VertexElementType::FLOAT4);
-            }
-            for (size_t vertex = 0; vertex < position.count; ++vertex)
-            {
-                const auto* p = position.data + vertex * position.stride;
-                for (int component = 0; component < 3; ++component)
-                    mesh->vertex.emplace_back(readComponent(p + component * componentSize(position.componentType),
-                                                            position.componentType, position.normalized));
-                if (hasNormal)
-                    for (int component = 0; component < 3; ++component)
-                        mesh->vertex.emplace_back(readComponent(
-                            normal.data + vertex * normal.stride + component * componentSize(normal.componentType),
-                            normal.componentType, normal.normalized));
-                if (hasTexcoord)
-                {
-                    mesh->vertex.emplace_back(readComponent(texcoord.data + vertex * texcoord.stride,
-                                                            texcoord.componentType, texcoord.normalized));
-                    mesh->vertex.emplace_back(1.0f - readComponent(texcoord.data + vertex * texcoord.stride +
-                                                                       componentSize(texcoord.componentType),
-                                                                   texcoord.componentType, texcoord.normalized));
-                }
-                if (hasSkinAttributes)
-                {
-                    std::array<float, 4> jointValues{};
-                    std::array<float, 4> weightValues{};
-                    for (int component = 0; component < 4; ++component)
-                    {
-                        jointValues[component] = readComponent(
-                            joints.data + vertex * joints.stride + component * componentSize(joints.componentType),
-                            joints.componentType, false);
-                        weightValues[component] = readComponent(
-                            weights.data + vertex * weights.stride + component * componentSize(weights.componentType),
-                            weights.componentType, weights.normalized);
-                    }
-                    for (int first = 0; first < 4; ++first)
-                        for (int second = first + 1; second < 4; ++second)
-                            if (weightValues[first] <= 0.0f && weightValues[second] > 0.0f)
-                            {
-                                std::swap(weightValues[first], weightValues[second]);
-                                std::swap(jointValues[first], jointValues[second]);
-                            }
-                    for (int component = 0; component < 4; ++component)
-                    {
-                        mesh->vertex.emplace_back(jointValues[component]);
-                        meshMaxJointIndex.back() =
-                            std::max(meshMaxJointIndex.back(), static_cast<uint32_t>(jointValues[component]));
-                    }
-                    for (int component = 0; component < 4; ++component)
-                        mesh->vertex.emplace_back(weightValues[component]);
-                }
-            }
-            mesh->vertexSizeInFloat = 3 + (hasNormal ? 3 : 0) + (hasTexcoord ? 2 : 0) + (hasSkinAttributes ? 8 : 0);
-            const bool use32BitIndices =
-                (hasIndices && indices.componentType == 5125) || (!hasIndices && position.count > UINT16_MAX);
-            IndexArray indexArray(use32BitIndices ? rhi::IndexFormat::U_INT : rhi::IndexFormat::U_SHORT);
-            if (hasIndices)
-            {
-                for (size_t index = 0; index < indices.count; ++index)
-                {
-                    const auto value = readIndex(indices.data + index * indices.stride, indices.componentType);
-                    if (value >= position.count)
-                    {
-                        delete mesh;
-                        return false;
-                    }
-                    if (indexArray.format() == rhi::IndexFormat::U_INT)
-                        indexArray.emplace_back<uint32_t>(value);
-                    else
-                        indexArray.emplace_back<uint16_t>(static_cast<uint16_t>(value));
-                }
-            }
-            else
-            {
-                for (uint32_t index = 0; index < position.count; ++index)
-                {
-                    if (indexArray.format() == rhi::IndexFormat::U_INT)
-                        indexArray.emplace_back<uint32_t>(index);
-                    else
-                        indexArray.emplace_back<uint16_t>(static_cast<uint16_t>(index));
-                }
-            }
-            mesh->subMeshIndices.emplace_back(std::move(indexArray));
-            mesh->subMeshIds.emplace_back(std::to_string(meshIndex));
-            meshes.meshDatas.emplace_back(mesh);
-            primitiveIds.back().emplace_back(std::to_string(meshIndex));
-            primitiveMaterials.back().emplace_back(primitive.HasMember("material") && primitive["material"].IsInt()
-                                                       ? std::to_string(primitive["material"].GetInt())
-                                                       : "__gltf_default__");
-            ++meshIndex;
-        }
-    }
-
-    if (document.HasMember("nodes") && document["nodes"].IsArray())
-    {
-        const auto& sourceNodes = document["nodes"];
-        std::vector<uint8_t> visitState(sourceNodes.Size(), 0);
-        std::vector<uint8_t> parentCount(sourceNodes.Size(), 0);
-        std::vector<size_t> graphParent(sourceNodes.Size(), sourceNodes.Size());
-        auto validateNode = [&](auto&& self, size_t nodeIndex) -> bool {
-            if (visitState[nodeIndex] == 1)
-                return false;
-            if (visitState[nodeIndex] == 2)
-                return true;
-            visitState[nodeIndex]  = 1;
-            const auto& sourceNode = sourceNodes[nodeIndex];
-            if (!sourceNode.IsObject())
-                return false;
-            if (sourceNode.HasMember("children"))
-            {
-                if (!sourceNode["children"].IsArray())
-                    return false;
-                for (const auto& child : sourceNode["children"].GetArray())
-                {
-                    if (!child.IsUint() || child.GetUint() >= sourceNodes.Size() ||
-                        ++parentCount[child.GetUint()] > 1 || graphParent[child.GetUint()] != sourceNodes.Size() ||
-                        !self(self, static_cast<size_t>(child.GetUint())))
-                        return false;
-                    graphParent[child.GetUint()] = nodeIndex;
-                }
-            }
-            visitState[nodeIndex] = 2;
-            return true;
-        };
-        for (size_t index = 0; index < sourceNodes.Size(); ++index)
-            if (!validateNode(validateNode, index))
-                return false;
-        std::vector<bool> requiredBone(sourceNodes.Size());
-        for (const auto& skin : skins)
-        {
-            for (const auto joint : skin.joints)
-            {
-                if (joint < 0 || joint >= static_cast<int>(sourceNodes.Size()) || !sourceNodes[joint].IsObject())
-                    return false;
-                for (int ancestor = joint; ancestor >= 0 && ancestor < static_cast<int>(sourceNodes.Size());)
-                {
-                    if (requiredBone[ancestor])
-                        break;
-                    requiredBone[ancestor] = true;
-                    ancestor =
-                        graphParent[ancestor] == sourceNodes.Size() ? -1 : static_cast<int>(graphParent[ancestor]);
-                }
-            }
-        }
-        const auto nodeNames = makeNodeNames(sourceNodes);
-        auto nodeName        = [&](int nodeIndex) { return nodeNames[static_cast<size_t>(nodeIndex)]; };
-        auto makeBone        = [&](auto&& self, int nodeIndex) -> NodeData* {
-            const auto& sourceNode = sourceNodes[nodeIndex];
-            auto* bone             = new NodeData();
-            bone->id               = nodeName(nodeIndex);
-            bone->transform        = readNodeTransform(sourceNode);
-            if (sourceNode.HasMember("children") && sourceNode["children"].IsArray())
-                for (const auto& child : sourceNode["children"].GetArray())
-                    if (requiredBone[child.GetUint()])
-                        bone->children.emplace_back(self(self, static_cast<int>(child.GetUint())));
-            return bone;
-        };
-        for (size_t index = 0; index < sourceNodes.Size(); ++index)
-        {
-            if (requiredBone[index] && graphParent[index] == sourceNodes.Size())
-                nodes.skeleton.emplace_back(makeBone(makeBone, static_cast<int>(index)));
-        }
-        std::vector<bool> hasParent(sourceNodes.Size());
-        for (const auto& sourceNode : sourceNodes.GetArray())
-        {
-            if (!sourceNode.IsObject())
-                return false;
-            if (!sourceNode.HasMember("children") || !sourceNode["children"].IsArray())
-                continue;
-            for (const auto& child : sourceNode["children"].GetArray())
-                if (child.IsUint() && child.GetUint() < hasParent.size())
-                    hasParent[child.GetUint()] = true;
-        }
-
-        auto addNode = [&](auto&& self, int nodeIndex, NodeData*& result) -> bool {
-            if (nodeIndex < 0 || nodeIndex >= static_cast<int>(sourceNodes.Size()))
-                return false;
-            const auto& sourceNode = sourceNodes[nodeIndex];
-            if (!sourceNode.IsObject())
-                return false;
-            auto* node      = new NodeData();
-            node->id        = nodeName(nodeIndex);
-            node->transform = readNodeTransform(sourceNode);
-            if (sourceNode.HasMember("mesh") && sourceNode["mesh"].IsUint() &&
-                sourceNode["mesh"].GetUint() < primitiveIds.size())
-            {
-                const auto meshId = sourceNode["mesh"].GetUint();
-                for (size_t primitive = 0; primitive < primitiveIds[meshId].size(); ++primitive)
-                {
-                    auto* model       = new ModelData();
-                    model->subMeshId  = primitiveIds[meshId][primitive];
-                    model->materialId = primitiveMaterials[meshId][primitive];
-                    if (sourceNode.HasMember("skin") && sourceNode["skin"].IsUint() &&
-                        sourceNode["skin"].GetUint() < skins.size())
-                    {
-                        const auto& skin = skins[sourceNode["skin"].GetUint()];
-                        if (meshId >= meshMaxJointIndex.size() || meshMaxJointIndex[meshId] >= skin.joints.size())
-                        {
-                            delete model;
-                            delete node;
-                            return false;
-                        }
-                        for (const auto joint : skin.joints)
-                            model->bones.emplace_back(nodeName(joint));
-                        model->invBindPose = skin.inverseBindPoses;
-                        node->transform.setIdentity();
-                    }
-                    node->modelNodeDatas.emplace_back(model);
-                }
-            }
-            if (sourceNode.HasMember("children") && sourceNode["children"].IsArray())
-                for (const auto& child : sourceNode["children"].GetArray())
-                {
-                    NodeData* childNode = nullptr;
-                    if (!self(self, static_cast<int>(child.GetUint()), childNode))
-                    {
-                        delete node;
-                        return false;
-                    }
-                    node->children.emplace_back(childNode);
-                }
-            result = node;
-            return true;
-        };
-
-        bool addedSceneNodes  = false;
-        bool hasSelectedScene = false;
-        if (document.HasMember("scenes") && document["scenes"].IsArray() && !document["scenes"].Empty())
-        {
-            size_t sceneIndex =
-                document.HasMember("scene") && document["scene"].IsUint() ? document["scene"].GetUint() : 0;
-            if (sceneIndex >= document["scenes"].Size() || !document["scenes"][sceneIndex].IsObject())
-                return false;
-            const auto& scene = document["scenes"][sceneIndex];
-            if (scene.HasMember("nodes") && !scene["nodes"].IsArray())
-                return false;
-            if (scene.HasMember("nodes"))
-            {
-                for (const auto& root : scene["nodes"].GetArray())
-                {
-                    if (!root.IsUint() || root.GetUint() >= sourceNodes.Size())
-                        return false;
-                    NodeData* rootNode = nullptr;
-                    if (!addNode(addNode, static_cast<int>(root.GetUint()), rootNode))
-                        return false;
-                    nodes.nodes.emplace_back(rootNode);
-                }
-            }
-            addedSceneNodes  = true;
-            hasSelectedScene = true;
-        }
-        if (!addedSceneNodes && !hasSelectedScene)
-            for (rapidjson::SizeType index = 0; index < sourceNodes.Size(); ++index)
-                if (!hasParent[index])
-                {
-                    NodeData* rootNode = nullptr;
-                    if (!addNode(addNode, static_cast<int>(index), rootNode))
-                        return false;
-                    nodes.nodes.emplace_back(rootNode);
-                }
-    }
-
-    if (nodes.nodes.empty() && !document.HasMember("scenes"))
-    {
-        for (size_t index = 0; index < meshIndex; ++index)
-        {
-            auto* node       = new NodeData();
-            node->id         = std::to_string(index);
-            auto* model      = new ModelData();
-            model->subMeshId = std::to_string(index);
-            node->modelNodeDatas.emplace_back(model);
-            nodes.nodes.emplace_back(node);
-        }
-    }
-    return !meshes.meshDatas.empty();
+    GltfAsset asset(path);
+    return asset.open() && asset.readNodes() && asset.readSkins() && asset.readMaterials(materials) &&
+           asset.readMeshes(meshes) && asset.buildNodes(meshes, nodes);
 }
 
 bool loadAnimationData(Animation3DData& animation, std::string_view path, std::string_view animationName)
 {
     animation.resetData();
-    rapidjson::Document document;
-    std::vector<uint8_t> glbBin;
-    if (!readDocument(path, document, glbBin))
-        return false;
-
-    std::vector<std::vector<uint8_t>> owned;
-    std::vector<BufferView> buffers;
-    if (!readBuffers(document, path, glbBin.empty() ? nullptr : glbBin.data(), glbBin.size(), owned, buffers))
-        return false;
-    if (!document.HasMember("animations") || !document["animations"].IsArray())
-        return false;
-
-    const rapidjson::Value* sourceAnimation = nullptr;
-    for (rapidjson::SizeType index = 0; index < document["animations"].Size(); ++index)
-    {
-        const auto& candidate = document["animations"][index];
-        if (animationName.empty() && index == 0)
-            sourceAnimation = &candidate;
-        else if (candidate.IsObject() && candidate.HasMember("name") && candidate["name"].IsString() &&
-                 candidate["name"].GetString() == animationName)
-            sourceAnimation = &candidate;
-        if (sourceAnimation)
-            break;
-    }
-    if (!sourceAnimation || !sourceAnimation->IsObject() || !sourceAnimation->HasMember("samplers") ||
-        !sourceAnimation->HasMember("channels") || !(*sourceAnimation)["samplers"].IsArray() ||
-        !(*sourceAnimation)["channels"].IsArray())
-        return false;
-
-    std::vector<std::string> nodeNames;
-    if (document.HasMember("nodes") && document["nodes"].IsArray())
-        nodeNames = makeNodeNames(document["nodes"]);
-
-    for (const auto& channel : (*sourceAnimation)["channels"].GetArray())
-    {
-        if (!channel.IsObject() || !channel.HasMember("sampler") || !channel["sampler"].IsUint() ||
-            !channel.HasMember("target") || !channel["target"].IsObject())
-            return false;
-        const auto& target = channel["target"];
-        if (!target.HasMember("node") || !target["node"].IsUint() || !target.HasMember("path") ||
-            !target["path"].IsString() || target["node"].GetUint() >= nodeNames.size())
-            return false;
-        const auto samplerIndex = channel["sampler"].GetUint();
-        const auto& samplers    = (*sourceAnimation)["samplers"];
-        if (samplerIndex >= samplers.Size() || !samplers[samplerIndex].IsObject())
-            return false;
-        const auto& sampler = samplers[samplerIndex];
-        if (!sampler.HasMember("input") || !sampler.HasMember("output") || !sampler["input"].IsInt() ||
-            !sampler["output"].IsInt())
-            return false;
-        if (sampler.HasMember("interpolation") && !sampler["interpolation"].IsString())
-            return false;
-        const std::string_view interpolation =
-            sampler.HasMember("interpolation") ? sampler["interpolation"].GetString() : "LINEAR";
-        if (interpolation == "CUBICSPLINE")
-            return false;
-        if (interpolation != "LINEAR")
-            return false;
-        Accessor input;
-        Accessor output;
-        const std::string_view pathName = target["path"].GetString();
-        if (pathName != "translation" && pathName != "rotation" && pathName != "scale")
-            return false;
-        if (!getAccessor(document, buffers, sampler["input"].GetInt(), input) ||
-            !getAccessor(document, buffers, sampler["output"].GetInt(), output) || input.componentType != 5126 ||
-            output.componentType != 5126 || input.components != 1 ||
-            ((pathName == "rotation" && output.components != 4) ||
-             (pathName != "rotation" && output.components != 3)) ||
-            input.count != output.count)
-            return false;
-
-        const std::string nodeName = nodeNames[target["node"].GetUint()];
-        float previousTime         = -1.0f;
-        for (size_t key = 0; key < input.count; ++key)
-        {
-            const float time = readComponent(input.data + key * input.stride, input.componentType, false);
-            if (!std::isfinite(time) || time < 0.0f || time <= previousTime)
-                return false;
-            previousTime         = time;
-            animation._totalTime = std::max(animation._totalTime, time);
-            const auto* values   = output.data + key * output.stride;
-            for (int component = 0; component < output.components; ++component)
-                if (!std::isfinite(readComponent(values + component * sizeof(float), 5126, false)))
-                    return false;
-            if (pathName == "translation" && output.components == 3)
-            {
-                if (interpolation == "STEP")
-                    animation._translationStep[nodeName] = true;
-                animation._translationKeys[nodeName].emplace_back(
-                    time, Vec3(readComponent(values, 5126, false), readComponent(values + 4, 5126, false),
-                               readComponent(values + 8, 5126, false)));
-            }
-            else if (pathName == "scale" && output.components == 3)
-            {
-                if (interpolation == "STEP")
-                    animation._scaleStep[nodeName] = true;
-                animation._scaleKeys[nodeName].emplace_back(
-                    time, Vec3(readComponent(values, 5126, false), readComponent(values + 4, 5126, false),
-                               readComponent(values + 8, 5126, false)));
-            }
-            else if (pathName == "rotation" && output.components == 4)
-            {
-                if (interpolation == "STEP")
-                    animation._rotationStep[nodeName] = true;
-                Quat rotation(readComponent(values, 5126, false), readComponent(values + 4, 5126, false),
-                              readComponent(values + 8, 5126, false), readComponent(values + 12, 5126, false));
-                rotation.normalize();
-                animation._rotationKeys[nodeName].emplace_back(time, rotation);
-            }
-        }
-    }
-    if (document.HasMember("nodes") && document["nodes"].IsArray())
-    {
-        auto readRestTranslation = [](const rapidjson::Value& node) {
-            Vec3 translation;
-            readNodeTransform(node).decompose(nullptr, nullptr, &translation);
-            return translation;
-        };
-        auto readRestScale = [](const rapidjson::Value& node) {
-            Vec3 scale(1.0f, 1.0f, 1.0f);
-            readNodeTransform(node).decompose(&scale, nullptr, nullptr);
-            return scale;
-        };
-        auto readRestRotation = [](const rapidjson::Value& node) {
-            Quat rotation;
-            readNodeTransform(node).decompose(nullptr, &rotation, nullptr);
-            return rotation;
-        };
-        for (rapidjson::SizeType index = 0; index < document["nodes"].Size(); ++index)
-        {
-            const auto& node    = document["nodes"][index];
-            const auto& name    = nodeNames[index];
-            const bool animated = animation._translationKeys.find(name) != animation._translationKeys.end() ||
-                                  animation._rotationKeys.find(name) != animation._rotationKeys.end() ||
-                                  animation._scaleKeys.find(name) != animation._scaleKeys.end();
-            if (!animated)
-                continue;
-            if (!node.IsObject())
-                return false;
-            for (const auto property : {"translation", "rotation", "scale"})
-            {
-                if (!node.HasMember(property))
-                    continue;
-                const auto& values      = node[property];
-                const auto expectedSize = std::strcmp(property, "rotation") == 0 ? 4u : 3u;
-                if (!values.IsArray() || values.Size() != expectedSize)
-                    return false;
-                for (const auto& value : values.GetArray())
-                    if (!value.IsNumber() || !std::isfinite(value.GetFloat()))
-                        return false;
-            }
-            if (animation._translationKeys.find(name) == animation._translationKeys.end())
-                animation._translationKeys[name] = {{0.0f, readRestTranslation(node)},
-                                                    {animation._totalTime, readRestTranslation(node)}};
-            if (animation._rotationKeys.find(name) == animation._rotationKeys.end())
-                animation._rotationKeys[name] = {{0.0f, readRestRotation(node)},
-                                                 {animation._totalTime, readRestRotation(node)}};
-            if (animation._scaleKeys.find(name) == animation._scaleKeys.end())
-                animation._scaleKeys[name] = {{0.0f, readRestScale(node)}, {animation._totalTime, readRestScale(node)}};
-        }
-    }
-    if (animation._totalTime > 0.0f)
-    {
-        auto normalizeVec3Keys = [&](auto& keyMap) {
-            for (auto& entry : keyMap)
-                for (auto& key : entry.second)
-                    key._time /= animation._totalTime;
-        };
-        normalizeVec3Keys(animation._translationKeys);
-        normalizeVec3Keys(animation._scaleKeys);
-        for (auto& entry : animation._rotationKeys)
-            for (auto& key : entry.second)
-                key._time /= animation._totalTime;
-    }
-    return animation._totalTime > 0.0f || !animation._translationKeys.empty() || !animation._rotationKeys.empty() ||
-           !animation._scaleKeys.empty();
+    GltfAsset asset(path);
+    return asset.open() && asset.readNodes() && asset.readAnimation(animation, animationName);
 }
 }  // namespace ax::GltfLoader

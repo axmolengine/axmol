@@ -99,6 +99,14 @@ public:
      */
     static void setPNGPremultipliedAlphaEnabled(bool enabled) { PNG_PREMULTIPLIED_ALPHA_ENABLED = enabled; }
 
+    /**
+     * Enables or disables premultiplied alpha for this image only. It must be called before the image is loaded.
+     * Used by 3D models, whose materials expect colors which are not multiplied.
+     *
+     *  @param enabled (default: true)
+     */
+    void setPremultiplyAlphaEnabled(bool enabled) { _premultiplyAlphaEnabled = enabled; }
+
     /** The new APIs to treats (or not) compressed image files as if they have alpha premultiplied.
      *
      * By default, ETC1 + ETC1_ALPHA is enabled, because we do PMA at shader etc1_fs.hlsl
@@ -218,6 +226,7 @@ protected:
     int _numberOfMipmaps;
     // false if we can't auto detect the image is premultiplied or not.
     bool _hasPremultipliedAlpha;
+    bool _premultiplyAlphaEnabled = true;
     std::string _filePath;
 
 protected:

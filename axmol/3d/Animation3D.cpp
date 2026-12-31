@@ -114,7 +114,8 @@ Animation3D::Curve::~Curve()
 
 bool Animation3D::init(const Animation3DData& data)
 {
-    _duration = data._totalTime;
+    _duration               = data._totalTime;
+    _absoluteNodeTransforms = data._absoluteNodeTransforms;
 
     {
         tlx::pod_vector<float> keys;

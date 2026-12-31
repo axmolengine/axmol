@@ -33,6 +33,9 @@ cbuffer fs_ub {
     vfloat_def(u_SpotLightSourceRangeInverse, MAX_SPOT_LIGHT_NUM);
     float3 u_AmbientLightSourceColor;
     float4 u_color;
+#ifdef USE_ALPHA_TEST
+    float u_alphaCutoff;
+#endif
 };
 
 float3 computeLighting(float3 normalVector, float3 lightDirection, float3 lightColor, float attenuation)
@@ -45,6 +48,12 @@ float3 computeLighting(float3 normalVector, float3 lightDirection, float3 lightC
 
 float4 main(PS_IN input) : SV_Target0
 {
+    float4 texColor = u_tex0.Sample(LinearClamp, input.v_texCoord);
+#ifdef USE_ALPHA_TEST
+    if (texColor.a < u_alphaCutoff)
+        discard;
+    texColor.a = 1.0;
+#endif
 
 #ifdef USE_NORMAL_MAPPING
     float3 normal = normalize(2.0 * u_normalTex.Sample(LinearClamp, input.v_texCoord).xyz - 1.0);
@@ -96,5 +105,5 @@ float4 main(PS_IN input) : SV_Target0
         combinedColor.xyz += computeLighting(normal, vertexToSpotLightDirection, vvec3_at(u_SpotLightSourceColor, i), attenuation);
     }
 
-    return u_tex0.Sample(LinearClamp, input.v_texCoord) * u_color * combinedColor;
+    return texColor * u_color * combinedColor;
 }

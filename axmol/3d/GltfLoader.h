@@ -6,7 +6,7 @@ namespace ax
 {
 namespace GltfLoader
 {
-bool load(MeshDatas& meshes, MaterialDatas& materials, NodeDatas& nodes, std::string_view path);
-bool loadAnimationData(Animation3DData& animation, std::string_view path, std::string_view animationName = {});
+AX_DLL bool load(MeshDatas& meshes, MaterialDatas& materials, NodeDatas& nodes, std::string_view path);
+AX_DLL bool loadAnimationData(Animation3DData& animation, std::string_view path, std::string_view animationName = {});
 }  // namespace GltfLoader
 }  // namespace ax

@@ -84,6 +84,13 @@ public:
      */
     Curve* getBoneCurveByName(std::string_view name) const;
 
+    /**
+     * Whether the curves replace the transform of an animated node instead of being applied on top of it.
+     *
+     * @lua NA
+     */
+    bool isAbsoluteNodeTransforms() const { return _absoluteNodeTransforms; }
+
     /**get the bone Curves set*/
     const tlx::string_map<Curve*>& getBoneCurves() const { return _boneCurves; }
 
@@ -99,6 +106,8 @@ protected:
     tlx::string_map<Curve*> _boneCurves;  // bone curves map, key bone name, value AnimationCurve
 
     float _duration;  // animation duration
+
+    bool _absoluteNodeTransforms = false;
 };
 
 /**

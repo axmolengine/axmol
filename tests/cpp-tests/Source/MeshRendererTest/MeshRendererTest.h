@@ -75,6 +75,18 @@ public:
     MeshRendererGltfTest();
     virtual std::string title() const override;
     virtual std::string subtitle() const override;
+
+private:
+    void addModel(const std::string& path, std::string_view name, float x, const ax::Vec3& offset);
+};
+
+class MeshRendererGltfMaterialTest : public MeshRendererTestDemo
+{
+public:
+    CREATE_FUNC(MeshRendererGltfMaterialTest);
+    MeshRendererGltfMaterialTest();
+    virtual std::string title() const override;
+    virtual std::string subtitle() const override;
 };
 
 class MeshRendererBasicTest : public MeshRendererTestDemo

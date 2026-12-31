@@ -235,7 +235,11 @@ public:
     /** generate default material. */
     void genMaterial(bool useLight = false);
 
-    void createNode(NodeData* nodedata, Node* root, const MaterialDatas& materialdatas, bool singleMesh);
+    void createNode(NodeData* nodedata,
+                    Node* root,
+                    const MaterialDatas& materialdatas,
+                    bool singleMesh,
+                    bool keepHierarchy);
     void createAttachMeshRendererNode(NodeData* nodedata, const MaterialDatas& materialdatas);
     MeshRenderer* createMeshRendererNode(NodeData* nodedata, ModelData* modeldata, const MaterialDatas& materialdatas);
 
@@ -295,6 +299,9 @@ public:
     void rebuildInstances();
 
 protected:
+    /** Copies the values of a material, except for the textures. */
+    static void setMaterialValues(Mesh* mesh, const NMaterialData& material);
+
     /** set specific mesh texture, for private use (create mesh stage) only */
     Texture2D* setMeshTexture(Mesh* mesh,
                               std::string_view texPath,

@@ -10,6 +10,7 @@
  ****************************************************************************/
 
 #include "MeshRendererTest.h"
+#include "../../../common/GltfTestModels.h"
 #include "DrawNode3D.h"
 #include "axmol/scene/CameraBackgroundBrush.h"
 #include "axmol/3d/MeshMaterial.h"
@@ -52,6 +53,7 @@ MeshRendererTests::MeshRendererTests()
     ADD_TEST_CASE(MeshRendererForceDepthTest);
     ADD_TEST_CASE(MeshRendererCubeMapTest);
     ADD_TEST_CASE(MeshRendererGltfTest);
+    ADD_TEST_CASE(MeshRendererGltfMaterialTest);
     ADD_TEST_CASE(NodeAnimationTest);
     ADD_TEST_CASE(Issue9767);
     ADD_TEST_CASE(MeshRendererClippingTest);
@@ -148,12 +150,45 @@ std::string MeshRendererEmptyTest::subtitle() const
 //------------------------------------------------------------------
 MeshRendererGltfTest::MeshRendererGltfTest()
 {
-    auto mesh = MeshRenderer::create("MeshRendererTest/triangle.gltf");
-    if (!mesh)
+    auto light = DirectionLight::create(Vec3(-0.5f, -0.6f, -1.0f), Color32(200, 200, 200));
+    addChild(light);
+    addChild(AmbientLight::create(Color32(90, 90, 90)));
+
+    // The box of the static model is not at its origin.
+    addModel(GltfTestModel::writeStaticModel(), "nested nodes", 0.2f, Vec3(-10, -4, 0));
+    addModel(GltfTestModel::writeNodeAnimation(), "node animation", 0.5f, Vec3::zero);
+    addModel(GltfTestModel::writeSkinnedModel(), "skin, attached node", 0.8f, Vec3::zero);
+}
+
+void MeshRendererGltfTest::addModel(const std::string& path, std::string_view name, float x, const Vec3& offset)
+{
+    const auto size = _director->getCanvasSize();
+    auto label      = Label::createWithTTF(name, "fonts/arial.ttf", 12);
+    label->setPosition(size.width * x, size.height * 0.22f);
+    addChild(label);
+
+    auto model = MeshRenderer::create(path);
+    if (!model)
+    {
+        label->setString("not loaded");
+        label->setTextColor(Color32(255, 80, 80));
         return;
-    mesh->setScale(160.f);
-    mesh->setPositionNormalized(Vec2(.5f, .5f));
-    addChild(mesh);
+    }
+    auto holder = Node::create();
+    holder->setPosition(size.width * x, size.height * 0.35f);
+    holder->setScale(size.height * 0.08f);
+    holder->setRotation3D(Vec3(20, -25, 0));
+    addChild(holder);
+    model->setPosition3D(offset);
+    model->setCameraMask(getCameraMask());
+    holder->addChild(model);
+
+    if (path.ends_with("gltf_static.gltf"))
+        return;
+    if (auto animation = Animation3D::create(path))
+        model->runAction(RepeatForever::create(Animate3D::create(animation)));
+    else
+        label->setTextColor(Color32(255, 80, 80));
 }
 
 std::string MeshRendererGltfTest::title() const
@@ -163,7 +198,85 @@ std::string MeshRendererGltfTest::title() const
 
 std::string MeshRendererGltfTest::subtitle() const
 {
-    return "Loads a self-contained data-URI glTF triangle";
+    return "The box shows red and green above blue and yellow,\nthe crane swings, its hook jumps, the sword stays in "
+           "the hand";
+}
+
+//------------------------------------------------------------------
+//
+// MeshRendererGltfMaterialTest
+//
+//------------------------------------------------------------------
+MeshRendererGltfMaterialTest::MeshRendererGltfMaterialTest()
+{
+    // The light comes from the upper left.
+    addChild(DirectionLight::create(Vec3(0.6f, -0.6f, -0.6f), Color32(200, 200, 200)));
+    addChild(AmbientLight::create(Color32(70, 70, 70)));
+
+    constexpr std::string_view holes = "\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0}}";
+    const struct
+    {
+        const char* name;
+        const char* label;
+        std::string material;
+        bool turned;
+    } items[] = {
+        {"gltf_opaque.gltf", "opaque", std::string(holes), false},
+        {"gltf_mask.gltf", "mask, back side", std::string(holes) + ",\"alphaMode\":\"MASK\",\"doubleSided\":true",
+         true},
+        {"gltf_blend.gltf", "blend",
+         "\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.05,0.2,1,0.4]},\"alphaMode\":\"BLEND\"", false},
+        {"gltf_single_sided.gltf", "single sided", "\"doubleSided\":false", true},
+        {"gltf_bumps.gltf", "normal map",
+         "\"pbrMetallicRoughness\":{\"baseColorFactor\":[1,0.5,0.1,1]},\"normalTexture\":{\"index\":1}", false},
+        {"gltf_bumps_mask.gltf", "mask, normal map",
+         std::string(holes) + ",\"alphaMode\":\"MASK\",\"normalTexture\":{\"index\":1}", false},
+    };
+
+    const auto size  = _director->getCanvasSize();
+    const auto stick = GltfTestModel::writeStaticModel();
+    float x          = 0.1f;
+    for (const auto& item : items)
+    {
+        const auto path = GltfTestModel::writeMaterial(item.name, item.material, item.turned);
+        auto label      = Label::createWithTTF(item.label, "fonts/arial.ttf", 10);
+        label->setPosition(size.width * x, size.height * 0.2f);
+        addChild(label);
+
+        // The second model is created from the cache.
+        for (const float y : {0.6f, 0.36f})
+        {
+            auto model = MeshRenderer::create(path);
+            auto box   = MeshRenderer::create(stick);
+            if (!model || !box)
+            {
+                label->setString("not loaded");
+                label->setTextColor(Color32(255, 80, 80));
+                break;
+            }
+            auto holder = Node::create();
+            holder->setPosition(size.width * x, size.height * y);
+            holder->setScale(size.height * 0.1f);
+            addChild(holder);
+            holder->addChild(model);
+            // A flat box behind the model.
+            box->setScaleX(0.6f);
+            box->setScaleY(0.25f);
+            box->setScaleZ(0.25f);
+            box->setPosition3D(Vec3(-10 * 0.6f, -5 * 0.25f, -0.5f));
+            holder->addChild(box);
+            holder->setCameraMask(getCameraMask());
+        }
+        x += 0.16f;
+    }
+}
+std::string MeshRendererGltfMaterialTest::title() const
+{
+    return "glTF 2.0 materials";
+}
+std::string MeshRendererGltfMaterialTest::subtitle() const
+{
+    return "The bar is visible in the holes, in blue and if single sided.\nThe bumps are bright at the upper left";
 }
 
 //------------------------------------------------------------------
