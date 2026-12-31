@@ -86,6 +86,7 @@ private:
     void _play3d(AudioCache* cache, AudioId audioID);
     void _unscheduleUpdate();
     ALuint findValidSource();
+    void resetSource(ALuint sourceId);
 #if defined(__APPLE__) && !AX_USE_ALSOFT
     static ALvoid onAlSourceNotification(ALuint sourceID, ALuint notificationID, ALvoid* userData);
     void weakupAudioPlayer(ALuint sourceID);
