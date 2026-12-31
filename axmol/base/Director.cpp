@@ -124,9 +124,9 @@ Director::Director() {}
 
 bool Director::init()
 {
-	
-	_poolManager = PoolManager::getInstance();
-	
+
+    _poolManager = PoolManager::getInstance();
+
     setDefaultValues();
 
     _scenesStack.reserve(15);
@@ -890,7 +890,7 @@ void Director::restartDirector()
     getScheduler()->scheduleUpdate(getActionManager(), Scheduler::PRIORITY_SYSTEM, false);
 
     // release the objects
-    PoolManager::getInstance()->getCurrentPool()->clear();
+    _poolManager->getCurrentPool()->clear();
 
     // Restart animation
     activate();
@@ -1505,7 +1505,7 @@ void Director::renderFrame()
 #endif
     }
 
-    PoolManager::getInstance()->getCurrentPool()->clear();
+    _poolManager->getCurrentPool()->clear();
 
     AX_PROFILER_FRAME_MARK;
 }
