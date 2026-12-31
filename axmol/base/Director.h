@@ -681,9 +681,9 @@ protected:
     Node* _notificationNode = nullptr;
 
     /* Renderer for the Director */
-    Renderer* _renderer = nullptr;]
-	
-	PoolManager* _poolManager = nullptr;
+    Renderer* _renderer = nullptr;
+
+    PoolManager* _poolManager = nullptr;
 
     Camera* _overlayCamera   = nullptr;  // retained
     Camera* _offscreenCamera = nullptr;  // retained
