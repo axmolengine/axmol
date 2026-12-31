@@ -8,6 +8,7 @@
  ****************************************************************************/
 
 #include "controller.h"
+#include <algorithm>
 #include <functional>
 #include <chrono>
 #include "BaseTest.h"
@@ -310,6 +311,10 @@ Coroutine TestController::traverseTestSuite(TestSuite* testSuite)
                 capture = CallFunc::create([this, testSuite, testCase]() -> void {
                     ax::utils::captureScreen([this, testSuite, testCase](ax::RefPtr<ax::Image> image) -> void {
                         std::string file_name = testSuite->getTestName() + '-' + testCase->getTestCaseName();
+                        // Suite names contain a colon, and Windows would save the picture in a hidden stream of a file.
+                        std::replace_if(file_name.begin(), file_name.end(), [](char c) {
+                            return std::string_view{R"(<>:"/\|?*)"}.find(c) != std::string_view::npos;
+                        }, '-');
 
                         image->saveToFile(_autoTestCaptureDirectory + file_name + ".png");
                     });
