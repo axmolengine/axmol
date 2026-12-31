@@ -207,40 +207,43 @@ function(ax_add_shader_target target_name)
 
     set(SC_OUTPUT "${OUT_DIR}/${FILE_NAME}")
     file(TO_CMAKE_PATH "${SC_OUTPUT}" SC_OUTPUT)
+    file(RELATIVE_PATH SC_DEPFILE "${AXSLCC_OUT_DIR}" "${SC_OUTPUT}")
+    set(SC_DEPFILE "${CMAKE_BINARY_DIR}/axslc-deps/${SC_DEPFILE}")
     set(SC_COMMENT "[${AX_RENDER_API}] Compiling shader ${SC_FILE} to ${SC_OUTPUT} ...")
 
     get_source_file_property(SOURCE_SC_VARIANTS ${SC_FILE} AXSLCC_VARIANT_DEFINES)
 
     if(SOURCE_SC_VARIANTS STREQUAL "NOTFOUND")
       set_source_files_properties(${SC_FILE} DIRECTORY ${CMAKE_BINARY_DIR} PROPERTIES AXSLCC_OUTPUT ${SC_OUTPUT})
-      add_custom_command(
-        MAIN_DEPENDENCY ${SC_FILE}
-        OUTPUT ${SC_OUTPUT}
-        COMMAND ${AXSLCC_EXE} ${SC_FLAGS} "-o" "${SC_OUTPUT}" "${SC_FILE}"
-        COMMENT "${SC_COMMENT}"
-        VERBATIM
-      )
-      list(APPEND compiled_shaders ${SC_OUTPUT})
-    else()
-      set(SC_OUTPUTS "${SC_OUTPUT}")
-      set(SC_CMD_LINES COMMAND ${AXSLCC_EXE} ${SC_FLAGS} "-o" "${SC_OUTPUT}" "${SC_FILE}")
-      set(vidx 0)
-      foreach(variant_defs ${SOURCE_SC_VARIANTS})
-        math(EXPR vidx "${vidx} + 1")
-        set(SC_VOUT "${SC_OUTPUT}_${vidx}")
-        list(APPEND SC_OUTPUTS "${SC_VOUT}")
-        axslcc_parse_defines("${variant_defs}" VARIANT_DEFINES)
-        list(APPEND SC_CMD_LINES COMMAND ${AXSLCC_EXE} ${SC_FLAGS} ${VARIANT_DEFINES} "-o" "${SC_VOUT}" "${SC_FILE}")
-      endforeach()
-      add_custom_command(
-        MAIN_DEPENDENCY ${SC_FILE}
-        OUTPUT ${SC_OUTPUTS}
-        ${SC_CMD_LINES}
-        COMMENT "${SC_COMMENT}"
-        VERBATIM
-      )
-      list(APPEND compiled_shaders ${SC_OUTPUTS})
+      set(SOURCE_SC_VARIANTS "")
     endif()
+
+    add_custom_command(
+      MAIN_DEPENDENCY ${SC_FILE}
+      OUTPUT "${SC_DEPFILE}.d" ${SC_OUTPUT}
+      COMMAND ${AXSLCC_EXE} ${SC_FLAGS} "--depfile" "${SC_DEPFILE}.d" "-o" "${SC_OUTPUT}" "${SC_FILE}"
+      DEPFILE "${SC_DEPFILE}.d"
+      COMMENT "${SC_COMMENT}"
+      VERBATIM
+    )
+    list(APPEND compiled_shaders ${SC_OUTPUT})
+
+    set(vidx 0)
+    foreach(variant_defs ${SOURCE_SC_VARIANTS})
+      math(EXPR vidx "${vidx} + 1")
+      set(SC_VOUT "${SC_OUTPUT}_${vidx}")
+      axslcc_parse_defines("${variant_defs}" VARIANT_DEFINES)
+      add_custom_command(
+        DEPENDS ${SC_FILE}
+        OUTPUT "${SC_DEPFILE}_${vidx}.d" ${SC_VOUT}
+        COMMAND ${AXSLCC_EXE} ${SC_FLAGS} ${VARIANT_DEFINES} "--depfile" "${SC_DEPFILE}_${vidx}.d" "-o" "${SC_VOUT}" "${SC_FILE}"
+        DEPFILE "${SC_DEPFILE}_${vidx}.d"
+        COMMENT "[${AX_RENDER_API}] Compiling shader ${SC_FILE} to ${SC_VOUT} ..."
+        VERBATIM
+      )
+      list(APPEND compiled_shaders ${SC_VOUT})
+      target_sources(${target_name} PRIVATE ${SC_VOUT})
+    endforeach()
   endforeach()
 
   target_sources(${target_name} PRIVATE ${opt_FILES})
