@@ -10,7 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
+#include <string.h>
 
 #include "axmol/base/Director.h"
 #include "axmol/rhi/Buffer.h"
@@ -132,7 +132,7 @@ void MeshInstances::prepare(const Mat4& viewProjection, const Mat4& transform)
 
     const Mat4 view = _culling ? viewProjection * transform : Mat4::identity;
     const auto fits = [&](const Slot& slot) {
-        return slot.version == _version && std::memcmp(slot.view.m, view.m, sizeof(view.m)) == 0;
+        return slot.version == _version && memcmp(slot.view.m, view.m, sizeof(view.m)) == 0;
     };
     for (size_t i = 0; i < _used; ++i)
     {
@@ -210,9 +210,9 @@ int MeshInstances::fill(const Mat4& view)
             if (outside)
                 continue;
         }
-        std::memcpy(out, mat.m, sizeof(mat.m));
+        memcpy(out, mat.m, sizeof(mat.m));
         if (_dataCount)
-            std::memcpy(out + 16, &_data[i * _dataCount], sizeof(Vec4) * _dataCount);
+            memcpy(out + 16, &_data[i * _dataCount], sizeof(Vec4) * _dataCount);
         out += floats;
         ++count;
     }
