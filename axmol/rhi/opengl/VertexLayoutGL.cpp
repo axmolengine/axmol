@@ -77,7 +77,7 @@ void VertexLayoutImpl::apply(BufferImpl* vertexBuffer, BufferImpl* instanceBuffe
                     auto elementIndex = inputDesc.index + i;
                     __state->enableVertexAttribArray(elementIndex);
                     glVertexAttribPointer(elementIndex, 4, GL_FLOAT, GL_FALSE, _desc.getInstanceStride(),
-                                          (void*)(sizeof(float) * 4 * i));
+                                          (void*)(inputDesc.offset + sizeof(float) * 4 * i));
                     __state->setVertexAttribDivisor(elementIndex);
                     usedBits |= (1 << elementIndex);
                 }

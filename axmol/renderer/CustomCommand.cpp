@@ -159,12 +159,12 @@ void CustomCommand::setInstanceBuffer(rhi::Buffer* instanceBuffer, int count)
 {
     if (_instanceBuffer != instanceBuffer)
     {
+        AX_SAFE_RETAIN(instanceBuffer);
         AX_SAFE_RELEASE(_instanceBuffer);
-        _instanceBuffer   = instanceBuffer;
-        _instanceCount    = count;
-        _instanceCapacity = count;
-        AX_SAFE_RETAIN(_instanceBuffer);
+        _instanceBuffer = instanceBuffer;
     }
+    _instanceCount    = count;
+    _instanceCapacity = count;
 }
 
 void CustomCommand::createIndexBuffer(IndexFormat format, size_t capacity, BufferUsage usage)

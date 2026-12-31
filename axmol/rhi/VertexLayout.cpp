@@ -102,12 +102,14 @@ void VertexLayoutDesc::startLayout(size_t capacity)
     _bindings.reserve(capacity);
 }
 
-void VertexLayoutDesc::endLayout(int stride)
+void VertexLayoutDesc::endLayout(int stride, int instanceStride)
 {
     if (stride != -1)
         _strides[0] = stride;
+    if (instanceStride != -1)
+        _strides[1] = instanceStride;
 
-    _hash = XXH32(_bindings.data(), _bindings.size() * sizeof(InputBindingDesc), _strides[0]);
+    _hash = XXH32(_bindings.data(), _bindings.size() * sizeof(InputBindingDesc), _strides[0] ^ (_strides[1] << 16));
 }
 
 void VertexLayoutDesc::addAttrib(const VertexInputDesc* desc,

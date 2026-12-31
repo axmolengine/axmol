@@ -3,6 +3,7 @@ set(_AX_3D_HEADER
   3d/BillBoard.h
   3d/MeshVertexIndexData.h
   3d/Mesh.h
+  3d/MeshInstances.h
   3d/Animate3D.h
   3d/Terrain.h
   3d/AnimationCurve.h
@@ -31,6 +32,7 @@ set(_AX_3D_SRC
   3d/Bundle3D.cpp
   3d/Bundle3DData.cpp
   3d/Mesh.cpp
+  3d/MeshInstances.cpp
   3d/MeshSkin.cpp
   3d/MeshVertexIndexData.cpp
   3d/MotionStreak3D.cpp

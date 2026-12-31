@@ -9,6 +9,7 @@
  ****************************************************************************/
 
 #include "axmol/3d/Mesh.h"
+#include "axmol/3d/MeshInstances.h"
 #include "axmol/3d/MeshSkin.h"
 #include "axmol/3d/Skeleton3D.h"
 #include "axmol/3d/MeshVertexIndexData.h"
@@ -78,11 +79,6 @@ Mesh::Mesh()
     : _skin(nullptr)
     , _visible(true)
     , _instancing(false)
-    , _instanceTransformBuffer(nullptr)
-    , _instanceTransformBufferDirty(false)
-    , _instanceCount(0)
-    , _dynamicInstancing(false)
-    , _instanceMatrixCache(nullptr)
     , meshIndexFormat(CustomCommand::IndexFormat::U_SHORT)
     , _meshIndexData(nullptr)
     , _blend(BlendFunc::ALPHA_NON_PREMULTIPLIED)
@@ -95,60 +91,60 @@ Mesh::~Mesh()
     for (auto&& tex : _textures)
         AX_SAFE_RELEASE(tex.second);
 
-    for (auto&& ins : _instances)
-        AX_SAFE_RELEASE(ins);
-
+    AX_SAFE_RELEASE(_instances);
     AX_SAFE_RELEASE(_skin);
     AX_SAFE_RELEASE(_meshIndexData);
     AX_SAFE_RELEASE(_meshVertexData);
     AX_SAFE_RELEASE(_material);
-    AX_SAFE_RELEASE(_instanceTransformBuffer);
-    AX_SAFE_DELETE_ARRAY(_instanceMatrixCache);
 }
 
 void Mesh::enableInstancing(bool instance, int count)
 {
-    _instancing    = instance;
-    _instanceCount = count;
+    _instancing = instance;
+    if (!instance)
+        return;
+    if (!_instances)
+    {
+        _instances = new MeshInstances();
+        _instances->setBounds(_aabb);
+    }
+    _instances->reserve(count);
+}
+
+void Mesh::setInstances(MeshInstances* instances)
+{
+    Object::assign(_instances, instances);
 }
 
 void Mesh::setInstanceCount(int count)
 {
     AXASSERT(_instancing, "Instancing should be enabled on this mesh.");
 
-    _instanceCount = count;
+    _instances->reserve(count);
 }
 
 void Mesh::addInstanceChild(Node* child)
 {
-    AX_SAFE_RETAIN(child);
-    _instances.push_back(child);
-    _instanceTransformDirty = true;
-
-    if (_instances.size() > _instanceCount)
-    {
-        _instanceCount *= 2;
-        _instanceTransformBufferDirty = true;
-    }
+    AXASSERT(_instances, "Instancing should be enabled on this mesh.");
+    _instances->add(child);
 }
 
 void Mesh::shrinkToFitInstances()
 {
-    if (_instanceCount > _instances.size())
-    {
-        _instanceCount                = static_cast<int>(_instances.size());
-        _instanceTransformBufferDirty = true;
-    }
+    if (_instances)
+        _instances->reserve(_instances->getCount());
 }
 
 void Mesh::rebuildInstances()
 {
-    _instanceTransformDirty = true;
+    if (_instances)
+        _instances->setDirty();
 }
 
 void Mesh::setDynamicInstancing(bool dynamic)
 {
-    _dynamicInstancing = dynamic;
+    if (_instances)
+        _instances->setDynamic(dynamic);
 }
 
 rhi::Buffer* Mesh::getVertexBuffer() const
@@ -386,7 +382,8 @@ void Mesh::setMaterial(Material* material)
                 }
 #endif
                 auto vertexInputBinding =
-                    VertexInputBinding::fetch(_meshIndexData, pass, &list[i], _instanceCount > 0 && _instancing);
+                    VertexInputBinding::fetch(_meshIndexData, pass, &list[i], _instancing && _instances,
+                                              _instances ? _instances->getDataCount() : 0);
                 pass->setVertexInputBinding(vertexInputBinding);
                 i += 1;
             }
@@ -426,55 +423,13 @@ void Mesh::draw(const SceneRenderState& state,
     if (isTransparent)
         flags |= Node::FLAGS_RENDER_AS_3D;
 
-    if (_instancing && _instanceCount > 0)
+    if (_instancing)
     {
-        if (!_instanceTransformBuffer || _instanceTransformBufferDirty)
-        {
-            AX_SAFE_RELEASE(_instanceTransformBuffer);
-            AX_SAFE_DELETE_ARRAY(_instanceMatrixCache);
-
-            _instanceTransformBuffer =
-                axdrv->createBuffer(_instanceCount * 64, rhi::BufferType::VERTEX, rhi::BufferUsage::DYNAMIC);
-
-            _instanceMatrixCache = new float[_instanceCount * 16];
-            for (int i = 0; i < _instanceCount; i++)
-            {
-                _instanceMatrixCache[i * 16 + 0]  = 1.0f;
-                _instanceMatrixCache[i * 16 + 1]  = 0.0f;
-                _instanceMatrixCache[i * 16 + 2]  = 0.0f;
-                _instanceMatrixCache[i * 16 + 3]  = 0.0f;
-                _instanceMatrixCache[i * 16 + 4]  = 0.0f;
-                _instanceMatrixCache[i * 16 + 5]  = 1.0f;
-                _instanceMatrixCache[i * 16 + 6]  = 0.0f;
-                _instanceMatrixCache[i * 16 + 7]  = 0.0f;
-                _instanceMatrixCache[i * 16 + 8]  = 0.0f;
-                _instanceMatrixCache[i * 16 + 9]  = 0.0f;
-                _instanceMatrixCache[i * 16 + 10] = 1.0f;
-                _instanceMatrixCache[i * 16 + 11] = 0.0f;
-                _instanceMatrixCache[i * 16 + 12] = 0.0f;
-                _instanceMatrixCache[i * 16 + 13] = 0.0f;
-                _instanceMatrixCache[i * 16 + 14] = 0.0f;
-                _instanceMatrixCache[i * 16 + 15] = 1.0f;
-            }
-
-            // Fill the buffer with identity matrix.
-            _instanceTransformBuffer->updateData(_instanceMatrixCache, _instanceCount * 64);
-
-            _instanceTransformBufferDirty = false;
-        }
-
-        if (_instanceTransformDirty || _dynamicInstancing)
-        {
-            _instanceTransformDirty = false;
-
-            int memOffset = 0;
-            for (auto& _ : _instances)
-            {
-                auto& mat = _->getNodeToParentTransform();
-                std::copy(mat.m, mat.m + 16, _instanceMatrixCache + 16 * memOffset++);
-            }
-            _instanceTransformBuffer->updateSubData(_instanceMatrixCache, 0, _instanceCount * 64);
-        }
+        if (!_instances)
+            return;
+        _instances->prepare(state.getViewProjectionMatrix(), transform);
+        if (_instances->getDrawCount() == 0)
+            return;
     }
 
     if (isTransparent && !forceDepthWrite)
@@ -509,13 +464,8 @@ void Mesh::draw(const SceneRenderState& state,
         command.setWireframe(wireframe);
         if (_instancing)
         {
-            if (_instances.size() > 0)
-            {
-                command.setDrawType(CustomCommand::DrawType::ELEMENT_INSTANCED);
-                command.setInstanceBuffer(_instanceTransformBuffer, static_cast<int>(_instances.size()));
-            }
-            else
-                return;
+            command.setDrawType(CustomCommand::DrawType::ELEMENT_INSTANCED);
+            command.setInstanceBuffer(_instances->getBuffer(), _instances->getDrawCount());
         }
     }
 

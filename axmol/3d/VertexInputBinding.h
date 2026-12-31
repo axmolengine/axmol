@@ -72,7 +72,11 @@ public:
      *
      * @return A VertexInputBinding for the requested parameters.
      */
-    static VertexInputBinding* fetch(MeshIndexData* meshIndexData, Pass* pass, MeshCommand*, bool instancing);
+    static VertexInputBinding* fetch(MeshIndexData* meshIndexData,
+                                     Pass* pass,
+                                     MeshCommand*,
+                                     bool instancing,
+                                     int instanceDataCount = 0);
 
     static void purgeCache();
 
@@ -109,7 +113,7 @@ private:
      */
     VertexInputBinding& operator=(const VertexInputBinding&) = delete;
 
-    bool init(MeshIndexData* meshIndexData, Pass* pass, MeshCommand*, bool instancing);
+    bool init(MeshIndexData* meshIndexData, Pass* pass, MeshCommand*, bool instancing, int instanceDataCount);
     void setVertexInputPointer(VertexLayoutDesc& desc,
                                const rhi::VertexSemantic& semantic,
                                rhi::VertexElementType type,
