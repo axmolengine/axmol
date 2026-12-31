@@ -246,7 +246,11 @@ public:
 
     void addMesh(Mesh* mesh);
 
-    void onAABBDirty() { _aabbDirty = true; }
+    void onAABBDirty()
+    {
+        _aabbDirty        = true;
+        _localBoundsDirty = true;
+    }
 
     void afterAsyncLoad(void* param);
 
@@ -314,13 +318,22 @@ public:
     /** rebuilds the instance transform buffer next frame. */
     void rebuildInstances();
 
+    /** Does not draw the model if the camera cannot see it. Models with a skeleton are always drawn. */
+    void setFrustumCulling(bool culling) { _frustumCulling = culling; }
+    static void setDefaultFrustumCulling(bool culling) { s_frustumCulling = culling; }
+
 protected:
     MeshInstances* getOrCreateInstances(int count);
     void removeInstanceParent(Node* child);
     bool isSkinned() const;
     AABB getLocalAABB() const;
+    bool isOutsideView(const Mat4& viewProjection, const Mat4& transform);
 
     MeshInstances* _instances = nullptr;
+    static bool s_frustumCulling;
+    bool _frustumCulling   = s_frustumCulling;
+    bool _localBoundsDirty = true;
+    AABB _localBounds;
 
     /** set specific mesh texture, for private use (create mesh stage) only */
     Texture2D* setMeshTexture(Mesh* mesh,

@@ -283,7 +283,7 @@ bool MeshRenderer::init()
 
 bool MeshRenderer::initWithFile(std::string_view path)
 {
-    _aabbDirty = true;
+    onAABBDirty();
     _meshes.clear();
     _meshVertexDatas.clear();
     AX_SAFE_RELEASE_NULL(_skeleton);
@@ -819,6 +819,8 @@ void MeshRenderer::rebuildInstances()
         _instances->setDirty();
 }
 
+bool MeshRenderer::s_frustumCulling = false;
+
 // Every loaded model has a skeleton, most often without bones, so that says nothing
 bool MeshRenderer::isSkinned() const
 {
@@ -834,6 +836,39 @@ AABB MeshRenderer::getLocalAABB() const
             bounds.merge(mesh->getAABB());
     }
     return bounds;
+}
+
+bool MeshRenderer::isOutsideView(const Mat4& viewProjection, const Mat4& transform)
+{
+    if (_localBoundsDirty)
+    {
+        _localBounds      = getLocalAABB();
+        _localBoundsDirty = false;
+    }
+    if (_localBounds.isEmpty())
+        return false;
+    // The box is outside if all its corners are beyond the same side. The depth goes from 0 or from -w to w, depending
+    // on the driver, and this fits both.
+    const Mat4 m  = viewProjection * transform;
+    int beyond[6] = {};
+    for (int i = 0; i < 8; ++i)
+    {
+        Vec4 p((i & 1) ? _localBounds._max.x : _localBounds._min.x, (i & 2) ? _localBounds._max.y : _localBounds._min.y,
+               (i & 4) ? _localBounds._max.z : _localBounds._min.z, 1.0f);
+        m.transformVector(&p);
+        beyond[0] += p.x < -p.w;
+        beyond[1] += p.x > p.w;
+        beyond[2] += p.y < -p.w;
+        beyond[3] += p.y > p.w;
+        beyond[4] += p.z < -p.w;
+        beyond[5] += p.z > p.w;
+    }
+    for (int count : beyond)
+    {
+        if (count == 8)
+            return true;
+    }
+    return false;
 }
 
 void MeshRenderer::setTexture(std::string_view texFile)
@@ -933,11 +968,10 @@ void MeshRenderer::visit(const ax::SceneRenderState& state, const ax::Mat4& pare
 void MeshRenderer::draw(const SceneRenderState& state, const Mat4& transform, uint32_t flags)
 {
 #if AX_USE_CULLING
-    // TODO new-state: interface isVisibleInFrustum removal
-    //  camera clipping
-    // if(_children.empty() && state.getCamera() &&
-    // !state.getCamera()->isVisibleInFrustum(&getAABB()))
-    //     return;
+    // The copies of an instanced model are somewhere else
+    if (_frustumCulling && !isSkinned() && !(_instances && _instances->getCount()) &&
+        isOutsideView(state.getViewProjectionMatrix(), transform))
+        return;
 #endif
 
     if (_skeleton)
