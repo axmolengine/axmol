@@ -175,12 +175,16 @@ public:
 private:
     void configureUnpackAlignment(unsigned int width);
 
+    // Tells OpenGL how many mipmap levels there are, otherwise the texture is incomplete with a mipmap sampler
+    void updateMaxLevel();
+
     NativeTextureDesc _nativeDesc{};
     GLuint _nativeTexture{0};
     GLuint _nativeSampler{0};  // weak
 
     // Bitmask to track allocated mipmap levels for texture array (up to 32 levels)
     uint32_t _allocatedLevelsBits{0};
+    GLint _maxLevel{-1};
     bool _ownsNativeTexture{true};
 };
 
