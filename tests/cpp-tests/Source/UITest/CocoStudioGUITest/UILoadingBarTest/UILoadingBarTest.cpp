@@ -37,6 +37,7 @@ UILoadingBarTests::UILoadingBarTests()
     ADD_TEST_CASE(UILoadingBarReloadTexture);
     ADD_TEST_CASE(UILoadingBarIssue12249);
     ADD_TEST_CASE(UILoadingBarTest_Direction);
+    ADD_TEST_CASE(UILoadingBarTest_Scale9_Percent_Before_Layout);
 }
 
 // UILoadingBarTest_Left
@@ -559,4 +560,74 @@ bool UILoadingBarTest_Direction::init()
         return true;
     }
     return false;
+}
+
+// UILoadingBarTest_Scale9_Percent_Before_Layout
+
+bool UILoadingBarTest_Scale9_Percent_Before_Layout::init()
+{
+    if (!UIScene::init())
+        return false;
+
+    addBar("percent set before the first layout", 100.0f, [](LoadingBar* bar) { bar->setPercent(50); });
+    addBar("same, from right to left", 100.0f, [](LoadingBar* bar) {
+        bar->setDirection(LoadingBar::Direction::RIGHT);
+        bar->setPercent(50);
+    });
+    // these two change in update(), after the first layout
+    addBar("percent set after the first layout", 100.0f, nullptr);
+    addBar("content size changed after the first layout", 60.0f, nullptr);
+
+    scheduleUpdate();
+    return true;
+}
+
+void UILoadingBarTest_Scale9_Percent_Before_Layout::addBar(std::string_view name,
+                                                           float expectedWidth,
+                                                           const std::function<void(LoadingBar*)>& prepare)
+{
+    const Size widgetSize = _widget->getContentSize();
+    const float y         = widgetSize.height / 2.0f + 70.0f - 42.0f * _entries.size();
+
+    auto bar = LoadingBar::create("cocosui/slider_bar_active_9patch.png");
+    bar->setScale9Enabled(true);
+    bar->setCapInsets(Rect(0, 0, 0, 0));
+    bar->setContentSize(Size(200.0f, 13.0f));
+    bar->setPosition(Vec2(widgetSize.width / 2.0f, y));
+    if (prepare)
+        prepare(bar);
+    _uiLayer->addChild(bar);
+
+    auto text = Text::create(name, "fonts/arial.ttf", 10);
+    text->setPosition(Vec2(widgetSize.width / 2.0f, y + 16.0f));
+    _uiLayer->addChild(text);
+
+    _entries.push_back({bar, text, std::string{name}, expectedWidth});
+}
+
+void UILoadingBarTest_Scale9_Percent_Before_Layout::update(float /*delta*/)
+{
+    ++_frame;
+    if (_frame == 3)
+    {
+        _entries[2].bar->setPercent(50);
+        _entries[3].bar->setPercent(50);
+    }
+    else if (_frame == 6)
+    {
+        _entries[3].bar->setContentSize(Size(120.0f, 13.0f));
+    }
+    else if (_frame == 9)
+    {
+        for (auto& e : _entries)
+        {
+            const float width = e.bar->getRenderNode()->getContentSize().width;
+            const bool passed = std::abs(width - e.expectedWidth) < 0.5f;
+            e.text->setString(fmt::format("{}: width {:.0f}, expected {:.0f} - {}", e.name, width, e.expectedWidth,
+                                          passed ? "passed" : "FAILED"));
+            e.text->setColor(passed ? Color32(120, 220, 120) : Color32(255, 90, 90));
+            AXLOGI("LoadingBar: {}", e.text->getString());
+        }
+        unscheduleUpdate();
+    }
 }

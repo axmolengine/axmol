@@ -328,7 +328,8 @@ void LoadingBar::barRendererScaleChangedWithSize()
     {
         //_barRenderer->setPreferredSize(_contentSize);
         _totalLength = _contentSize.width;
-        this->setPercent(_percent);
+        // setPercent() would return early because the percent itself has not changed
+        this->updateProgressBar();
     }
     else if (_autoSize)
     {

@@ -143,4 +143,26 @@ protected:
     ax::ui::LoadingBar* _loadingBar;
 };
 
+class UILoadingBarTest_Scale9_Percent_Before_Layout : public UIScene
+{
+public:
+    CREATE_FUNC(UILoadingBarTest_Scale9_Percent_Before_Layout);
+
+    virtual bool init() override;
+    void update(float delta) override;
+
+protected:
+    void addBar(std::string_view name, float expectedWidth, const std::function<void(ax::ui::LoadingBar*)>& prepare);
+
+    struct Entry
+    {
+        ax::ui::LoadingBar* bar;
+        ax::ui::Text* text;
+        std::string name;
+        float expectedWidth;
+    };
+    std::vector<Entry> _entries;
+    int _frame = 0;
+};
+
 #endif /* defined(__TestCpp__UILoadingBarTest__) */
