@@ -116,6 +116,7 @@
 
 #include "imgui_impl_axmol.h" // axmol spec
 #include "axmol/rhi/GraphicsCore.h" // axmol spec
+#include "axmol/base/Logging.h" // axmol spec
 
 // Clang warnings with -Weverything
 #if defined(__clang__)
@@ -1422,6 +1423,16 @@ static void ImGui_ImplGlfw_CreateWindow(ImGuiViewport* viewport)
 #endif
     GLFWwindow* share_window = (bd->ClientApi == GlfwClientApi_OpenGL) ? bd->Window : nullptr;
     vd->Window = glfwCreateWindow((int)viewport->Size.x, (int)viewport->Size.y, "No Title Yet", nullptr, share_window);
+    if (!vd->Window && share_window)
+    {
+        // axmol spec: the driver can refuse to create another OpenGL context. Keep all ImGui windows inside the main
+        // window from the next frame on, a hidden window without context serves this viewport until then.
+        AXLOGW("ImGui: failed to create an OpenGL window for a viewport, multi-viewport support is turned off");
+        ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_ViewportsEnable;
+        glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+        vd->Window = glfwCreateWindow((int)viewport->Size.x, (int)viewport->Size.y, "No Title Yet", nullptr, nullptr);
+        glfwWindowHint(GLFW_CLIENT_API, glfwGetWindowAttrib(bd->Window, GLFW_CLIENT_API));
+    }
     vd->WindowOwned = true;
     ImGui_ImplGlfw_ContextMap_Add(vd->Window, bd->Context);
     viewport->PlatformHandle = (void*)vd->Window;
@@ -1447,7 +1458,7 @@ static void ImGui_ImplGlfw_CreateWindow(ImGuiViewport* viewport)
     glfwSetWindowCloseCallback(vd->Window, ImGui_ImplGlfw_WindowCloseCallback);
     glfwSetWindowPosCallback(vd->Window, ImGui_ImplGlfw_WindowPosCallback);
     glfwSetWindowSizeCallback(vd->Window, ImGui_ImplGlfw_WindowSizeCallback);
-    if (bd->ClientApi == GlfwClientApi_OpenGL)
+    if (bd->ClientApi == GlfwClientApi_OpenGL && glfwGetWindowAttrib(vd->Window, GLFW_CLIENT_API) != GLFW_NO_API)
     {
         // axmol spec
         ImGui_ImplAxmol_PostCommand([vd, viewport] {
@@ -1517,6 +1528,10 @@ static void ImGui_ImplGlfw_ShowWindow(ImGuiViewport* viewport)
     }
 #endif
 #endif
+
+    // axmol spec: a window without OpenGL context is only a placeholder, see ImGui_ImplGlfw_CreateWindow
+    if (ax::rhi::GraphicsCore::isOpenGL() && glfwGetWindowAttrib(vd->Window, GLFW_CLIENT_API) == GLFW_NO_API)
+        return;
 
     glfwShowWindow(vd->Window);
 }

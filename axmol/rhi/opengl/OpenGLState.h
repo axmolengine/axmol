@@ -375,14 +375,20 @@ struct AX_DLL OpenGLState
             _vao.reset();
     }
 
-    // useful for multi GL context before GL context switch, reset VAO state
-    // VAO not share between context
-    // shareable: texture, uniform buffer
-    // not shareable: FBO, VAO(GL_ARRAY_BUFFER, GL_ELEMENT_ARRAY_BUFFER)
-    void invalidateVertexArrayState()
+    // Useful for multiple GL contexts, call it on the state of the context to switch to.
+    // Textures, samplers, programs and buffers are shared between contexts, but their bindings are cached per context:
+    // another context may have deleted or respecified an object that this context still considers bound, so all of them
+    // must be bound again. Drawing with such a stale binding can hang the GPU.
+    // FBO and VAO are not shared, the VAO bindings (GL_ARRAY_BUFFER, GL_ELEMENT_ARRAY_BUFFER) are reset as well.
+    void invalidateSharedObjectState()
     {
-        _bufferBindings[static_cast<int>(BufferType::ARRAY_BUFFER)].reset();
-        _bufferBindings[static_cast<int>(BufferType::ELEMENT_ARRAY_BUFFER)].reset();
+        for (auto& bufferBinding : _bufferBindings)
+            bufferBinding.reset();
+        for (auto& textureBinding : _textureBindings)
+            textureBinding.reset();
+        invalidateSamplerState();
+        _uniformBufferState.reset();
+        _programBind.reset();
     }
 
     void enableVertexAttribArray(GLuint index)
