@@ -176,7 +176,11 @@ if(AX_ENABLE_NAVMESH)
 endif()
 
 if(AX_ENABLE_PHYSICS_3D)
-  set(jolt_opts "DEBUG_RENDERER_IN_DISTRIBUTION ON")
+  set(jolt_opts 
+    "DEBUG_RENDERER_IN_DISTRIBUTION ON"
+    # Disable Jolt FP exceptions to prevent MSVC SIMD 0/0 crashes on valid input (e.g., ConeTwistJoint3D).
+    "FLOATING_POINT_EXCEPTIONS_ENABLED OFF"
+  )
 
   set(USE_SSE4_1_OPT "USE_SSE4_1 OFF")
   set(USE_SSE4_2_OPT "USE_SSE4_2 OFF")
@@ -193,7 +197,7 @@ if(AX_ENABLE_PHYSICS_3D)
   if (AX_ISA_LEVEL GREATER_EQUAL 4)
     set(USE_AVX_OPT "USE_AVX ON")
     set(USE_AVX2_OPT "USE_AVX2 ON")
-    set(USE_AVX512_OPT "USE_AVX2 ON")
+    set(USE_AVX512_OPT "USE_AVX512 ON")
   endif()
 
   list(APPEND jolt_opts
