@@ -124,9 +124,6 @@ Director::Director() {}
 
 bool Director::init()
 {
-
-    _poolManager = PoolManager::getInstance();
-
     setDefaultValues();
 
     _scenesStack.reserve(15);
@@ -850,7 +847,7 @@ void Director::cleanupDirector()
     _eventDispatcher->dispatchEvent(_eventBeforeGfxDrop);
 
     // Before destory RHI, clear current pool once
-    _poolManager->getCurrentPool()->clear();
+    PoolManager::getInstance()->getCurrentPool()->clear();
 
     // RenderViewCore owns the SceneCompositor and runtime presentation resources;
     // release them before dropping the graphics backend.
@@ -890,7 +887,7 @@ void Director::restartDirector()
     getScheduler()->scheduleUpdate(getActionManager(), Scheduler::PRIORITY_SYSTEM, false);
 
     // release the objects
-    _poolManager->getCurrentPool()->clear();
+    PoolManager::getInstance()->getCurrentPool()->clear();
 
     // Restart animation
     activate();
@@ -1505,7 +1502,7 @@ void Director::renderFrame()
 #endif
     }
 
-    _poolManager->getCurrentPool()->clear();
+    PoolManager::getInstance()->getCurrentPool()->clear();
 
     AX_PROFILER_FRAME_MARK;
 }
