@@ -378,11 +378,15 @@ float Terrain::getImageHeight(int pixel_x, int pixel_y) const
     int byte_stride = 1;
     switch (_heightMapImage->getPixelFormat())
     {
+    case rhi::PixelFormat::RGBA8:
     case rhi::PixelFormat::BGRA8:
         byte_stride = 4;
         break;
     case rhi::PixelFormat::RGB8:
         byte_stride = 3;
+        break;
+    case rhi::PixelFormat::RG8:
+        byte_stride = 2;
         break;
     case rhi::PixelFormat::R8:
         byte_stride = 1;
