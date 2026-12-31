@@ -124,6 +124,9 @@ Director::Director() {}
 
 bool Director::init()
 {
+	
+	_poolManager = PoolManager::getInstance();
+	
     setDefaultValues();
 
     _scenesStack.reserve(15);
@@ -847,7 +850,7 @@ void Director::cleanupDirector()
     _eventDispatcher->dispatchEvent(_eventBeforeGfxDrop);
 
     // Before destory RHI, clear current pool once
-    PoolManager::getInstance()->getCurrentPool()->clear();
+    _poolManager->getCurrentPool()->clear();
 
     // RenderViewCore owns the SceneCompositor and runtime presentation resources;
     // release them before dropping the graphics backend.

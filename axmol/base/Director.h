@@ -53,6 +53,7 @@ class Camera;
 class SceneCompositor;
 class Application;
 class ApplicationCore;
+class PoolManager;
 
 /**
  @brief Class that creates and handles the main Window and manages how
@@ -680,7 +681,9 @@ protected:
     Node* _notificationNode = nullptr;
 
     /* Renderer for the Director */
-    Renderer* _renderer = nullptr;
+    Renderer* _renderer = nullptr;]
+	
+	PoolManager* _poolManager = nullptr;
 
     Camera* _overlayCamera   = nullptr;  // retained
     Camera* _offscreenCamera = nullptr;  // retained
