@@ -104,6 +104,8 @@ Box2DTestBed::~Box2DTestBed()
     _eventDispatcher->removeEventListener(_keyboardListener);
     _eventDispatcher->removeEventListener(_pointerListener);
 
+    // also destroys its Box2D world, only B2_MAX_WORLDS can exist at the same time
+    AX_SAFE_DELETE(m_sample);
     AX_SAFE_DELETE(_sampleDrawProxy);
 }
 
