@@ -41,6 +41,8 @@ public:
 
     std::span<uint8_t> getVSBlob() const;
 
+    uint64_t getVSHash() const { return _vsModule->getHashValue(); }
+
     inline void apply(ID3D11DeviceContext* context)
     {
         context->VSSetShader(

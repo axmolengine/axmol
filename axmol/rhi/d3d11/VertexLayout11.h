@@ -9,6 +9,7 @@
 
 #include "axmol/rhi/VertexLayout.h"
 #include "axmol/rhi/RHITypes.h"
+#include "axmol/tlx/hlookup.hpp"
 #include <d3d11.h>
 
 namespace ax::rhi::d3d11
@@ -37,7 +38,8 @@ public:
     void apply(ID3D11DeviceContext* context, Program* program) const;
 
 private:
-    mutable ID3D11InputLayout* _d3dVL{nullptr};
+    // An input layout is only valid for vertex shaders with the same input signature, so each one has its own.
+    mutable tlx::hash_map<uint64_t, ID3D11InputLayout*> _d3dVLs;
 };
 
 /** @} */
