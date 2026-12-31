@@ -435,9 +435,12 @@ set_source_files_properties(
 )
 set_source_files_properties(
   ${_AX_ROOT}/axmol/renderer/shaders/colorNormalTexture_fs.hlsl
-  ${_AX_ROOT}/axmol/renderer/shaders/positionNormalTexture_vs.hlsl
   ${_AX_ROOT}/axmol/renderer/shaders/skinPositionNormalTexture_vs.hlsl
   PROPERTIES AXSLCC_VARIANT_DEFINES "USE_NORMAL_MAPPING=1"
+)
+set_source_files_properties(
+  ${_AX_ROOT}/axmol/renderer/shaders/positionNormalTexture_vs.hlsl
+  PROPERTIES AXSLCC_VARIANT_DEFINES "USE_NORMAL_MAPPING=1;NO_TEXCOORD=1"
 )
 set_source_files_properties(
   ${_AX_ROOT}/axmol/renderer/shaders/label_normal_fs.hlsl
