@@ -589,6 +589,7 @@ endif()
 ax_apply_profiler_backend(${_AX_CORE_LIB} PUBLIC)
 message(STATUS "AX_PROFILER_BACKEND=${AX_PROFILER_BACKEND}")
 
+# 3rd libs
 add_subdirectory(${_AX_ROOT}/3rdparty ${ENGINE_BINARY_PATH}/3rdparty)
 target_link_libraries(${_AX_CORE_LIB} 3rdparty)
 
