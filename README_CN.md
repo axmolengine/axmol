@@ -11,6 +11,7 @@ Axmol 是采用 MIT 许可证的开源跨平台游戏引擎，支持使用 C++ �
 [![MIT 许可证](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![v3 dev 使用 C++23](https://img.shields.io/badge/v3%20dev-C%2B%2B23-8A2BE2.svg)](https://github.com/axmolengine/axmol/blob/dev/cmake/Modules/AXConfigDefine.cmake)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/axmolengine/axmol)
+[![入选 Awesome C++](https://awesome.re/mentioned-badge.svg)](https://github.com/fffaraz/awesome-cpp)
 
 ## 在线体验
 
@@ -30,7 +31,7 @@ Axmol 是采用 MIT 许可证的开源跨平台游戏引擎，支持使用 C++ �
 | Windows | D3D11、D3D12、GL、Vulkan |
 | Linux | Vulkan、GL |
 | Android | Vulkan、GL |
-| WinUWP | D3D12、D3D11、GL |
+| WinUWP | D3D12、D3D11 |
 | iOS / macOS | Metal |
 
 GL 按平台指 OpenGL 或 OpenGL ES；WebAssembly 使用 WebGL。配置方式见[渲染构建选项](CMakeOptions.md)，进展见 [v3 路线图](https://github.com/axmolengine/axmol/discussions/2650)。上述 v3 能力不代表稳定版 v2 已支持。
@@ -86,12 +87,6 @@ Axmol 于 2019 年 11 月从 Cocos2d-x v4.0 分支开始，并在贡献者的参
 
 欢迎在 [GitHub Discussions](https://github.com/axmolengine/axmol/discussions) 提问，加入 [Discord](https://discord.gg/QjaQBhFVay) 或[QQ 群](https://jq.qq.com/?_wv=1027&k=nvNmzOIY)，并阅读[贡献指南](CONTRIBUTING.md)和[贡献者名单](AUTHORS.md)。如果 Axmol 对你有帮助，GitHub star 能帮助更多人发现项目。你也可以[支持项目开发](https://axmol.dev/sponsor)。
 
-### 企业钻石级赞助者
+### 至臻赞助企业
 
 <a href="https://scorewarrior.com/?utm_source=axmol"><img src="https://cdn.prod.website-files.com/633da33305ac754156026dd8/63566f1edf5f0712f94f7f1b_sw-triangle-821890.svg" height="96" alt="Scorewarrior"></a>
-
-## 项目活跃度
-
-查看 [awesome-cpp](https://github.com/fffaraz/awesome-cpp)。
-
-![Axmol 仓库活跃度](https://repobeats.axiom.co/api/embed/6fcb8168a3af91ba9e797a1f14a3c2edc42ac56a.svg "Repobeats analytics")

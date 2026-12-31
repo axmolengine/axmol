@@ -1,0 +1,379 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://axmol.dev/schemas/uaf-schema-v1.json",
+  "$comment": "UAF revision: 2026. The $schema URI identifies the JSON Schema standard, not the UAF revision year.",
+  "title": "Axmol Unified Asset Format (UAF) v1",
+  "description": "2026 revision for Axmol scenes and prefabs. See uaf-spec.md for node identity, hierarchy and prefab resolution.",
+  "type": "object",
+  "required": ["format", "version", "kind", "nodes"],
+  "properties": {
+    "format": { "const": "axmol-uaf" },
+    "version": { "const": 1 },
+    "kind": { "enum": ["scene", "prefab"] },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/nodeRecord" },
+      "contains": { "type": "object", "properties": { "parent-id": { "const": 0 } } },
+      "maxContains": 1,
+      "description": "One root with parent-id 0. Array order determines sibling attachment order."
+    },
+    "$schema": { "type": "string", "minLength": 1, "format": "uri-reference" },
+    "meta": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "Editor data only. The runtime ignores this object.",
+      "properties": {
+        "designResolution": {
+          "type": "array", "minItems": 2, "maxItems": 2,
+          "items": { "type": "number", "exclusiveMinimum": 0 },
+          "description": "Preview width and height in points."
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "if": {
+    "properties": {
+      "nodes": { "type": "array", "contains": { "type": "object", "properties": { "type": { "const": "scene" } } } }
+    }
+  },
+  "then": { "properties": { "kind": { "const": "scene" } } },
+  "else": { "properties": { "kind": { "const": "prefab" } } },
+  "additionalProperties": false,
+  "$defs": {
+    "nodeId": {
+      "type": "integer", "minimum": 1, "maximum": 18446744073709551615,
+      "description": "Stable, document-local ID. Preserve all 64 bits."
+    },
+    "nodeRecord": {
+      "type": "object",
+      "required": ["id", "parent-id", "type"],
+      "properties": {
+        "id": { "$ref": "#/$defs/nodeId" },
+        "parent-id": { "type": "integer", "minimum": 0, "maximum": 18446744073709551615 },
+        "type": { "type": "string" }
+      },
+      "oneOf": [
+        { "$ref": "#/$defs/concreteNode" },
+        { "$ref": "#/$defs/prefabInstance" }
+      ],
+      "unevaluatedProperties": false
+    },
+    "concreteNode": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "props": { "type": "object", "minProperties": 1 }
+      },
+      "oneOf": [
+        { "properties": { "type": { "const": "scene" }, "parent-id": { "const": 0 }, "props": { "$ref": "#/$defs/nodeProps" } } },
+        { "properties": { "type": { "const": "node" }, "props": { "$ref": "#/$defs/nodeProps" } } },
+        { "properties": { "type": { "const": "sprite" }, "props": { "$ref": "#/$defs/spriteProps" } } },
+        { "properties": { "type": { "const": "label" }, "props": { "$ref": "#/$defs/labelProps" } } },
+        { "properties": { "type": { "const": "ui.widget" }, "props": { "$ref": "#/$defs/widgetProps" } } },
+        { "properties": { "type": { "const": "ui.layout" }, "props": { "$ref": "#/$defs/layoutProps" } } },
+        { "properties": { "type": { "const": "ui.image" }, "props": { "$ref": "#/$defs/imageProps" } } },
+        { "properties": { "type": { "const": "ui.text" }, "props": { "$ref": "#/$defs/textProps" } } },
+        { "properties": { "type": { "const": "ui.button" }, "props": { "$ref": "#/$defs/buttonProps" } } },
+        { "properties": { "type": { "const": "ui.checkbox" }, "props": { "$ref": "#/$defs/checkboxProps" } } },
+        { "properties": { "type": { "const": "ui.slider" }, "props": { "$ref": "#/$defs/sliderProps" } } },
+        { "properties": { "type": { "const": "ui.loading-bar" }, "props": { "$ref": "#/$defs/loadingBarProps" } } },
+        { "properties": { "type": { "const": "ui.scroll-view" }, "props": { "$ref": "#/$defs/scrollViewProps" } } },
+        { "properties": { "type": { "const": "ui.list-view" }, "props": { "$ref": "#/$defs/listViewProps" } } },
+        { "properties": { "type": { "const": "ui.input-field" }, "props": { "$ref": "#/$defs/inputFieldProps" } } },
+        { "properties": { "type": { "type": "string", "pattern": "^x\\.[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$" }, "props": { "type": "object" } } }
+      ]
+    },
+    "prefabInstance": {
+      "type": "object",
+      "required": ["source"],
+      "properties": {
+        "type": { "const": "prefab.instance" },
+        "parent-id": { "$ref": "#/$defs/nodeId" },
+        "source": { "$ref": "#/$defs/assetPath", "pattern": "\\.uaf$" },
+        "overrides": {
+          "type": "array", "minItems": 1,
+          "items": { "$ref": "#/$defs/prefabOverride" }
+        }
+      }
+    },
+    "prefabOverride": {
+      "type": "object",
+      "required": ["target"],
+      "properties": {
+        "target": {
+          "type": "array", "minItems": 1,
+          "items": { "$ref": "#/$defs/nodeId" },
+          "description": "Nested instance IDs followed by one concrete source node ID. Each path occurs once per instance."
+        },
+        "name": { "type": "string" },
+        "props": {
+          "type": "object", "minProperties": 1,
+          "description": "Validate each replacement against the resolved node type."
+        }
+      },
+      "anyOf": [{ "required": ["name"] }, { "required": ["props"] }],
+      "additionalProperties": false
+    },
+
+    "int32": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 },
+    "vec2": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } },
+    "size2": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0 } },
+    "rect": {
+      "type": "array", "minItems": 4, "maxItems": 4,
+      "prefixItems": [{ "type": "number" }, { "type": "number" }],
+      "items": { "type": "number", "minimum": 0 },
+      "description": "[x, y, width, height]"
+    },
+    "color32": {
+      "type": "string", "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+      "description": "#RRGGBB or #RRGGBBAA with alpha last."
+    },
+    "assetPath": {
+      "type": "string", "minLength": 1,
+      "not": { "pattern": "^/|/$|//|[\\\\:\\u0000-\\u001f]|(^|/)\\.{1,2}(/|$)" },
+      "description": "Path relative to a Content/ search root, using forward slashes."
+    },
+    "textureRef": {
+      "oneOf": [
+        { "$ref": "#/$defs/assetPath", "description": "Shorthand for a local image." },
+        {
+          "type": "object", "required": ["path", "source"],
+          "properties": {
+            "path": { "type": "string", "minLength": 1 },
+            "source": { "enum": ["local", "plist"] }
+          },
+          "if": { "properties": { "source": { "const": "local" } } },
+          "then": { "properties": { "path": { "$ref": "#/$defs/assetPath" } } },
+          "additionalProperties": false,
+          "description": "Explicit local asset path or sprite frame name from a loaded plist."
+        }
+      ]
+    },
+    "layoutParameter": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "margin": {
+          "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "number" },
+          "description": "[left, top, right, bottom]"
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "type": { "const": "linear" },
+            "gravity": { "enum": ["none", "left", "top", "right", "bottom", "center-vertical", "center-horizontal"] }
+          }
+        },
+        {
+          "properties": {
+            "type": { "const": "relative" },
+            "align": {
+              "enum": [
+                "none", "parent-top-left", "parent-top-center-horizontal", "parent-top-right",
+                "parent-left-center-vertical", "center-in-parent", "parent-right-center-vertical",
+                "parent-left-bottom", "parent-bottom-center-horizontal", "parent-right-bottom",
+                "location-above-leftalign", "location-above-center", "location-above-rightalign",
+                "location-left-of-topalign", "location-left-of-center", "location-left-of-bottomalign",
+                "location-right-of-topalign", "location-right-of-center", "location-right-of-bottomalign",
+                "location-below-leftalign", "location-below-center", "location-below-rightalign"
+              ]
+            },
+            "relativeName": { "type": "string", "minLength": 1 },
+            "relativeToWidgetName": { "type": "string", "minLength": 1 }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+
+    "nodeBase": {
+      "type": "object",
+      "properties": {
+        "position": { "$ref": "#/$defs/vec2" },
+        "positionZ": { "type": "number" },
+        "anchorPoint": { "$ref": "#/$defs/vec2" },
+        "ignoreAnchorPointForPosition": { "type": "boolean" },
+        "contentSize": { "$ref": "#/$defs/size2" },
+        "scale": { "oneOf": [{ "type": "number" }, { "$ref": "#/$defs/vec2" }] },
+        "rotation": { "type": "number" },
+        "skew": { "$ref": "#/$defs/vec2" },
+        "localZOrder": { "$ref": "#/$defs/int32" },
+        "globalZOrder": { "type": "number" },
+        "visible": { "type": "boolean" },
+        "color": { "$ref": "#/$defs/color32" },
+        "opacity": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "cascadeColorEnabled": { "type": "boolean" },
+        "cascadeOpacityEnabled": { "type": "boolean" },
+        "tag": { "$ref": "#/$defs/int32" }
+      }
+    },
+    "widgetBase": {
+      "$ref": "#/$defs/nodeBase",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "bright": { "type": "boolean" },
+        "pointerEnabled": { "type": "boolean" },
+        "propagatePointerEvents": { "type": "boolean" },
+        "autoSize": { "type": "boolean" },
+        "positionType": { "enum": ["absolute", "percent"] },
+        "positionPercent": { "$ref": "#/$defs/vec2" },
+        "sizeType": { "enum": ["absolute", "percent"] },
+        "sizePercent": { "$ref": "#/$defs/vec2" },
+        "layoutParameter": { "$ref": "#/$defs/layoutParameter" }
+      }
+    },
+    "layoutBase": {
+      "$ref": "#/$defs/widgetBase",
+      "properties": {
+        "layoutType": { "enum": ["absolute", "vertical", "horizontal", "relative", "center-vertical", "center-horizontal"] },
+        "clippingEnabled": { "type": "boolean" },
+        "clippingType": { "enum": ["stencil", "scissor"] },
+        "backgroundColorType": { "enum": ["none", "solid", "gradient"] },
+        "backgroundColor": { "$ref": "#/$defs/color32" },
+        "backgroundGradientStart": { "$ref": "#/$defs/color32" },
+        "backgroundGradientEnd": { "$ref": "#/$defs/color32" },
+        "backgroundGradientVector": { "$ref": "#/$defs/vec2" },
+        "backgroundImage": { "$ref": "#/$defs/textureRef" },
+        "backgroundImageScale9Enabled": { "type": "boolean" },
+        "backgroundImageCapInsets": { "$ref": "#/$defs/rect" }
+      }
+    },
+    "scrollViewBase": {
+      "$ref": "#/$defs/layoutBase",
+      "properties": {
+        "direction": { "enum": ["none", "vertical", "horizontal", "both"] },
+        "innerContainerSize": { "$ref": "#/$defs/size2" },
+        "bounceEnabled": { "type": "boolean" },
+        "inertiaScrollEnabled": { "type": "boolean" },
+        "scrollBarEnabled": { "type": "boolean" }
+      }
+    },
+    "scale9WidgetBase": {
+      "$ref": "#/$defs/widgetBase",
+      "properties": {
+        "scale9Enabled": { "type": "boolean" },
+        "capInsets": { "$ref": "#/$defs/rect" }
+      }
+    },
+    "fontSize": { "type": "number", "exclusiveMinimum": 0 },
+    "textHAlign": { "enum": ["left", "center", "right"] },
+    "textVAlign": { "enum": ["top", "center", "bottom"] },
+    "textBase": {
+      "type": "object",
+      "properties": {
+        "text": { "type": "string" },
+        "fontName": { "type": "string", "minLength": 1 },
+        "fontSize": { "$ref": "#/$defs/fontSize" },
+        "textColor": { "$ref": "#/$defs/color32" }
+      }
+    },
+    "alignedTextBase": {
+      "$ref": "#/$defs/textBase",
+      "properties": {
+        "hAlign": { "$ref": "#/$defs/textHAlign" },
+        "vAlign": { "$ref": "#/$defs/textVAlign" }
+      }
+    },
+
+    "nodeProps": { "$ref": "#/$defs/nodeBase", "unevaluatedProperties": false },
+    "widgetProps": { "$ref": "#/$defs/widgetBase", "unevaluatedProperties": false },
+    "layoutProps": { "$ref": "#/$defs/layoutBase", "unevaluatedProperties": false },
+    "scrollViewProps": { "$ref": "#/$defs/scrollViewBase", "unevaluatedProperties": false },
+    "spriteProps": {
+      "$ref": "#/$defs/nodeBase",
+      "properties": {
+        "texture": { "$ref": "#/$defs/textureRef" },
+        "flippedX": { "type": "boolean" },
+        "flippedY": { "type": "boolean" },
+        "textureRect": { "$ref": "#/$defs/rect" }
+      },
+      "unevaluatedProperties": false
+    },
+    "labelProps": {
+      "allOf": [{ "$ref": "#/$defs/nodeBase" }, { "$ref": "#/$defs/alignedTextBase" }],
+      "properties": { "dimensions": { "$ref": "#/$defs/size2" } },
+      "unevaluatedProperties": false
+    },
+    "imageProps": {
+      "$ref": "#/$defs/scale9WidgetBase",
+      "properties": { "texture": { "$ref": "#/$defs/textureRef" } },
+      "unevaluatedProperties": false
+    },
+    "textProps": {
+      "allOf": [{ "$ref": "#/$defs/widgetBase" }, { "$ref": "#/$defs/alignedTextBase" }],
+      "properties": { "textAreaSize": { "$ref": "#/$defs/size2" } },
+      "unevaluatedProperties": false
+    },
+    "buttonProps": {
+      "$ref": "#/$defs/scale9WidgetBase",
+      "properties": {
+        "title": { "type": "string" },
+        "titleFontName": { "type": "string", "minLength": 1 },
+        "titleFontSize": { "$ref": "#/$defs/fontSize" },
+        "titleColor": { "$ref": "#/$defs/color32" },
+        "titleHAlign": { "$ref": "#/$defs/textHAlign" },
+        "titleVAlign": { "$ref": "#/$defs/textVAlign" },
+        "normalTexture": { "$ref": "#/$defs/textureRef" },
+        "pressedTexture": { "$ref": "#/$defs/textureRef" },
+        "disabledTexture": { "$ref": "#/$defs/textureRef" },
+        "zoomScale": { "type": "number" }
+      },
+      "unevaluatedProperties": false
+    },
+    "checkboxProps": {
+      "$ref": "#/$defs/widgetBase",
+      "properties": {
+        "selected": { "type": "boolean" },
+        "backgroundTexture": { "$ref": "#/$defs/textureRef" },
+        "backgroundSelectedTexture": { "$ref": "#/$defs/textureRef" },
+        "crossTexture": { "$ref": "#/$defs/textureRef" },
+        "backgroundDisabledTexture": { "$ref": "#/$defs/textureRef" },
+        "crossDisabledTexture": { "$ref": "#/$defs/textureRef" }
+      },
+      "unevaluatedProperties": false
+    },
+    "sliderProps": {
+      "$ref": "#/$defs/scale9WidgetBase",
+      "properties": {
+        "percent": { "$ref": "#/$defs/int32", "minimum": 0 },
+        "maxPercent": { "$ref": "#/$defs/int32", "minimum": 1 },
+        "barTexture": { "$ref": "#/$defs/textureRef" },
+        "progressBarTexture": { "$ref": "#/$defs/textureRef" },
+        "ballNormalTexture": { "$ref": "#/$defs/textureRef" },
+        "ballPressedTexture": { "$ref": "#/$defs/textureRef" },
+        "ballDisabledTexture": { "$ref": "#/$defs/textureRef" }
+      },
+      "unevaluatedProperties": false
+    },
+    "loadingBarProps": {
+      "$ref": "#/$defs/scale9WidgetBase",
+      "properties": {
+        "percent": { "type": "number", "minimum": 0, "maximum": 100 },
+        "direction": { "enum": ["left", "right"] },
+        "texture": { "$ref": "#/$defs/textureRef" }
+      },
+      "unevaluatedProperties": false
+    },
+    "listViewProps": {
+      "$ref": "#/$defs/scrollViewBase",
+      "properties": {
+        "itemsMargin": { "type": "number" },
+        "gravity": { "enum": ["left", "right", "center-horizontal", "top", "bottom", "center-vertical"] }
+      },
+      "unevaluatedProperties": false
+    },
+    "inputFieldProps": {
+      "allOf": [{ "$ref": "#/$defs/widgetBase" }, { "$ref": "#/$defs/textBase" }],
+      "properties": {
+        "placeholder": { "type": "string" },
+        "placeholderColor": { "$ref": "#/$defs/color32" },
+        "maxLength": { "$ref": "#/$defs/int32", "minimum": 0 },
+        "passwordEnabled": { "type": "boolean" }
+      },
+      "unevaluatedProperties": false
+    }
+  }
+}

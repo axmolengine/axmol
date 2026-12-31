@@ -1806,6 +1806,17 @@
           "isVariadic": false
         },
         {
+          "nativeName": "getPersistedContacts",
+          "luaName": "getPersistedContacts",
+          "declaringType": "ax::Rigidbody3D",
+          "returnType": "const std::vector\u003Cax::ContactInfo3D\u003E \u0026",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
           "nativeName": "getPosition",
           "luaName": "getPosition",
           "declaringType": "ax::Rigidbody3D",
@@ -1885,6 +1896,17 @@
         {
           "nativeName": "isDynamic",
           "luaName": "isDynamic",
+          "declaringType": "ax::Rigidbody3D",
+          "returnType": "bool",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "isInternalEdgeRemovalEnabled",
+          "luaName": "isInternalEdgeRemovalEnabled",
           "declaringType": "ax::Rigidbody3D",
           "returnType": "bool",
           "parameterTypes": [],
@@ -2042,6 +2064,21 @@
           "returnType": "void",
           "parameterTypes": [
             "const ax::Vec3 \u0026"
+          ],
+          "defaultValues": [
+            null
+          ],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "setInternalEdgeRemovalEnabled",
+          "luaName": "setInternalEdgeRemovalEnabled",
+          "declaringType": "ax::Rigidbody3D",
+          "returnType": "void",
+          "parameterTypes": [
+            "bool"
           ],
           "defaultValues": [
             null

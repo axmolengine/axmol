@@ -156,6 +156,7 @@ protected:
     UINT _syncInterval{0};
     UINT _presentFlags{0};
     BOOL _allowTearing{FALSE};
+    HRESULT _lastPresentError{S_OK};
 
     tlx::hash_map<uint32_t, ComPtr<ID3D11RasterizerState>> _rasterStateCache;
 

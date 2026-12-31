@@ -332,6 +332,8 @@ public:
 
     int getSamplerFlags() const { return _samplerFlags; }
 
+    rhi::SamplerId getSamplerId() const { return _samplerId; }
+
     rhi::Texture* getRHITexture() const;
 
     std::string getPath() const { return _filePath; }
@@ -406,6 +408,11 @@ protected:
 
     uint8_t _flags;
     uint8_t _samplerFlags;
+
+    // Ordinary Sprite shaders keep their default sampler until explicitly changed.
+    // SamplerRegistry::rebuild() preserves IDs across context recreation; textures are
+    // not expected to outlive a full SamplerRegistry::destroyInstance() reset.
+    rhi::SamplerId _samplerId{rhi::SamplerPreset::LinearClamp};
 
     /** pixel format of the texture */
     rhi::PixelFormat _originalPF;

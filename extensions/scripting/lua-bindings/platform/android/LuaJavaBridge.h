@@ -30,8 +30,6 @@
 #    include <string>
 #    include <vector>
 
-using namespace std;
-
 extern "C" {
 #    include "lua.h"
 }
@@ -131,14 +129,14 @@ private:
         TypeFunction = 6,
     } ValueType;
 
-    typedef vector<ValueType> ValueTypes;
+    typedef std::vector<ValueType> ValueTypes;
 
     typedef union
     {
         int intValue;
         float floatValue;
         int boolValue;
-        string* stringValue;
+        std::string* stringValue;
     } ReturnValue;
 
     class CallInfo
@@ -178,9 +176,9 @@ private:
         bool m_valid;
         int m_error;
 
-        string m_className;
-        string m_methodName;
-        string m_methodSig;
+        std::string m_className;
+        std::string m_methodName;
+        std::string m_methodSig;
         int m_argumentsCount;
         ValueTypes m_argumentsType;
         ValueType m_returnType;
@@ -194,7 +192,7 @@ private:
 
         bool validateMethodSig();
         bool getMethodInfo();
-        ValueType checkType(const string& sig, size_t* pos);
+        ValueType checkType(const std::string& sig, size_t* pos);
     };
 
     static int callJavaStaticMethod(lua_State* L);

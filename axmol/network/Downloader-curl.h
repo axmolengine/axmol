@@ -31,6 +31,7 @@ public:
     virtual ~DownloaderCURL();
 
     void startTask(std::shared_ptr<DownloadTask>& task) override;
+    bool cleanupTask(const DownloadTask& task) override;
 
 protected:
     class Impl;

@@ -55,7 +55,7 @@ public:
     virtual ~ComRender();
 
 private:
-    bool readJson(std::string_view fileName, rapidjson::Document& doc);
+    bool readJson(std::string_view fileName, JsonDocument& doc);
 
     ax::Node* _render;
 };

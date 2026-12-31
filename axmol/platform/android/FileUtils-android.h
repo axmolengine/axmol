@@ -25,7 +25,7 @@ Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
  ****************************************************************************/
 #pragma once
 
-#include "axmol/platform/FileUtils.h"
+#include "axmol/platform/posix/FileUtils-posix.h"
 #include "axmol/platform/PlatformMacros.h"
 #include "axmol/base/Types.h"
 #include <string>
@@ -45,7 +45,7 @@ class ZipFile;
  */
 
 //! @brief  Helper class to handle file operations
-class AX_DLL FileUtilsAndroid : public FileUtils
+class AX_DLL FileUtilsAndroid : public FileUtilsPosix
 {
     friend class FileUtils;
 

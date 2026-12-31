@@ -104,6 +104,8 @@ Box2DTestBed::~Box2DTestBed()
     _eventDispatcher->removeEventListener(_keyboardListener);
     _eventDispatcher->removeEventListener(_pointerListener);
 
+    // also destroys its Box2D world, only B2_MAX_WORLDS can exist at the same time
+    AX_SAFE_DELETE(m_sample);
     AX_SAFE_DELETE(_sampleDrawProxy);
 }
 
@@ -350,14 +352,6 @@ void Box2DTestBed::renderSamples()
                 ImGui::Checkbox("Frame Time", &s_context.frameTime);
 
                 ImGui::Separator();
-
-                {
-                    bool changed            = false;
-                    const char* drawTypes[] = {"None", "Clip", "AnchorA", "AnchorB", "Average"};
-                    int drawType            = int(s_context.debugDraw.contactDrawType);
-                    changed = changed || ImGui::Combo("Contact", &drawType, drawTypes, IM_ARRAYSIZE(drawTypes));
-                    s_context.debugDraw.contactDrawType = b2ContactDrawType(drawType);
-                }
 
                 ImGui::Checkbox("Contact Normals", &s_context.debugDraw.drawContactNormals);
                 ImGui::Checkbox("Contact Features", &s_context.debugDraw.drawContactFeatures);

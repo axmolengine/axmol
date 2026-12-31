@@ -1,5 +1,7 @@
 #include "HitTest.h"
 #include "GComponent.h"
+#include "GGraph.h"
+#include "axmol/math/Rect.h"
 #include "utils/ByteBuffer.h"
 
 using namespace ax;
@@ -53,6 +55,33 @@ bool PixelHitTest::hitTest(GComponent * obj, const ax::Vec2 & localPoint)
         return ((_data->pixels[pos2] >> pos3) & 0x1) > 0;
     else
         return false;
+}
+
+ChildHitArea::ChildHitArea(GObject* child) : _child(child) {}
+
+GObject* ChildHitArea::getHitChild() const
+{
+    return _child.get();
+}
+
+bool ChildHitArea::hitTest(GComponent* obj, const Vec2& localPoint)
+{
+    GObject* child = _child.get();
+    if (!obj || !child || child->getParent() != obj)
+        return false;
+
+    const auto* componentNode = obj->displayObject();
+    const auto* childNode = child->displayObject();
+    if (!componentNode || !childNode || !childNode->getParent())
+        return false;
+
+    const Vec2 childPoint = childNode->convertToNodeSpace(componentNode->convertToWorldSpace(localPoint));
+    if (const auto* graph = dynamic_cast<GGraph*>(child))
+        return graph->hitTestShape(childPoint);
+
+    Rect rect;
+    rect.size = child->getSize();
+    return rect.containsPoint(childPoint);
 }
 
 NS_FGUI_END

@@ -21,8 +21,6 @@ SPDX-License-Identifier: MIT
 
 #    include "yasio/tlx/string_view.hpp"
 
-using namespace std;
-
 namespace ax
 {
 
@@ -49,7 +47,7 @@ bool FileUtilsEmscripten::init()
     return FileUtils::init();
 }
 
-string FileUtilsEmscripten::getWritablePath() const
+std::string FileUtilsEmscripten::getWritablePath() const
 {
     return "/axmolPersistPath/";
 }

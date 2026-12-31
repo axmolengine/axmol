@@ -31,9 +31,9 @@
 #    define LOG_TAG   "luajc"
 #    define LOGD(...) __android_log_print(ANDROID_LOG_DEBUG, LOG_TAG, __VA_ARGS__)
 
-extern "C" {
+// axlua_adapter.h is a C++ header (namespaces, string_view, templates) and must
+// not be included from inside an extern "C" block.
 #    include "lua-bindings/runtime/axlua_adapter.h"
-}
 
 LuaJavaBridge::CallInfo::~CallInfo()
 {
@@ -68,7 +68,7 @@ bool LuaJavaBridge::CallInfo::execute()
         m_retjs              = (jstring)m_env->CallStaticObjectMethod(m_classID, m_methodID);
         bool bValidStr       = true;
         std::string strValue = ax::text_utils::getStringUTFCharsJNI(m_env, m_retjs, &bValidStr);
-        m_ret.stringValue    = (false == bValidStr) ? nullptr : new string(strValue);
+        m_ret.stringValue    = (false == bValidStr) ? nullptr : new std::string(strValue);
         break;
     }
 
@@ -114,7 +114,7 @@ bool LuaJavaBridge::CallInfo::executeWithArgs(jvalue* args)
         m_retjs              = (jstring)m_env->CallStaticObjectMethodA(m_classID, m_methodID, args);
         bool bValidStr       = true;
         std::string strValue = ax::text_utils::getStringUTFCharsJNI(m_env, m_retjs, &bValidStr);
-        m_ret.stringValue    = (false == bValidStr) ? nullptr : new string(strValue);
+        m_ret.stringValue    = (false == bValidStr) ? nullptr : new std::string(strValue);
         break;
     }
 
@@ -203,7 +203,7 @@ bool LuaJavaBridge::CallInfo::validateMethodSig()
     return true;
 }
 
-LuaJavaBridge::ValueType LuaJavaBridge::CallInfo::checkType(const string& sig, size_t* pos)
+LuaJavaBridge::ValueType LuaJavaBridge::CallInfo::checkType(const std::string& sig, size_t* pos)
 {
     switch (sig[*pos])
     {
@@ -217,13 +217,13 @@ LuaJavaBridge::ValueType LuaJavaBridge::CallInfo::checkType(const string& sig, s
         return TypeVoid;
     case 'L':
         size_t pos2 = sig.find_first_of(';', *pos + 1);
-        if (pos2 == string::npos)
+        if (pos2 == std::string::npos)
         {
             m_error = LUAJ_ERR_INVALID_SIGNATURES;
             return TypeInvalid;
         }
 
-        const string t = sig.substr(*pos, pos2 - *pos + 1);
+        const std::string t = sig.substr(*pos, pos2 - *pos + 1);
         if (t.compare("Ljava/lang/String;") == 0)
         {
             *pos = pos2;

@@ -7,7 +7,7 @@ macro(ax_depend)
 
     if(WINRT)
       list(APPEND PLATFORM_SPECIFIC_LIBS windowscodecs Advapi32 runtimeobject Dwrite)
-    elseif(AX_ENABLE_GL AND NOT AX_GLES_PROFILE) # ONLY Win32 Apps support DesktopGL if not use ANGLE
+    elseif(AX_ENABLE_GL)
       list(APPEND PLATFORM_SPECIFIC_LIBS opengl32)
     endif()
   elseif(LINUX)

@@ -10,6 +10,8 @@
 #if defined(__ANDROID__)
 #    include "axmol/media/MediaEngine.h"
 
+#    include <atomic>
+#    include <mutex>
 #    include <jni.h>
 
 namespace ax
@@ -68,9 +70,11 @@ private:
     tlx::byte_buffer _frameBuffer1;  // for write
     tlx::byte_buffer _frameBuffer2;  // for read
     mutable std::mutex _frameBuffer1Mtx;
+    uint32_t _metaVersion{1};
+    uint32_t _lastLoggedSkipVersion{0};  // render thread only
 
-    double _currentTime{0.0};  // current time in seconds
-    double _duration{0.0};     // duration in seconds
+    std::atomic<double> _currentTime{0.0};  // current time in seconds
+    std::atomic<double> _duration{0.0};     // duration in seconds
     double _volume{1.0};
 };
 

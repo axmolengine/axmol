@@ -6,9 +6,10 @@ struct PS_IN {
 };
 
 Texture2D u_tex0;
+SamplerState u_spriteSampler;
 
 float4 main(PS_IN input) : SV_Target0
 {
-    float4 c = u_tex0.Sample(LinearClamp, input.v_texCoord);
+    float4 c = u_tex0.Sample(u_spriteSampler, input.v_texCoord);
     return input.v_color * float4(c.r, c.r, c.r, 1);
 }

@@ -202,6 +202,14 @@ public:
 
     static void setRenderView(RenderView* view) { _view = view; }
 
+    static void onGLFWMonitorCallback(GLFWmonitor* monitor, int event)
+    {
+        if (_view && event == GLFW_DISCONNECTED)
+        {
+            _view->onGLFWMonitorDisconnected(monitor);
+        }
+    }
+
     static void onGLFWWindowIconifyCallback(GLFWwindow* window, int iconified)
     {
         if (_view)
@@ -256,6 +264,7 @@ struct KeyCodeItem
     KeyboardEvent::KeyCode keyCode;
 };
 
+// clang-format off
 static constexpr KeyCodeItem s_keyCodeItems[] = {
     /* The unknown key */
     {GLFW_KEY_UNKNOWN, KeyboardEvent::KeyCode::KEY_NONE},
@@ -383,7 +392,9 @@ static constexpr KeyCodeItem s_keyCodeItems[] = {
     {GLFW_KEY_RIGHT_ALT, KeyboardEvent::KeyCode::KEY_RIGHT_ALT},
     {GLFW_KEY_RIGHT_SUPER, KeyboardEvent::KeyCode::KEY_HYPER},
     {GLFW_KEY_MENU, KeyboardEvent::KeyCode::KEY_MENU},
-    {GLFW_KEY_LAST, KeyboardEvent::KeyCode::KEY_NONE}};
+    {GLFW_KEY_LAST, KeyboardEvent::KeyCode::KEY_NONE}
+};
+// clang-format on
 
 static uint32_t mapModifiers(int glfwMods)
 {
@@ -895,15 +906,11 @@ void* RenderView::getNativeWindow() const
 
 SurfaceHandle RenderView::getNativeDisplay() const
 {
-    auto driverType = GraphicsCore::backend();
-    if (driverType == rhi::GraphicsBackend::Vulkan)
-        return _vkSurface;
-
 #if AX_TARGET_PLATFORM == AX_PLATFORM_WIN32
     return glfwGetWin32Window(_mainWindow);
 #elif AX_TARGET_PLATFORM == AX_PLATFORM_MAC
-    return driverType == rhi::GraphicsBackend::Metal ? (__bridge void*)glfwGetCocoaView(_mainWindow)
-                                                     : (__bridge void*)glfwGetNSGLContext(_mainWindow);
+    return GraphicsCore::backend() == rhi::GraphicsBackend::Metal ? (__bridge void*)glfwGetCocoaView(_mainWindow)
+                                                                  : (__bridge void*)glfwGetNSGLContext(_mainWindow);
 #elif AX_TARGET_PLATFORM == AX_PLATFORM_LINUX
 #    if defined(AX_ENABLE_WAYLAND)
     int platform = glfwGetPlatform();
@@ -914,6 +921,14 @@ SurfaceHandle RenderView::getNativeDisplay() const
 #else
     return nullptr;
 #endif
+}
+
+SurfaceHandle RenderView::getSurfaceHandle() const
+{
+    if (GraphicsCore::backend() == rhi::GraphicsBackend::Vulkan)
+        return _vkSurface;
+
+    return getNativeDisplay();
 }
 
 WindowPlatform RenderView::getWindowPlatform() const
@@ -990,6 +1005,51 @@ RenderView* RenderView::createWithFullscreen(std::string_view viewName,
     return nullptr;
 }
 
+#if defined(__EMSCRIPTEN__) && __SIZEOF_POINTER__ == 8
+static void installWasm64ShaderSourceLengthFix()
+{
+    // Emscripten's WebGL glue currently reads glShaderSource's GLint lengths
+    // using POINTER_SIZE. Replace only the length load; preserve pointer-width
+    // reads for the string array and avoid copying shader source data.
+    // clang-format off
+    EM_ASM({
+        if (typeof GL === 'undefined' || typeof GL.getSource !== 'function') {
+            console.error('[Axmol] Cannot install the wasm64 glShaderSource length fix: GL.getSource is unavailable.');
+            return;
+        }
+        if (GL.__axmolWasm64ShaderSourceLengthFixed) {
+            return;
+        }
+
+        GL.getSource = function(shader, count, string, length) {
+            var source = '';
+            var stringArray = Number(string);
+            var lengthArray = length ? Number(length) : 0;
+            for (var i = 0; i < count; ++i) {
+                var sourcePtr = Number(HEAPU64[(stringArray + i * 8) / 8]);
+                var sourceLen = length ? HEAP32[(lengthArray + i * 4) / 4] : undefined;
+                source += UTF8ToString(sourcePtr, sourceLen);
+            }
+            if (typeof GLEmulation !== 'undefined') {
+                var type = GLctx.getShaderParameter(GL.shaders[shader], 0x8B4F /* GL_SHADER_TYPE */);
+                if (type == 0x8B30 /* GL_FRAGMENT_SHADER */ &&
+                    (GLEmulation.findToken(source, 'dFdx') || GLEmulation.findToken(source, 'dFdy') ||
+                     GLEmulation.findToken(source, 'fwidth'))) {
+                    source = '#extension GL_OES_standard_derivatives : enable\n' + source;
+                    var extension = GLctx.getExtension('OES_standard_derivatives');
+                    if (!extension && GL.debug && typeof dbg === 'function') {
+                        dbg('Shader attempts to use the standard derivatives extension which is not available.');
+                    }
+                }
+            }
+            return source;
+        };
+        GL.__axmolWasm64ShaderSourceLengthFixed = true;
+    });
+    // clang-format on
+}
+#endif
+
 bool RenderView::initWithRect(std::string_view viewName, const ax::Rect& rect, float windowZoomFactor, bool resizable)
 {
     _viewName         = viewName;
@@ -1008,14 +1068,8 @@ bool RenderView::initWithRect(std::string_view viewName, const ax::Rect& rect, f
 #if AX_GLES_PROFILE
         glfwWindowHint(GLFW_CLIENT_API, GLFW_OPENGL_ES_API);
         glfwWindowHint(GLFW_CONTEXT_CREATION_API, GLFW_EGL_CONTEXT_API);
-#    if AX_TARGET_PLATFORM == AX_PLATFORM_WIN32
-        // Prefer GLES 3.1 for compute and fall back to the engine minimum.
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
-#    else
         glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, AX_GLES_PROFILE / AX_GLES_PROFILE_DEN);
         glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, (AX_GLES_PROFILE % AX_GLES_PROFILE_DEN) / 10);
-#    endif
 #else
 #    if AX_TARGET_PLATFORM == AX_PLATFORM_WIN32 || AX_TARGET_PLATFORM == AX_PLATFORM_LINUX
         // Prefer a compute-capable context. Window creation retries with the
@@ -1079,15 +1133,6 @@ bool RenderView::initWithRect(std::string_view viewName, const ax::Rect& rect, f
         glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
         _mainWindow = createMainWindow();
     }
-#elif AX_ENABLE_GL && AX_GLES_PROFILE && AX_TARGET_PLATFORM == AX_PLATFORM_WIN32
-    if (!_mainWindow && fallbackGL)
-    {
-        AXLOGD("OpenGL ES 3.1 context is unavailable; falling back to OpenGL ES 3.0");
-        _glfwError.clear();
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
-        _mainWindow = createMainWindow();
-    }
 #endif
     if (_mainWindow == nullptr)
     {
@@ -1110,6 +1155,10 @@ bool RenderView::initWithRect(std::string_view viewName, const ax::Rect& rect, f
     {
         glfwMakeContextCurrent(_mainWindow);
         GraphicsCore::activate();
+
+#    if defined(__EMSCRIPTEN__) && __SIZEOF_POINTER__ == 8
+        installWasm64ShaderSourceLengthFix();
+#    endif
 
         glfwSetWindowUserPointer(_mainWindow, gl::__state);
     }
@@ -1184,6 +1233,7 @@ bool RenderView::initWithRect(std::string_view viewName, const ax::Rect& rect, f
     glfwSetWindowPosCallback(_mainWindow, GLFWEventHandler::onGLFWWindowPosCallback);
     glfwSetFramebufferSizeCallback(_mainWindow, GLFWEventHandler::onGLFWFramebufferSizeCallback);
     glfwSetWindowSizeCallback(_mainWindow, GLFWEventHandler::onGLFWWindowSizeCallback);
+    glfwSetMonitorCallback(GLFWEventHandler::onGLFWMonitorCallback);
     glfwSetWindowIconifyCallback(_mainWindow, GLFWEventHandler::onGLFWWindowIconifyCallback);
     glfwSetWindowFocusCallback(_mainWindow, GLFWEventHandler::onGLFWWindowFocusCallback);
     glfwSetWindowCloseCallback(_mainWindow, GLFWEventHandler::onGLFWWindowCloseCallback);
@@ -1199,7 +1249,7 @@ bool RenderView::initWithRect(std::string_view viewName, const ax::Rect& rect, f
 #    if !defined(__EMSCRIPTEN__)
         glfwSwapInterval(contextAttrs.vsync ? 1 : 0);
 #    endif
-        // Will cause OpenGL error 0x0500 when use ANGLE-GLES on desktop
+        // Desktop OpenGL only (unsupported on OpenGL ES / WebGL)
 #    if !AX_GLES_PROFILE
         // Enable point size by default.
 #        if defined(GL_VERSION_2_0)
@@ -1455,7 +1505,7 @@ void RenderView::setFullscreen()
 void RenderView::setFullscreen(int w, int h, int refreshRate)
 {
     auto monitor = glfwGetPrimaryMonitor();
-    if (nullptr == monitor || monitor == _monitor)
+    if (nullptr == monitor)
     {
         return;
     }
@@ -1476,7 +1526,7 @@ void RenderView::setFullscreen(int monitorIndex, int w, int h, int refreshRate)
         return;
     }
     GLFWmonitor* monitor = monitors[monitorIndex];
-    if (nullptr == monitor || _monitor == monitor)
+    if (nullptr == monitor)
     {
         return;
     }
@@ -1485,8 +1535,8 @@ void RenderView::setFullscreen(int monitorIndex, int w, int h, int refreshRate)
 
 void RenderView::setFullscreen(GLFWmonitor* monitor, int w, int h, int refreshRate)
 {
-    _monitor = monitor;
-
+    const bool sameMonitor       = _monitor == monitor;
+    _monitor                     = monitor;
     const GLFWvidmode* videoMode = glfwGetVideoMode(_monitor);
     if (w == -1)
         w = videoMode->width;
@@ -1494,6 +1544,9 @@ void RenderView::setFullscreen(GLFWmonitor* monitor, int w, int h, int refreshRa
         h = videoMode->height;
     if (refreshRate == -1)
         refreshRate = videoMode->refreshRate;
+
+    if (sameMonitor && w == videoMode->width && h == videoMode->height && refreshRate == videoMode->refreshRate)
+        return;
 
     glfwSetWindowMonitor(_mainWindow, _monitor, 0, 0, w, h, refreshRate);
 }
@@ -1878,6 +1931,12 @@ void RenderView::onGLFWWindowPosCallback(GLFWwindow* /*window*/, int x, int y)
     director->getEventDispatcher()->dispatchCustomEvent(RenderView::EVENT_WINDOW_POSITIONED, &pos);
 }
 
+void RenderView::onGLFWMonitorDisconnected(GLFWmonitor* monitor)
+{
+    if (_monitor == monitor)
+        _monitor = nullptr;
+}
+
 void RenderView::onGLFWWindowIconifyCallback(GLFWwindow* /*window*/, int iconified)
 {
     if (iconified == GL_TRUE)
@@ -1898,6 +1957,10 @@ void RenderView::onGLFWWindowFocusCallback(GLFWwindow* /*window*/, int focused)
     }
     else
     {
+#if !defined(__EMSCRIPTEN__)
+        _pressedButtons = 0;
+#endif
+        InputSystem::getInstance()->resetInput();
         Director::getInstance()->getEventDispatcher()->dispatchCustomEvent(RenderView::EVENT_WINDOW_UNFOCUSED, nullptr);
     }
 }

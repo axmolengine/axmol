@@ -24,20 +24,10 @@ namespace rhi
 
 class GraphicsDevice;
 
-struct SamplerId
-{
-    static constexpr uint16_t INVALID = 0xffff;
-
-    uint16_t value{INVALID};
-
-    constexpr explicit operator bool() const { return value != INVALID; }
-    constexpr bool operator==(const SamplerId&) const = default;
-};
-
 class AX_API SamplerRegistry
 {
 public:
-    static constexpr uint32_t MAX_SAMPLER_COUNT = 256;
+    static constexpr uint16_t MAX_SAMPLER_COUNT = 256;
 
     static SamplerRegistry* getInstance();
     static void destroyInstance();
@@ -109,9 +99,9 @@ public:
      * Registers or finds an unnamed sampler description.
      *
      * @param desc Sampler state description.
-     * @return The matching sampler preset/index.
+     * @return The matching sampler identifier.
      */
-    SamplerPreset::enum_type registerSampler(const SamplerDesc& desc);
+    SamplerId registerSampler(const SamplerDesc& desc);
 
 private:
     void removeAllSamplers();
@@ -122,11 +112,11 @@ private:
     tlx::pod_vector<SamplerDesc> _samplerDescs;
     tlx::string_map<SamplerId> _samplerIdsByName;
 
-    tlx::hash_map<uint32_t, uint32_t> _samplersRegistry;  // legacy desc => sampler index registry
+    tlx::hash_map<uint32_t, SamplerId> _samplersRegistry;  // legacy desc => sampler id registry
 
     GraphicsDevice* _driver{nullptr};
 
-    uint32_t _nextSamplerIndex{0};
+    uint16_t _nextSamplerIndex{0};
 };
 
 // end of _rhi group

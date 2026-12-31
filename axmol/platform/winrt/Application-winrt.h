@@ -77,7 +77,6 @@ protected:
 
     void onPause();
     void onResume();
-    void onDeviceLost();
 
     winrt::agile_ref<winrt::Windows::UI::Xaml::Controls::SwapChainPanel> getPanel() const { return _panel; }
     winrt::agile_ref<winrt::Windows::UI::Core::CoreDispatcher> getDispatcher() const { return _dispatcher; }
@@ -102,9 +101,7 @@ protected:
     std::mutex _loopMutex;
     std::condition_variable _loopCondition;
     bool _suspended{false};
-    bool _deviceLost{false};
     std::atomic_bool _appShouldExit{false};
-    bool _requestedTerminate{false};
     bool _boundaryTaskPending{false};
     std::atomic_bool _renderLoopRunning{false};
 

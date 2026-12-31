@@ -28,7 +28,7 @@ bool BaseTriggerCondition::detect()
     return true;
 }
 
-void BaseTriggerCondition::serialize(const rapidjson::Value& /*val*/) {}
+void BaseTriggerCondition::serialize(const simdjson::dom::element& /*val*/) {}
 
 void BaseTriggerCondition::serialize(::ax::ext::CocoLoader* /*cocoLoader*/, ::ax::ext::stExpCocoNode* /*cocoNode*/) {}
 
@@ -45,7 +45,7 @@ bool BaseTriggerAction::init()
 
 void BaseTriggerAction::done() {}
 
-void BaseTriggerAction::serialize(const rapidjson::Value& /*val*/) {}
+void BaseTriggerAction::serialize(const simdjson::dom::element& /*val*/) {}
 
 void BaseTriggerAction::serialize(::ax::ext::CocoLoader* /*cocoLoader*/, ::ax::ext::stExpCocoNode* /*cocoNode*/) {}
 
@@ -126,14 +126,14 @@ void TriggerObj::removeAll()
     _listeners.clear();
 }
 
-void TriggerObj::serialize(const rapidjson::Value& val)
+void TriggerObj::serialize(const simdjson::dom::element& val)
 {
     _id       = (unsigned int)(DICTOOL->getIntValue_json(val, "id"));
     int count = DICTOOL->getArrayCount_json(val, "conditions");
     for (int i = 0; i < count; ++i)
     {
-        const rapidjson::Value& subDict = DICTOOL->getSubDictionary_json(val, "conditions", i);
-        const char* classname           = DICTOOL->getStringValue_json(subDict, "classname");
+        const simdjson::dom::element& subDict = DICTOOL->getSubDictionary_json(val, "conditions", i);
+        const char* classname                 = DICTOOL->getStringValue_json(subDict, "classname");
         if (classname == nullptr)
         {
             continue;
@@ -155,8 +155,8 @@ void TriggerObj::serialize(const rapidjson::Value& val)
     count = DICTOOL->getArrayCount_json(val, "actions");
     for (int i = 0; i < count; ++i)
     {
-        const rapidjson::Value& subDict = DICTOOL->getSubDictionary_json(val, "actions", i);
-        const char* classname           = DICTOOL->getStringValue_json(subDict, "classname");
+        const simdjson::dom::element& subDict = DICTOOL->getSubDictionary_json(val, "actions", i);
+        const char* classname                 = DICTOOL->getStringValue_json(subDict, "classname");
         if (classname == nullptr)
         {
             continue;
@@ -176,8 +176,8 @@ void TriggerObj::serialize(const rapidjson::Value& val)
     int length = DICTOOL->getArrayCount_json(val, "events");
     for (int i = 0; i < length; ++i)
     {
-        const rapidjson::Value& sub = DICTOOL->getSubDictionary_json(val, "events", i);
-        int event                   = DICTOOL->getIntValue_json(sub, "id");
+        const simdjson::dom::element& sub = DICTOOL->getSubDictionary_json(val, "events", i);
+        int event                         = DICTOOL->getIntValue_json(sub, "id");
         if (event < 0)
         {
             continue;

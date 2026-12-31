@@ -145,7 +145,6 @@ elseif(LINUX)
     platform/linux/Device-linux.cpp
   )
 elseif(EMSCRIPTEN)
-  include_directories("${_AX_ROOT}/3rdparty/angle/_x/include")
   set(_AX_PLATFORM_SPECIFIC_HEADER
     platform/wasm/Application-wasm.h
     platform/wasm/StdC-wasm.h
@@ -161,6 +160,12 @@ elseif(EMSCRIPTEN)
   if(AX_WASM_ENABLE_DEVTOOLS)
     list(APPEND _AX_PLATFORM_SPECIFIC_SRC platform/wasm/devtools-wasm.cpp)
   endif()
+endif()
+
+# Add POSIX shared sources for POSIX-compatible platforms
+if(ANDROID OR APPLE OR LINUX OR EMSCRIPTEN)
+  list(APPEND _AX_PLATFORM_SPECIFIC_HEADER "platform/posix/FileUtils-posix.h")
+  list(APPEND _AX_PLATFORM_SPECIFIC_SRC "platform/posix/FileUtils-posix.cpp")
 endif()
 
 # Add PC-specific sources for platforms where GLFW is available

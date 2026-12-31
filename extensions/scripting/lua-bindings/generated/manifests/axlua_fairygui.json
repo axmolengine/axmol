@@ -1893,6 +1893,21 @@
           "isVariadic": false
         },
         {
+          "nativeName": "hitTestShape",
+          "luaName": "hitTestShape",
+          "declaringType": "fairygui::GGraph",
+          "returnType": "bool",
+          "parameterTypes": [
+            "const ax::Vec2 \u0026"
+          ],
+          "defaultValues": [
+            null
+          ],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
           "nativeName": "isEmpty",
           "luaName": "isEmpty",
           "declaringType": "fairygui::GGraph",

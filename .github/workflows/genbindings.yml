@@ -22,13 +22,18 @@ on:
       - 'axmol/**'
       - '.github/workflows/genbindings.yml'
 
+permissions:
+  contents: read
+
 jobs:
   verify:
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: windows-latest
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
 
     - name: Regenerate bindings
       run: tools\cmdline\plugins\genbindings.ps1
@@ -47,9 +52,14 @@ jobs:
   genbindings:
     if: ${{ github.event_name != 'pull_request' }}
     runs-on: windows-latest
+    permissions:
+      contents: write
+      pull-requests: write
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
 
     - name: Genbindings
       run: tools\cmdline\plugins\genbindings.ps1
@@ -57,8 +67,10 @@ jobs:
     - name: Detect generated changes
       id: bindings
       shell: pwsh
+      env:
+        COMMIT_SHA: ${{ github.sha }}
       run: |
-        "commit=${{ github.sha }}" >> $env:GITHUB_OUTPUT
+        "commit=$env:COMMIT_SHA" >> $env:GITHUB_OUTPUT
         $changes = @(git status --porcelain --untracked-files=all -- extensions/scripting/lua-bindings/generated)
         $changed = $changes.Count -gt 0
         "changed=$($changed.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
@@ -68,8 +80,7 @@ jobs:
       id: cpr
       uses: peter-evans/create-pull-request@v8
       with:
-        token: ${{ secrets.AX_BOT_TOKEN }}
-        push-to-fork: axmol-bot/axmol
+        token: ${{ github.token }}
         commit-message: Committing luabindings for commit ${{ steps.bindings.outputs.commit }}
         signoff: false
         branch: luabindings_for_${{ steps.bindings.outputs.commit }}
@@ -90,6 +101,10 @@ jobs:
 
     - name: Check outputs
       if: ${{ steps.cpr.outputs.pull-request-number }}
+      shell: pwsh
+      env:
+        PR_NUMBER: ${{ steps.cpr.outputs.pull-request-number }}
+        PR_URL: ${{ steps.cpr.outputs.pull-request-url }}
       run: |
-        echo "Pull Request Number - ${{ steps.cpr.outputs.pull-request-number }}"
-        echo "Pull Request URL - ${{ steps.cpr.outputs.pull-request-url }}"
+        Write-Host "Pull Request Number - $env:PR_NUMBER"
+        Write-Host "Pull Request URL - $env:PR_URL"

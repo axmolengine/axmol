@@ -29,6 +29,7 @@ SPDX-License-Identifier: MIT
 #include <winrt/Windows.UI.Core.h>
 
 #include <winrt/Windows.System.h>
+#include <winrt/Windows.System.Profile.h>
 #include <winrt/Windows.System.Threading.h>
 #include <winrt/Windows.Devices.Input.h>
 #include <winrt/Windows.Foundation.Metadata.h>
@@ -357,7 +358,6 @@ RenderView::~RenderView()
         _coreInput.Dispatcher().StopProcessEvents();
     if (_inputLoopWorker)
         _inputLoopWorker.Cancel();
-    destroyRenderSurface();
 
     AX_ASSERT(this == s_renderView);
     s_renderView = nullptr;
@@ -423,8 +423,27 @@ void RenderView::registerEventHandlers()
         _panel.get().SizeChanged({this, &RenderView::onPanelSizeChanged});
         Window::Current().SetTitleBar(nullptr);
 
-        if (ApiInformation::IsTypePresent(L"Windows.Phone.UI.Input.HardwareButtons"))
+        bool isXbox = false;
+        try
+        {
+            isXbox = Windows::System::Profile::AnalyticsInfo::VersionInfo().DeviceFamily() == L"Windows.Xbox";
+        }
+        catch (...)
+        {}
+
+        if (isXbox)
+        {
+            // Xbox raises BackRequested for the gamepad B button and suspends/exits the app if unhandled.
+            // Consume it silently because B is already delivered via Controller::BUTTON_B.
+            SystemNavigationManager::GetForCurrentView().BackRequested(
+                [](Windows::Foundation::IInspectable const&, BackRequestedEventArgs const& args) {
+                args.Handled(true);
+            });
+        }
+        else
+        {
             SystemNavigationManager::GetForCurrentView().BackRequested({this, &RenderView::onBackButtonPressed});
+        }
 
         registerInput();
     });
@@ -478,89 +497,9 @@ SurfaceHandle RenderView::getNativeDisplay() const
     return winrt::get_abi(_panel.get());
 }
 
-void RenderView::createRenderSurface()
-{
-#if AX_ENABLE_GL
-    if (!rhi::GraphicsCore::isOpenGL())
-        return;
-
-    if (!_eglSurfaceProvider)
-        _eglSurfaceProvider = std::make_unique<EGLSurfaceProvider>();
-
-    if (_eglSurface == EGL_NO_SURFACE)
-    {
-        // The app can configure the SwapChainPanel which may boost performance.
-        // By default, this template uses the default configuration.
-        _eglSurface = _eglSurfaceProvider->createSurface(_panel.get(), nullptr, nullptr);
-    }
-#endif
-}
-
-void RenderView::destroyRenderSurface()
-{
-#if AX_ENABLE_GL
-    if (!rhi::GraphicsCore::isOpenGL())
-        return;
-
-    if (_eglSurfaceProvider)
-        _eglSurfaceProvider->destroySurface(_eglSurface);
-
-    _eglSurface = EGL_NO_SURFACE;
-#endif
-}
-
-void RenderView::recoverFromLostDevice()
-{
-#if AX_ENABLE_GL
-    if (rhi::GraphicsCore::isOpenGL())
-    {
-        Concurrency::critical_section::scoped_lock lock(_eglSurfaceCriticalSection);
-        destroyRenderSurface();
-        if (_eglSurfaceProvider)
-            _eglSurfaceProvider->reset();
-        createRenderSurface();
-    }
-#endif
-}
-
 void RenderView::terminateApp()
 {
-#if AX_ENABLE_GL
-    if (rhi::GraphicsCore::isOpenGL())
-    {
-        Concurrency::critical_section::scoped_lock lock(_eglSurfaceCriticalSection);
-        destroyRenderSurface();
-        if (_eglSurfaceProvider)
-            _eglSurfaceProvider->cleanup();
-    }
-#endif
     Windows::UI::Xaml::Application::Current().Exit();
-}
-
-void RenderView::makeSurfaceCurrent()
-{
-#if AX_ENABLE_GL
-    if (rhi::GraphicsCore::isOpenGL() && _eglSurfaceProvider && _eglSurface != EGL_NO_SURFACE)
-        _eglSurfaceProvider->makeCurrent(_eglSurface);
-#endif
-}
-
-bool RenderView::swapSurfaceBuffers()
-{
-#if AX_ENABLE_GL
-    if (rhi::GraphicsCore::isOpenGL())
-    {
-        EGLBoolean result = GL_FALSE;
-        {
-            Concurrency::critical_section::scoped_lock lock(_eglSurfaceCriticalSection);
-            if (_eglSurfaceProvider)
-                result = _eglSurfaceProvider->swapBuffers(_eglSurface);
-        }
-
-        return result == GL_TRUE;
-    }
-#endif
-    return true;
 }
 
 void RenderView::setIMEKeyboardState(bool bOpen)
@@ -726,12 +665,9 @@ void RenderView::handleWindowResized()
 
 void RenderView::updateRenderScale()
 {
-    if (!rhi::GraphicsCore::isOpenGL())
-        _renderScale = Application::getContextAttrs().renderScaleMode == RenderScaleMode::Physical
-                           ? (_dpi > 0 ? _dpi / 96.0f /* 96.0f: Standard DPI baseline */ : 1.0f)
-                           : 1.0f;
-    else
-        _renderScale = 1.0f;
+    _renderScale = Application::getContextAttrs().renderScaleMode == RenderScaleMode::Physical
+                       ? (_dpi > 0 ? _dpi / 96.0f /* 96.0f: Standard DPI baseline */ : 1.0f)
+                       : 1.0f;
 
     InputSystem::getInstance()->setInputScale(_renderScale);
 }
@@ -910,7 +846,8 @@ void RenderView::handlePointerEvent(ax::InputPhase phase, PointerEventArgs const
 
     if (phase == InputPhase::PointerScroll)
     {
-        Vec2 scrollDelta{0.0f, static_cast<float>(properties.MouseWheelDelta()) / WHEEL_DELTA_UNIT};
+        const float delta      = static_cast<float>(properties.MouseWheelDelta()) / WHEEL_DELTA_UNIT;
+        const Vec2 scrollDelta = properties.IsHorizontalMouseWheel() ? Vec2{delta, 0.0f} : Vec2{0.0f, -delta};
         Director::getInstance()->postTask([pos, scrollDelta, state]() {
             InputSystem::getInstance()->handlePointerScroll(pos, scrollDelta, state);
         }, Director::TaskTiming::FrameBoundary);
@@ -939,6 +876,14 @@ void RenderView::handlePointerEvent(ax::InputPhase phase, PointerEventArgs const
 void RenderView::handleKeyboardEvent(ax::InputPhase phase, uint32_t modifiers, KeyEventArgs const& args)
 {
     int key = static_cast<int>(args.VirtualKey());
+    if (key >= static_cast<int>(VirtualKey::GamepadA) &&
+        key <= static_cast<int>(VirtualKey::GamepadRightThumbstickLeft))
+    {
+        // Handled by ax::Controller via Windows::Gaming::Input::Gamepad; prevent XAML focus/warning noise.
+        args.Handled(true);
+        return;
+    }
+
     auto it = _keyCodeMap.find(key);
     if (it != _keyCodeMap.end())
     {

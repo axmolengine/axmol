@@ -11,6 +11,7 @@ Axmol is an MIT-licensed, cross-platform game engine for 2D and 3D games. Build 
 [![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![C++23 on v3 dev](https://img.shields.io/badge/v3%20dev-C%2B%2B23-8A2BE2.svg)](https://github.com/axmolengine/axmol/blob/dev/cmake/Modules/AXConfigDefine.cmake)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/axmolengine/axmol)
+[![Mentioned in Awesome C++](https://awesome.re/mentioned-badge.svg)](https://github.com/fffaraz/awesome-cpp)
 
 ## Try it online
 
@@ -30,7 +31,7 @@ The following rendering backends are enabled by default on `dev`. A build can in
 | Windows | D3D11, D3D12, GL, Vulkan |
 | Linux | Vulkan, GL |
 | Android | Vulkan, GL |
-| WinUWP | D3D12, D3D11, GL |
+| WinUWP | D3D12, D3D11 |
 | iOS / macOS | Metal |
 
 GL refers to OpenGL or OpenGL ES depending on the platform. WebAssembly uses WebGL. See [rendering build options](CMakeOptions.md) for configuration and the [v3 roadmap](https://github.com/axmolengine/axmol/discussions/2650) for progress. These v3 capabilities do not describe the stable v2 release.
@@ -83,12 +84,6 @@ Axmol began in November 2019 as a fork of Cocos2d-x v4.0 and has continued to ev
 
 Ask questions in [GitHub Discussions](https://github.com/axmolengine/axmol/discussions), join [Discord](https://discord.gg/QjaQBhFVay), or read the [contribution guide](CONTRIBUTING.md) and [contributors list](AUTHORS.md). If Axmol is useful to you, a GitHub star helps others discover it. You can also [support development](https://axmol.dev/sponsor).
 
-### Corporate Diamond sponsor
+### Corporate Patron
 
 <a href="https://scorewarrior.com/?utm_source=axmol"><img src="https://cdn.prod.website-files.com/633da33305ac754156026dd8/63566f1edf5f0712f94f7f1b_sw-triangle-821890.svg" height="96" alt="Scorewarrior"></a>
-
-## Project activity
-
-Explore [awesome-cpp](https://github.com/fffaraz/awesome-cpp).
-
-![Axmol repository activity](https://repobeats.axiom.co/api/embed/6fcb8168a3af91ba9e797a1f14a3c2edc42ac56a.svg "Repobeats analytics")

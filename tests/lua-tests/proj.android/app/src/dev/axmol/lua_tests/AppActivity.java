@@ -13,7 +13,6 @@ package dev.axmol.lua_tests;
 import android.os.Bundle;
 import dev.axmol.lib.AxmolActivity;
 import dev.axmol.lib.SharedLoader;
-import dev.axmol.lib.AxmolGLSurfaceView;
 
 public class AppActivity extends AxmolActivity{
     static {

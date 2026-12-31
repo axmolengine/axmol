@@ -25,7 +25,7 @@
     "Layer.*",
     "Menu.*",
     "Touch",
-    ".*Action.*",
+    "(?!ActionHandle$).*Action.*",
     "Move.*",
     "Rotate.*",
     "Blink.*",
@@ -737,12 +737,6 @@
       "class": "ParallaxNode",
       "methods": [
         "(s|g)etParallaxArray"
-      ]
-    },
-    {
-      "class": "TileMapAtlas",
-      "methods": [
-        "(s|g)etTGAInfo"
       ]
     },
     {

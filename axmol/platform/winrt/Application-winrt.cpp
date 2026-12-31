@@ -23,15 +23,16 @@ SPDX-License-Identifier: MIT
 #include "yasio/wtimer_hres.hpp"
 
 #include <winrt/Windows.ApplicationModel.h>
+#include <winrt/Windows.System.Profile.h>
 #include <winrt/Windows.System.UserProfile.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Graphics.Display.h>
 #include <winrt/Windows.System.Threading.h>
+#include <winrt/Windows.UI.ViewManagement.h>
 #include <winrt/Windows.UI.Xaml.h>
 #include <winrt/Windows.UI.Xaml.Controls.h>
 
 #include <combaseapi.h>
-#include <future>
 
 using namespace Windows::UI::Core;
 using namespace Windows::Foundation;
@@ -170,64 +171,11 @@ int Application::run()
 
             if (_appShouldExit.load(std::memory_order_acquire))
             {
-                _requestedTerminate = true;
                 dispatcher.RunAsync(CoreDispatcherPriority::High, [this]() {
                     if (_renderView)
                         _renderView->terminateApp();
                 });
                 break;
-            }
-
-            if (!_renderView->swapSurfaceBuffers())
-            {
-                onPause();
-                paused = true;
-                {
-                    std::unique_lock<std::mutex> lock(_loopMutex);
-                    _deviceLost = true;
-                }
-
-                dispatcher.RunAsync(CoreDispatcherPriority::High, [this]() {
-                    if (_renderView)
-                        _renderView->recoverFromLostDevice();
-
-                    std::unique_lock<std::mutex> lock(_loopMutex);
-                    _deviceLost = false;
-                    _loopCondition.notify_one();
-                });
-
-                while (isRenderLoopRunning())
-                {
-                    bool shouldDrainBoundaryTasks = false;
-                    bool shouldRecover            = false;
-                    {
-                        std::unique_lock<std::mutex> lock(_loopMutex);
-                        _loopCondition.wait(
-                            lock, [this]() { return !isRenderLoopRunning() || !_deviceLost || _boundaryTaskPending; });
-
-                        if (!isRenderLoopRunning())
-                            break;
-
-                        shouldRecover            = !_deviceLost;
-                        shouldDrainBoundaryTasks = _boundaryTaskPending;
-                        if (shouldDrainBoundaryTasks)
-                            _boundaryTaskPending = false;
-                    }
-
-                    if (shouldDrainBoundaryTasks)
-                        director->performFrameBoundaryTasks();
-
-                    if (shouldRecover)
-                        break;
-                }
-
-                if (!isRenderLoopRunning())
-                    break;
-
-                _renderView->makeSurfaceCurrent();
-                onDeviceLost();
-                paused = false;
-                QueryPerformanceCounter(&_last);
             }
         }
         else
@@ -267,6 +215,20 @@ void Application::boot(SwapChainPanel const& panel)
     _panel = panel;
     resume();
 
+    // On Xbox, disable forced TV overscan margins and 200% layout scaling so the swapchain renders full-bleed.
+    try
+    {
+        auto deviceFamily = Windows::System::Profile::AnalyticsInfo::VersionInfo().DeviceFamily();
+        if (deviceFamily == L"Windows.Xbox")
+        {
+            Windows::UI::ViewManagement::ApplicationViewScaling::TrySetDisableLayoutScaling(true);
+            Windows::UI::ViewManagement::ApplicationView::GetForCurrentView().SetDesiredBoundsMode(
+                Windows::UI::ViewManagement::ApplicationViewBoundsMode::UseCoreWindow);
+        }
+    }
+    catch (...)
+    {}
+
     _dispatcher  = Window::Current().CoreWindow().Dispatcher();
     auto display = DisplayInformation::GetForCurrentView();
     Device::setDPI(display.LogicalDpi());
@@ -275,8 +237,7 @@ void Application::boot(SwapChainPanel const& panel)
     auto panelHeight = panel.ActualHeight();
 
     auto axmolWinRTMain = [this, panelWidth, panelHeight](Windows::Foundation::IAsyncAction const& /*action*/) {
-        auto dispatcher = _dispatcher.get();
-        auto axmolApp   = ax::Application::getInstance();
+        auto axmolApp = ax::Application::getInstance();
 
         AX_ASSERT(!_renderView);
         auto director = ax::Director::getInstance();
@@ -284,50 +245,15 @@ void Application::boot(SwapChainPanel const& panel)
 
         _renderLoopRunning = true;
         _appShouldExit.store(false, std::memory_order_release);
-        _requestedTerminate = false;
 
         _renderView = RenderView::createWithRect(
             "axmol3", Rect(0, 0, static_cast<float>(panelWidth), static_cast<float>(panelHeight)));
 
-        if (rhi::GraphicsCore::isOpenGL())
-        {
-            auto surfaceReady  = std::make_shared<std::promise<void>>();
-            auto surfaceFuture = surfaceReady->get_future();
-            dispatcher.RunAsync(CoreDispatcherPriority::High, [this, surfaceReady]() {
-                try
-                {
-                    _renderView->createRenderSurface();
-                    surfaceReady->set_value();
-                }
-                catch (...)
-                {
-                    surfaceReady->set_exception(std::current_exception());
-                }
-            });
-            surfaceFuture.get();
-
-            _renderView->makeSurfaceCurrent();
-            rhi::GraphicsCore::activate();
-        }
-
-        // must after egl surface created when not use d3d RHI
         director->setRenderView(_renderView);
 
         _renderView->registerEventHandlers();
 
         axmolApp->run();
-
-        if (_renderView && !_requestedTerminate)
-        {
-            auto surfaceDestroyed = std::make_shared<std::promise<void>>();
-            auto destroyFuture    = surfaceDestroyed->get_future();
-            dispatcher.RunAsync(CoreDispatcherPriority::High, [this, surfaceDestroyed]() {
-                if (_renderView)
-                    _renderView->destroyRenderSurface();
-                surfaceDestroyed->set_value();
-            });
-            destroyFuture.get();
-        }
 
         _renderLoopRunning = false;
     };
@@ -343,7 +269,6 @@ void Application::shutdown()
         {
             std::unique_lock<std::mutex> lock(_loopMutex);
             _suspended           = false;
-            _deviceLost          = false;
             _boundaryTaskPending = true;
             _renderLoopRunning   = false;
             _loopCondition.notify_all();
@@ -446,23 +371,6 @@ void Application::onResume()
     applicationWillEnterForeground();
     ax::CustomEvent foregroundEvent(EVENT_COME_TO_FOREGROUND);
     ax::Director::getInstance()->getEventDispatcher()->dispatchEvent(&foregroundEvent, true);
-}
-
-void Application::onDeviceLost()
-{
-    onPause();
-
-    auto director = ax::Director::getInstance();
-
-    axdrv->resetState();
-    ax::CustomEvent recreatedEvent(EVENT_RENDERER_RECREATED);
-    director->getEventDispatcher()->dispatchEvent(&recreatedEvent, true);
-    director->setRenderDefaults();
-#if AX_ENABLE_CONTEXT_LOSS_RECOVERY
-    ax::VolatileTextureMgr::reloadAllTextures();
-#endif
-
-    onResume();
 }
 
 }  // namespace ax

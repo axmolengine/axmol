@@ -58,6 +58,9 @@ set(AX_RENDER_API "auto" CACHE STRING "Specify axmol graphics render API (semico
 if(APPLE)
   # macOS / iOS
   set(_ax_valid_apis mtl gl)   # Metal + optional GL (desktop macOS)
+elseif(WINRT)
+  # Windows UWP / WinRT
+  set(_ax_valid_apis d3d11 d3d12)
 elseif(WIN32)
   # Windows
   set(_ax_valid_apis d3d11 d3d12 vk gl)
@@ -82,7 +85,7 @@ if(AX_RENDER_API STREQUAL "auto")
   elseif(ANDROID OR LINUX)
     set(AX_RENDER_API "vk;gl" CACHE STRING "" FORCE)
   elseif(WINRT)
-    set(AX_RENDER_API "d3d11;d3d12;gl" CACHE STRING "" FORCE)
+    set(AX_RENDER_API "d3d11;d3d12" CACHE STRING "" FORCE)
   elseif(WIN32)
     set(AX_RENDER_API "d3d11;d3d12;vk;gl" CACHE STRING "" FORCE)
   else() # WebAssembly and other platforms default to OpenGL
@@ -115,6 +118,10 @@ if(APPLE)
   set(AX_ENABLE_D3D11 0 CACHE BOOL "" FORCE)
   set(AX_ENABLE_D3D12 0 CACHE BOOL "" FORCE)
   set(AX_ENABLE_VK 0 CACHE BOOL "" FORCE)
+elseif(WINRT)
+  set(AX_ENABLE_MTL 0 CACHE BOOL "" FORCE)
+  set(AX_ENABLE_VK 0 CACHE BOOL "" FORCE)
+  set(AX_ENABLE_GL 0 CACHE BOOL "" FORCE)
 elseif(WIN32)
   set(AX_ENABLE_MTL 0 CACHE BOOL "" FORCE)
 elseif(ANDROID OR LINUX)
@@ -124,26 +131,20 @@ elseif(ANDROID OR LINUX)
 endif()
 
 if(AX_ENABLE_GL)
-  if(MACOSX OR LINUX)
+  if(WIN32 OR MACOSX OR LINUX)
     # Desktop OpenGL, no GLES profile needed
     unset(AX_GLES_PROFILE CACHE)
   else()
     set(_GLES_MIN_PROFILE 300)
     set(AX_GLES_PROFILE ${_GLES_MIN_PROFILE} CACHE STRING "")
-    if(WIN32 AND NOT WINRT)
-      # Win32 desktop OpenGL allows GLES profile = 0
-      if(AX_GLES_PROFILE GREATER 0 AND AX_GLES_PROFILE LESS _GLES_MIN_PROFILE)
-        set(AX_GLES_PROFILE ${_GLES_MIN_PROFILE} CACHE STRING "" FORCE)
-        message(AUTHOR_WARNING "AX_GLES_PROFILE was too low; forced to ${_GLES_MIN_PROFILE}")
-      endif()
-    else() # Win32 desktop OpenGL allows GLES profile = 0
-      # These platforms require GLES profile >= 300
-      if(NOT AX_GLES_PROFILE OR AX_GLES_PROFILE LESS _GLES_MIN_PROFILE)
-        set(AX_GLES_PROFILE ${_GLES_MIN_PROFILE} CACHE STRING "" FORCE)
-        message(AUTHOR_WARNING "AX_GLES_PROFILE was too low; forced to ${_GLES_MIN_PROFILE}")
-      endif()
+    # These platforms require GLES profile >= 300
+    if(NOT AX_GLES_PROFILE OR AX_GLES_PROFILE LESS _GLES_MIN_PROFILE)
+      set(AX_GLES_PROFILE ${_GLES_MIN_PROFILE} CACHE STRING "" FORCE)
+      message(AUTHOR_WARNING "AX_GLES_PROFILE was too low; forced to ${_GLES_MIN_PROFILE}")
     endif()
   endif()
+else()
+  unset(AX_GLES_PROFILE CACHE)
 endif()
 
 # Render notice
@@ -153,27 +154,30 @@ if(AX_GLES_PROFILE)
 endif()
 message(STATUS "${_RENDER_NOTICE}")
 
+option(AX_FEAT_HINT "The default features hint" ON)
+
 if(LINUX)
   include(CheckIncludeFile)
   check_include_file(vlc/vlc.h _AX_HAVE_VLC)
   cmake_dependent_option(AX_ENABLE_VLC_MEDIA "Enabling vlc media" ON "_AX_HAVE_VLC" OFF)
 endif()
 
-cmake_dependent_option(AX_ENABLE_MSEDGE_WEBVIEW2 "Use Microsoft Edge webview2" ON "WIN32 AND NOT WINRT" OFF)
+cmake_dependent_option(AX_ENABLE_MSEDGE_WEBVIEW2 "Use Microsoft Edge webview2" ${AX_FEAT_HINT} "(WIN32 AND NOT WINRT)" OFF)
 
-cmake_dependent_option(AX_ENABLE_MFMEDIA "Enabling microsoft media foundation" ON "WIN32" OFF)
+cmake_dependent_option(AX_ENABLE_MFMEDIA "Enabling microsoft media foundation" ${AX_FEAT_HINT} "WIN32" OFF)
 cmake_dependent_option(AX_ENABLE_VLC_MEDIA "Enabling vlc media" OFF "(WIN32 AND NOT WINRT) OR LINUX" OFF)
 
 cmake_dependent_option(AX_ENABLE_WAYLAND "Enabling linux wayland" OFF "LINUX" OFF)
+cmake_dependent_option(AX_ENABLE_XBOX_USB_RUMBLE "Enable direct HID rumble for wired Xbox controllers on macOS" OFF "MACOSX" OFF)
 
-option(AX_ENABLE_PHYSICS_2D "Build Physics2D support" ON)
-cmake_dependent_option(AX_ENABLE_VIDEO "Build video support" ON "AX_ENABLE_MFMEDIA OR AX_ENABLE_VLC_MEDIA OR APPLE OR ANDROID OR WASM" OFF)
-option(AX_ENABLE_AUDIO "Build audio support" ON)
-option(AX_ENABLE_OPUS "Build with opus support" ON)
+option(AX_ENABLE_PHYSICS_2D "Build Physics2D support" ${AX_FEAT_HINT})
+cmake_dependent_option(AX_ENABLE_VIDEO "Build video support" ${AX_FEAT_HINT} "AX_ENABLE_MFMEDIA OR AX_ENABLE_VLC_MEDIA OR APPLE OR ANDROID OR WASM" OFF)
+option(AX_ENABLE_AUDIO "Build audio support" ${AX_FEAT_HINT})
+cmake_dependent_option(AX_ENABLE_OPUS "Build with opus support" ${AX_FEAT_HINT} "AX_ENABLE_AUDIO" OFF)
 
-option(AX_ENABLE_3D "Build 3D support" ON)
-cmake_dependent_option(AX_ENABLE_PHYSICS_3D "Build Physics3D support" ON "AX_ENABLE_3D" OFF)
-cmake_dependent_option(AX_ENABLE_NAVMESH "Build NavMesh support" ON "AX_ENABLE_3D" OFF)
+option(AX_ENABLE_3D "Build 3D support" ${AX_FEAT_HINT})
+cmake_dependent_option(AX_ENABLE_PHYSICS_3D "Build Physics3D support" ${AX_FEAT_HINT} "AX_ENABLE_3D" OFF)
+cmake_dependent_option(AX_ENABLE_NAVMESH "Build NavMesh support" ${AX_FEAT_HINT} "AX_ENABLE_3D" OFF)
 
 option(AX_ENABLE_VR "Build VR support" OFF)
 
@@ -198,6 +202,7 @@ option(AX_ENABLE_EXT_SCENEIO "Build extension sceneio (aka cocostudio)" ${AX_EXT
 option(AX_ENABLE_EXT_FAIRYGUI "Build extension FairyGUI" ${AX_EXT_HINT})
 option(AX_ENABLE_EXT_IMGUI "Build extension ImGui" ${AX_EXT_HINT})
 option(AX_ENABLE_EXT_EFFEKSEER "Build extension Effekseer" ${AX_EXT_HINT})
+option(AX_ENABLE_EXT_SCENEEXT "Whether enable extension: sceneext" ${AX_EXT_HINT})
 option(AX_ENABLE_EXT_LIVE2D "Build extension Live2D" OFF)
 
 cmake_dependent_option(AX_ENABLE_OPENXR "Build OpenXR support" OFF "AX_ENABLE_VR;NOT IOS;NOT WASM" OFF)
@@ -363,6 +368,8 @@ list(APPEND _AX_SRC ${_AX_HEADER})
 add_library(${_AX_CORE_LIB} ${_AX_SRC})
 
 if(APPLE)
+  # Controller haptics are optional on older Apple deployment targets.
+  target_link_options(${_AX_CORE_LIB} PUBLIC "LINKER:-weak_framework,CoreHaptics")
   set_xcode_property(${_AX_CORE_LIB} CLANG_ENABLE_OBJC_WEAK "YES")
   # Keep the Xcode project setting visible while also covering non-Xcode
   # Apple generators.
@@ -453,6 +460,7 @@ ax_config_pred(${_AX_CORE_LIB} AX_ENABLE_VR)
 ax_config_pred(${_AX_CORE_LIB} AX_ENABLE_OPENXR)
 ax_config_pred(${_AX_CORE_LIB} AX_CORE_PROFILE)
 ax_config_pred(${_AX_CORE_LIB} AX_ENABLE_WAYLAND)
+ax_config_pred(${_AX_CORE_LIB} AX_ENABLE_XBOX_USB_RUMBLE)
 
 ax_config_pred1(${_AX_CORE_LIB} AX_ENABLE_D3D11)
 ax_config_pred1(${_AX_CORE_LIB} AX_ENABLE_D3D12)
@@ -498,7 +506,7 @@ if(WINDOWS)
   # cppwinrt or webview2 require nuget
   if(WINDOWS_STORE OR AX_ENABLE_MSEDGE_WEBVIEW2)
     find_program(NUGET_EXE NAMES nuget
-      PATHS "$ENV{AX_ROOT}/tools/external/nuget")
+      PATHS "${_AX_ROOT}/tools/external/nuget")
 
     if(NOT NUGET_EXE)
       message("NUGET.EXE not found.")

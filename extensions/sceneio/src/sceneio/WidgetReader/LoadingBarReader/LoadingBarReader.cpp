@@ -126,14 +126,14 @@ void LoadingBarReader::setPropsFromBinary(ax::ui::Widget* widget, CocoLoader* co
     this->endSetBasicProperties(widget);
 }
 
-void LoadingBarReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson::Value& options)
+void LoadingBarReader::setPropsFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
 {
     WidgetReader::setPropsFromJsonDictionary(widget, options);
 
     LoadingBar* loadingBar = static_cast<LoadingBar*>(widget);
 
-    const rapidjson::Value& imageFileNameDic = DICTOOL->getSubDictionary_json(options, P_TextureData);
-    int imageFileNameType                    = DICTOOL->getIntValue_json(imageFileNameDic, P_ResourceType);
+    const simdjson::dom::element& imageFileNameDic = DICTOOL->getSubDictionary_json(options, P_TextureData);
+    int imageFileNameType                          = DICTOOL->getIntValue_json(imageFileNameDic, P_ResourceType);
     std::string imageFileName =
         this->getResourcePath(imageFileNameDic, P_Path, (Widget::TextureResType)imageFileNameType);
     loadingBar->loadTexture(imageFileName, (Widget::TextureResType)imageFileNameType);

@@ -2,8 +2,6 @@
 #include "axmol/base/Director.h"
 #include <vector>
 
-using namespace std;
-
 namespace ax
 {
 

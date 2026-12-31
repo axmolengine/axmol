@@ -107,19 +107,9 @@ public:
         return _My_data._Myfirst == _My_data._Mylast;
     }
 
-    constexpr pointer data() noexcept /* strengthened */
-    {
-        auto& _My_data = _Mypair._Myval2;
-        _TLX_VERIFY(_My_data._Myfirst != _My_data._Mylast, "data() called on empty inlined_vector");
-        return _My_data._Myfirst;
-    }
+    constexpr pointer data() noexcept /* strengthened */ { return _Mypair._Myval2._Myfirst; }
 
-    constexpr const_pointer data() const noexcept /* strengthened */
-    {
-        auto& _My_data = _Mypair._Myval2;
-        _TLX_VERIFY(_My_data._Myfirst != _My_data._Mylast, "data() called on empty inlined_vector");
-        return _My_data._Myfirst;
-    }
+    constexpr const_pointer data() const noexcept /* strengthened */ { return _Mypair._Myval2._Myfirst; }
 
     constexpr size_type size() const noexcept
     {

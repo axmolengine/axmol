@@ -4,27 +4,33 @@ set(APP_NAME cpp-tests)
 
 project(${APP_NAME})
 
-# Compute dispatch test shaders read storage buffers and need compute-capable GLSL/ESSL profiles.
-set_source_files_properties(
-  "${CMAKE_CURRENT_SOURCE_DIR}/Source/Shaders/compute_dispatch_cs.hlsl"
-  "${CMAKE_CURRENT_SOURCE_DIR}/Source/Shaders/compute_dispatch_vs.hlsl"
-  "${CMAKE_CURRENT_SOURCE_DIR}/Source/Shaders/compute_dispatch_ps.hlsl"
-  PROPERTIES
-    AXSLCC_TARGETS "gl-430;gles-310;d3d11;d3d12;vk;mtl"
-)
+# Mark the shaders that need more than the default axslcc target profile.
+# Shared with lua-tests, which compiles this shader directory on Android.
+include(${CMAKE_CURRENT_LIST_DIR}/../common/shaders.cmake)
+ax_shader_profile_overrides("${CMAKE_CURRENT_SOURCE_DIR}/Source/Shaders")
 
 if(NOT DEFINED BUILD_ENGINE_DONE)
   if(XCODE)
     set(CMAKE_XCODE_GENERATE_TOP_LEVEL_PROJECT_ONLY TRUE)
   endif()
 
-  set(_AX_ROOT "$ENV{AX_ROOT}")
-
-  if(NOT(_AX_ROOT STREQUAL ""))
-    file(TO_CMAKE_PATH ${_AX_ROOT} _AX_ROOT)
-    message(STATUS "Using system env var _AX_ROOT=${_AX_ROOT}")
+  # Prefer the in-tree Axmol engine (this repository); AX_ROOT env is only a fallback,
+  # so a stale environment variable cannot silently redirect the build.
+  get_filename_component(_AX_LOCAL_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+  if(EXISTS "${_AX_LOCAL_ROOT}/axmol/axmolver.h.in")
+    set(_AX_ROOT ${_AX_LOCAL_ROOT})
+    message(STATUS "Using in-tree Axmol engine _AX_ROOT=${_AX_ROOT}")
   else()
-    set(_AX_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../..)
+    set(_AX_ROOT "$ENV{AX_ROOT}")
+    if(NOT (_AX_ROOT STREQUAL ""))
+      file(TO_CMAKE_PATH "${_AX_ROOT}" _AX_ROOT)
+      if(NOT EXISTS "${_AX_ROOT}/axmol/axmolver.h.in")
+        message(FATAL_ERROR "The engine root specified by system env var AX_ROOT='${_AX_ROOT}' is not a valid Axmol engine")
+      endif()
+      message(STATUS "Using system env var _AX_ROOT=${_AX_ROOT}")
+    else()
+      message(FATAL_ERROR "Axmol engine not found: neither ${_AX_LOCAL_ROOT} nor system env var 'AX_ROOT' points to an Axmol engine")
+    endif()
   endif()
 
   set(CMAKE_MODULE_PATH ${_AX_ROOT}/cmake/Modules/)
@@ -188,6 +194,7 @@ list(APPEND GAME_HEADER
   Source/BaseTest.h
   Source/SceneTest/SceneTest.h
   Source/ReleasePoolTest/ReleasePoolTest.h
+  Source/InputTest/ControllerTest.h
   Source/InputTest/MouseTest.h
   Source/SpineTest/SpineTest.h
   Source/Scene3DTest/Scene3DTest.h
@@ -288,6 +295,7 @@ list(APPEND GAME_SOURCE
   Source/ExtensionsTest/TableViewTest/CustomTableViewCell.cpp
   Source/ExtensionsTest/TableViewTest/TableViewTestScene.cpp
   Source/FontTest/FontTest.cpp
+  Source/InputTest/ControllerTest.cpp
   Source/InputTest/MouseTest.cpp
   Source/IntervalTest/IntervalTest.cpp
   Source/LabelTest/LabelTest.cpp
@@ -437,7 +445,7 @@ list(APPEND GAME_SOURCE
 
 if(AX_ENABLE_EXT_EFFEKSEER)
   list(APPEND GAME_HEADER Source/EffekseerTest/EffekseerTest.h)
-  list(APPEND GAME_SOURCE Source/EffekseerTest/EffekseerTest.cpp)
+  list(APPEND GAME_SOURCE Source/EffekseerTest/EffekseerTest.cpp Source/EffekseerTest/EffekseerModelTest.cpp)
 endif()
 
 if(AX_ENABLE_VR)

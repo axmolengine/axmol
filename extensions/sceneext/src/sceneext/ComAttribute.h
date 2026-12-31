@@ -46,7 +46,7 @@ public:
 
 private:
     ax::ValueMap _dict;
-    rapidjson::Document _doc;
+    JsonDocument _doc;
 };
 
 }  // namespace ax::ext

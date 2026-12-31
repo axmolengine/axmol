@@ -42,8 +42,6 @@ SPDX-License-Identifier: MIT
 #include "axmol/renderer/TextureCache.h"
 #include "axmol/platform/FileUtils.h"
 
-using namespace std;
-
 namespace ax
 {
 
@@ -401,7 +399,7 @@ bool ParticleSystem::initWithFile(std::string_view plistFile)
 
     // FIXME: compute path from a path, should define a function somewhere to do it
     auto listFilePath = plistFile;
-    if (listFilePath.find('/') != string::npos)
+    if (listFilePath.find('/') != std::string::npos)
     {
         listFilePath = listFilePath.substr(0, listFilePath.rfind('/') + 1);
         ret          = this->initWithDictionary(dict, listFilePath);
@@ -580,9 +578,9 @@ bool ParticleSystem::initWithDictionary(const ValueMap& dictionary, std::string_
 
                 size_t rPos = textureName.rfind('/');
 
-                if (rPos != string::npos)
+                if (rPos != std::string::npos)
                 {
-                    string textureDir = textureName.substr(0, rPos + 1);
+                    std::string textureDir = textureName.substr(0, rPos + 1);
 
                     if (!dirname.empty() && textureDir != dirname)
                     {
@@ -2285,7 +2283,7 @@ void ParticleEmissionMaskCache::bakeEmissionMask(std::string_view maskId,
     AXASSERT(img, "image texture was nullptr.");
     AXASSERT(img->hasAlpha(), "image data should contain an alpha channel.");
 
-    vector<Vec2> points;
+    std::vector<Vec2> points;
 
     auto data = img->getData();
     auto w    = img->getWidth();

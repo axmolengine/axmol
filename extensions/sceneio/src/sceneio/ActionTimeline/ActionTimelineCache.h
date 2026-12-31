@@ -76,20 +76,20 @@ public:
     ActionTimeline* createActionWithFlatBuffersForSimulator(std::string_view fileName);
 
 protected:
-    Timeline* loadTimeline(const rapidjson::Value& json);
+    Timeline* loadTimeline(const simdjson::dom::element& json);
 
-    Frame* loadVisibleFrame(const rapidjson::Value& json);
-    Frame* loadPositionFrame(const rapidjson::Value& json);
-    Frame* loadScaleFrame(const rapidjson::Value& json);
-    Frame* loadSkewFrame(const rapidjson::Value& json);
-    Frame* loadRotationSkewFrame(const rapidjson::Value& json);
-    Frame* loadRotationFrame(const rapidjson::Value& json);
-    Frame* loadAnchorPointFrame(const rapidjson::Value& json);
-    Frame* loadInnerActionFrame(const rapidjson::Value& json);
-    Frame* loadColorFrame(const rapidjson::Value& json);
-    Frame* loadTextureFrame(const rapidjson::Value& json);
-    Frame* loadEventFrame(const rapidjson::Value& json);
-    Frame* loadZOrderFrame(const rapidjson::Value& json);
+    Frame* loadVisibleFrame(const simdjson::dom::element& json);
+    Frame* loadPositionFrame(const simdjson::dom::element& json);
+    Frame* loadScaleFrame(const simdjson::dom::element& json);
+    Frame* loadSkewFrame(const simdjson::dom::element& json);
+    Frame* loadRotationSkewFrame(const simdjson::dom::element& json);
+    Frame* loadRotationFrame(const simdjson::dom::element& json);
+    Frame* loadAnchorPointFrame(const simdjson::dom::element& json);
+    Frame* loadInnerActionFrame(const simdjson::dom::element& json);
+    Frame* loadColorFrame(const simdjson::dom::element& json);
+    Frame* loadTextureFrame(const simdjson::dom::element& json);
+    Frame* loadEventFrame(const simdjson::dom::element& json);
+    Frame* loadZOrderFrame(const simdjson::dom::element& json);
 
     Timeline* loadTimelineWithFlatBuffers(const flatbuffers::TimeLine* flatbuffers);
 
@@ -110,7 +110,7 @@ protected:
     inline ActionTimeline* createActionWithDataBuffer(const ax::Data& data);
 
 protected:
-    typedef std::function<Frame*(const rapidjson::Value& json)> FrameCreateFunc;
+    typedef std::function<Frame*(const simdjson::dom::element& json)> FrameCreateFunc;
     typedef std::pair<std::string, FrameCreateFunc> Pair;
 
     tlx::string_map<FrameCreateFunc> _funcs;

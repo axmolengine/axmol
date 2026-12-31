@@ -266,6 +266,7 @@ bool Rigidbody3D::attachToWorld(PhysicsWorld3D* world)
     settings.mUserData                     = std::bit_cast<uintptr_t>(this);
     settings.mAllowSleeping                = _allowSleeping;
     settings.mMotionQuality                = toJoltMotionQuality(_collisionDetection);
+    settings.mEnhancedInternalEdgeRemoval  = _internalEdgeRemoval;
     settings.mCollideKinematicVsNonDynamic = isKinematic();
     settings.mAllowDynamicOrKinematic      = _mass > phconsts::LowerBound;
 
@@ -403,16 +404,9 @@ void Rigidbody3D::setPosition(const Vec3& point, bool teleport)
     if (!isAttached())
         return;
 
-    // Preserve current rotation
-    JPH::BodyLockRead lock(_world->internalHandle().GetBodyLockInterface(), _bodyID);
-    if (!lock.Succeeded())
-        return;
-
-    JPH::Quat currentRotation = lock.GetBody().GetRotation();
-
+    // Keeps the current rotation. BodyInterface locks the body itself, so no body lock may be held here.
     auto activation = teleport ? JPH::EActivation::Activate : JPH::EActivation::DontActivate;
-    _world->internalHandle().GetBodyInterface().SetPositionAndRotation(_bodyID, jphutil::cast(point), currentRotation,
-                                                                       activation);
+    _world->internalHandle().GetBodyInterface().SetPosition(_bodyID, jphutil::cast(point), activation);
 }
 
 Vec3 Rigidbody3D::getPosition() const
@@ -428,16 +422,9 @@ void Rigidbody3D::setRotation(const Quat& rot, bool teleport)
     if (!isAttached())
         return;
 
-    // Preserve current position
-    JPH::BodyLockRead lock(_world->internalHandle().GetBodyLockInterface(), _bodyID);
-    if (!lock.Succeeded())
-        return;
-
-    JPH::RVec3 currentPosition = lock.GetBody().GetPosition();
-
+    // Keeps the current position. BodyInterface locks the body itself, so no body lock may be held here.
     auto activation = teleport ? JPH::EActivation::Activate : JPH::EActivation::DontActivate;
-    _world->internalHandle().GetBodyInterface().SetPositionAndRotation(_bodyID, currentPosition, jphutil::cast(rot),
-                                                                       activation);
+    _world->internalHandle().GetBodyInterface().SetRotation(_bodyID, jphutil::cast(rot), activation);
 }
 
 Quat Rigidbody3D::getRotation() const
@@ -748,6 +735,16 @@ void Rigidbody3D::setAllowSleeping(bool allow)
     withBodyWriteLock(this, [allow](JPH::Body& body) { body.SetAllowSleeping(allow); });
     if (!allow)
         _world->internalHandle().GetBodyInterface().ActivateBody(_bodyID);
+}
+
+void Rigidbody3D::setInternalEdgeRemovalEnabled(bool enabled)
+{
+    _internalEdgeRemoval = enabled;
+
+    if (!isAttached())
+        return;
+
+    withBodyWriteLock(this, [enabled](JPH::Body& body) { body.SetEnhancedInternalEdgeRemoval(enabled); });
 }
 
 void Rigidbody3D::setGravityScale(float scale)

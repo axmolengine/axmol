@@ -8,6 +8,7 @@
 #include "axmol/rhi/d3d12/RenderTarget12.h"
 #include "axmol/rhi/d3d12/GraphicsContext12.h"
 #include "axmol/base/Logging.h"
+#include <algorithm>
 
 namespace ax::rhi::d3d12
 {
@@ -40,12 +41,20 @@ void RenderTargetImpl::cleanupResources()
         _dsvHandle.ptr = 0;
     }
 
+    _numRTVs    = 0;
+    _formatDesc = {};
+
     RenderTarget::cleanupResources();
 }
 
 void RenderTargetImpl::setColorTexture(Texture* texture, int level, int index)
 {
     RenderTarget::setColorTexture(texture, level, index);
+    for (size_t i = _color.size(); i < _rtvsDescriptors.size(); ++i)
+    {
+        if (_rtvsDescriptors[i])
+            _driver->queueDisposal(_rtvsDescriptors[i], DisposableResource::Type::RenderTargetView, _lastFenceValue);
+    }
     _rtvsDescriptors.resize(_color.size());
     _rtvHandles.resize(_color.size());
 }
@@ -116,22 +125,34 @@ void RenderTargetImpl::beginRenderPass(ID3D12GraphicsCommandList* cmd,
             }
         }
 
+        _formatDesc = {};
         if (_defaultRenderTarget)
         {
-            _numRTVs = 1;
+            _numRTVs                     = 1;
+            _formatDesc.numRenderTargets = 1;
+            auto fmtInfo                 = (!_color.empty() && _color[0])
+                                               ? dxutils::toDxgiFormatInfo(_color[0].texture->getPixelFormat())
+                                               : nullptr;
+            _formatDesc.rtvFormats[0] =
+                (fmtInfo && fmtInfo->format != DXGI_FORMAT_UNKNOWN) ? fmtInfo->format : DEFAULT_SWAPCHAIN_FORMAT;
         }
         else
         {
             // Count active color attachments
             _numRTVs = 0;
-            for (size_t i = 0; i < colorCount; ++i)
+            const size_t maxColors =
+                (std::min)(colorCount, static_cast<size_t>(D3D12_SIMULTANEOUS_RENDER_TARGET_COUNT));
+            for (size_t i = 0; i < maxColors; ++i)
             {
-                if (_color[i])
-                    ++_numRTVs;
-                else
+                if (!_color[i])
                     break;
+                auto fmtInfo              = dxutils::toDxgiFormatInfo(_color[i].texture->getPixelFormat());
+                _formatDesc.rtvFormats[i] = fmtInfo ? fmtInfo->format : DXGI_FORMAT_UNKNOWN;
+                ++_numRTVs;
             }
+            _formatDesc.numRenderTargets = _numRTVs;
         }
+        _formatDesc.dsvFormat = _depthStencil ? DXGI_FORMAT_D24_UNORM_S8_UINT : DXGI_FORMAT_UNKNOWN;
 
         // Reset dirty flags after binding
         _dirtyFlags = TargetBufferFlags::NONE;

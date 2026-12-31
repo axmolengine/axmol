@@ -347,6 +347,9 @@ protected:
     /** The map of node and its event priority */
     tlx::hash_map<Node*, int> _nodePriorityMap;
 
+    /** The scene root node used when _nodePriorityMap was last built */
+    WeakPtr<Node> _sortedSceneRoot{nullptr};
+
     /** key: Global Z Order, value: Sorted Nodes */
     tlx::hash_map<float, std::vector<Node*>> _globalZOrderNodeMap;
 

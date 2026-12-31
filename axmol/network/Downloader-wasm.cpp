@@ -10,8 +10,6 @@
 #include "axmol/network/Downloader-wasm.h"
 #include <emscripten.h>
 
-using namespace std;
-
 namespace ax
 {
 namespace network
@@ -28,7 +26,7 @@ struct DownloadContextEmscripten : public IDownloadContext
     virtual ~DownloadContextEmscripten() { AXLOGD("Destruct DownloadContextEmscripten: {}", fmt::ptr(this)); }
 
     emscripten_fetch_t* fetch;
-    shared_ptr<DownloadTask> task;  // reference to DownloadTask, when task finish, release
+    std::shared_ptr<DownloadTask> task;  // reference to DownloadTask, when task finish, release
 };
 
 DownloaderEmscripten::DownloaderEmscripten(const DownloaderHints& hints) : _id(++sDownloaderCounter), hints(hints)
@@ -112,13 +110,13 @@ void DownloaderEmscripten::onLoad(emscripten_fetch_t* fetch)
     }
     auto context = iter->second;
     updateTaskProgressInfo(*context->task, fetch);
-    vector<unsigned char> buf;
+    std::vector<unsigned char> buf;
     downloader->_taskMap.erase(iter);
 
-    string storagePath  = context->task->storagePath;
-    int errCode         = DownloadTask::ERROR_NO_ERROR;
-    int errCodeInternal = 0;
-    string errDescription;
+    std::string storagePath = context->task->storagePath;
+    int errCode             = DownloadTask::ERROR_NO_ERROR;
+    int errCodeInternal     = 0;
+    std::string errDescription;
     do
     {
         auto util = FileUtils::getInstance();
@@ -134,9 +132,9 @@ void DownloaderEmscripten::onLoad(emscripten_fetch_t* fetch)
             }
         }
 
-        string dir;
+        std::string dir;
         size_t found = storagePath.find_last_of("/\\");
-        if (found == string::npos)
+        if (found == std::string::npos)
         {
             errCode         = DownloadTask::ERROR_INVALID_PARAMS;
             errCodeInternal = 0;
@@ -218,7 +216,7 @@ void DownloaderEmscripten::onError(emscripten_fetch_t* fetch)
     }
     auto context = iter->second;
     updateTaskProgressInfo(*context->task, fetch);
-    vector<unsigned char> buf;
+    std::vector<unsigned char> buf;
     downloader->_taskMap.erase(iter);
     downloader->onTaskFinish(*context->task, DownloadTask::ERROR_IMPL_INTERNAL, fetch->status, fetch->statusText, buf);
 

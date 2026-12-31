@@ -10,6 +10,7 @@
 #include "axmol/base/Config.h"
 #include "axmol/math/Math.h"
 #include "axmol/physics/3d/Collider3D.h"
+#include "axmol/physics/3d/ContactEvent3D.h"
 #include "axmol/tlx/bitmask.hpp"
 
 #include <stdint.h>
@@ -245,6 +246,27 @@ public:
     bool isAllowSleeping() const { return _allowSleeping; }
 
     /**
+     * @brief Enables or disables internal edge removal for the body.
+     *
+     * A body that moves over a triangle mesh can hit the edges between the triangles, even when the surface is flat,
+     * which makes it hop. Enabling this asks the physics backend to remove those contacts, at the cost of slower
+     * collision detection.
+     *
+     * @param enabled True to remove contacts with internal edges, false (the default) for regular collision detection.
+     *
+     * @note How this is done, and how much it helps, depends on the physics backend. With the current one, it is enough
+     *       to enable it on the moving body, and it has no effect on the edges between separate colliders that are next
+     *       to each other.
+     */
+    void setInternalEdgeRemovalEnabled(bool enabled);
+
+    /**
+     * @brief Checks if internal edge removal is enabled for the body.
+     * @return True if enabled, false otherwise.
+     */
+    bool isInternalEdgeRemovalEnabled() const { return _internalEdgeRemoval; }
+
+    /**
      * @brief Sets the gravity scale factor.
      * @param scale Multiplier for global gravity (1.0 = normal gravity, 0 disables gravity).
      */
@@ -395,6 +417,12 @@ public:
     /** @brief Returns the opaque user data pointer assigned to this body. */
     void* getUserData() const { return _userData; }
 
+    /**
+     * @brief Returns persisted contact manifolds recorded for this body during the last physics step.
+     * @note Requires ContactEventBits::Persisted enabled globally and on this actor.
+     */
+    const std::vector<ContactInfo3D>& getPersistedContacts() const { return _persistedContacts; }
+
 protected:
     Rigidbody3D();
 
@@ -442,6 +470,7 @@ protected:
     float _angularDamping{0.0f};
 
     bool _allowSleeping{true};
+    bool _internalEdgeRemoval{false};
     MotionType _motionType{MotionType::Unspec};
     CollisionDetectionMode _collisionDetection{CollisionDetectionMode::Discrete};
     Mat4 _transformInPhysics;
@@ -453,6 +482,8 @@ protected:
     std::vector<Joint3D*> _joints;
 
     void* _userData{nullptr};
+
+    std::vector<ContactInfo3D> _persistedContacts;
 };
 
 }  // namespace ax

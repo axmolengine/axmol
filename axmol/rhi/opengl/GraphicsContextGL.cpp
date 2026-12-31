@@ -109,6 +109,9 @@ void GraphicsContextImpl::beginRenderPass(RenderTarget* rt, const RenderPassDesc
     if (bitmask::any(clearFlags, TargetBufferFlags::STENCIL))
     {
         mask |= GL_STENCIL_BUFFER_BIT;
+        // glClear(GL_STENCIL_BUFFER_BIT) is masked by GL_STENCIL_WRITEMASK per the GL/GLES spec,
+        // so force the full mask before clearing like depthMask(GL_TRUE) above.
+        __state->stencilMask(0xFF);
         glClearStencil(descriptor.clearStencilValue);
     }
 

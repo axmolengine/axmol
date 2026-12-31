@@ -1,8 +1,7 @@
 #pragma once
 
 #include <string>
-#include <unordered_map>
-#include "rapidjson/document-wrapper.h"
+#include "axmol/tlx/hlookup.hpp"
 #include "sceneext/SceneExtMacros.h"
 
 namespace ax::ext
@@ -49,7 +48,7 @@ protected:
     ~JsonLocalizationManager();
 
 protected:
-    rapidjson::Document* languageData;
+    tlx::string_map<std::string> languageData;
 };
 
 class SCNIO_API BinLocalizationManager : ILocalizationManager
@@ -76,7 +75,7 @@ protected:
     ~BinLocalizationManager();
 
 protected:
-    std::unordered_map<std::string, std::string> languageData;
+    tlx::string_map<std::string> languageData;
 };
 
 class SCNIO_API LocalizationHelper

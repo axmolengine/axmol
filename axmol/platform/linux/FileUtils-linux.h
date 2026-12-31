@@ -10,7 +10,7 @@ SPDX-License-Identifier: MIT
 ****************************************************************************/
 #pragma once
 
-#include "axmol/platform/FileUtils.h"
+#include "axmol/platform/posix/FileUtils-posix.h"
 #include "axmol/platform/PlatformMacros.h"
 #include "axmol/base/Types.h"
 #include <string>
@@ -25,7 +25,7 @@ namespace ax
  */
 
 //! @brief  Helper class to handle file operations
-class AX_DLL FileUtilsLinux : public FileUtils
+class AX_DLL FileUtilsLinux : public FileUtilsPosix
 {
     friend class FileUtils;
 

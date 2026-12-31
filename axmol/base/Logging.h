@@ -10,6 +10,7 @@
 
 #include "axmol/tlx/bitmask.hpp"
 #include "axmol/tlx/hlookup.hpp"
+#include "axmol/tlx/format.hpp"
 #include "axmol/platform/PlatformMacros.h"
 
 #include "fmt/compile.h"
@@ -66,7 +67,7 @@ public:
     {
         item.qualified_message_ =
             fmt::format(std::forward<_FmtType>(fmt), std::string_view{item.prefix_buffer_, item.prefix_size_},
-                        std::forward<_Types>(args)...);
+                        fmt::adapt_arg(std::forward<_Types>(args))...);
 
         item.qualifier_size_ = item.prefix_size_;
 

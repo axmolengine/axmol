@@ -15,6 +15,7 @@
 #include "axmol/rhi/d3d12/Buffer12.h"
 #include "axmol/rhi/d3d12/Texture12.h"
 #include "axmol/rhi/d3d12/ComputePipeline12.h"
+#include "axmol/rhi/RHIUtils.h"
 #include "axmol/rhi/SamplerRegistry.h"
 #include "axmol/base/Logging.h"
 #include "axmol/math/MathUtil.h"
@@ -216,8 +217,8 @@ GraphicsContextImpl::GraphicsContextImpl(GraphicsDeviceImpl* driver, SurfaceHand
     } while (false);
 #endif
 
-    if (FAILED(hr))
-        assert(false);  // fatalError("CreateSwapChain", hr);
+    if (FAILED(hr) || !swapchain)
+        dxutils::fatalError("CreateSwapChain"sv, hr);
 
     swapchain.As(&_swapchain);
 
@@ -317,6 +318,10 @@ void GraphicsContextImpl::createDescriptorHeaps()
 
 bool GraphicsContextImpl::updateSurface(SurfaceHandle /*surface*/, uint32_t width, uint32_t height)
 {
+    // Since the window size can be zero when minimized, delay rebuilding until it returns to normal state
+    if (width == 0 || height == 0)
+        return true;
+
     // For D3D12, surface is HWND; if resized, mark for swapchain resize
     if (_screenWidth == width && _screenHeight == height)
         return true;
@@ -356,6 +361,8 @@ bool GraphicsContextImpl::beginFrame()
 
     if (!_frameCompletionOps.empty())
     {
+        // The fence above belongs to an older frame, but the operations read the results of the last one.
+        _driver->waitForGPU();
         for (auto&& op : _frameCompletionOps)
             op(_completedFenceValue);
         _frameCompletionOps.clear();
@@ -478,21 +485,34 @@ void GraphicsContextImpl::endFrame()
     ID3D12CommandList* lists[] = {_currentCmdList};
     _graphicsQueue->ExecuteCommandLists(1, lists);
 
+    if (!_beforePresentOps.empty())
+    {
+        _driver->waitForGPU();
+        auto ops = std::move(_beforePresentOps);
+        _beforePresentOps.clear();
+        for (auto&& op : ops)
+            op();
+    }
+
     // Present
     hr = _swapchain->Present(_syncInterval, _presentFlags);
-    if (FAILED(hr))
+    if (hr == DXGI_ERROR_WAS_STILL_DRAWING)
     {
-        if (hr == DXGI_ERROR_DEVICE_REMOVED)
+        // Expected when presenting with DXGI_PRESENT_DO_NOT_WAIT while the queue is busy; skip this present.
+    }
+    else if (FAILED(hr))
+    {
+        if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET)
         {
             HRESULT reason = _device->GetDeviceRemovedReason();
-            AXLOGE("D3D12 Device remove reason: {}", reason);
+            AXLOGE("D3D12: SwapChain Present failed (hr=0x{:08X}), device removed reason=0x{:08X}",
+                   static_cast<uint32_t>(hr), static_cast<uint32_t>(reason));
         }
         else
         {
-            AXLOGE("SwapChain Present failed: hr=0x{:X}", hr);
+            AXLOGE("D3D12: SwapChain Present failed: hr=0x{:08X}", static_cast<uint32_t>(hr));
         }
-
-        abort();
+        ::abort();
     }
 
     // Signal fence for this frame
@@ -640,7 +660,14 @@ void GraphicsContextImpl::updatePipelineState(const RenderTarget* rt,
     // Bind PSO & RootSignature
     uint32_t dirtyFlags = 0;
     auto rootSigInfo    = _graphicsPipeline->getRootSignature();
-    auto rootSig        = rootSigInfo->rootSig.Get();
+    auto pso            = _graphicsPipeline->getPipelineState();
+    if (!rootSigInfo || !rootSigInfo->rootSig || !pso)
+    {
+        _boundPSO = nullptr;
+        return;
+    }
+
+    auto rootSig = rootSigInfo->rootSig.Get();
     if (_boundRootSig != rootSig)
     {
         _currentCmdList->SetGraphicsRootSignature(rootSig);
@@ -648,7 +675,6 @@ void GraphicsContextImpl::updatePipelineState(const RenderTarget* rt,
         dirtyFlags |= 1;
     }
 
-    auto pso = _graphicsPipeline->getPipelineState();
     if (pso != _boundPSO)
     {
         _currentCmdList->SetPipelineState(pso);
@@ -708,6 +734,8 @@ void GraphicsContextImpl::setInstanceBuffer(Buffer* buffer)
 void GraphicsContextImpl::drawArrays(size_t start, size_t count, bool /*wireframe*/)
 {
     AXASSERT(_graphicsPipeline && _vertexBuffer, "Pipeline and vertex buffer must be set");
+    if (!_boundPSO || !_boundRootSig)
+        return;
 
     prepareDrawing(_currentCmdList);
 
@@ -717,6 +745,8 @@ void GraphicsContextImpl::drawArrays(size_t start, size_t count, bool /*wirefram
 void GraphicsContextImpl::drawArraysInstanced(size_t start, size_t count, int instanceCount, bool /*wireframe*/)
 {
     AXASSERT(_graphicsPipeline && _vertexBuffer, "Pipeline and vertex buffer must be set");
+    if (!_boundPSO || !_boundRootSig)
+        return;
 
     prepareDrawing(_currentCmdList);
 
@@ -727,6 +757,8 @@ void GraphicsContextImpl::drawArraysInstanced(size_t start, size_t count, int in
 void GraphicsContextImpl::drawElements(IndexFormat indexType, size_t count, size_t offset, bool /*wireframe*/)
 {
     AXASSERT(_graphicsPipeline && _vertexBuffer && _indexBuffer, "Pipeline, vertex and index buffers must be set");
+    if (!_boundPSO || !_boundRootSig)
+        return;
 
     prepareDrawing(_currentCmdList);
 
@@ -749,6 +781,8 @@ void GraphicsContextImpl::drawElementsInstanced(IndexFormat indexType,
                                                 bool /*wireframe*/)
 {
     AXASSERT(_graphicsPipeline && _vertexBuffer && _indexBuffer, "Pipeline, vertex and index buffers must be set");
+    if (!_boundPSO || !_boundRootSig)
+        return;
 
     prepareDrawing(_currentCmdList);
 
@@ -805,11 +839,14 @@ void GraphicsContextImpl::prepareDrawing(ID3D12GraphicsCommandList* cmd)
     const auto& cpuBuffer = _programState->getUniformBuffer();
     if (!cpuBuffer.empty())
     {
-        for (auto& uboInfo : _programState->getActiveUniformBlockInfos())
+        // updateRootSignature places block i at root parameter i, regardless of its shader register.
+        const auto& blocks = _programState->getActiveUniformBlockInfos();
+        for (size_t i = 0, count = blocks.size(); i < count; ++i)
         {
-            auto s = allocateUniformSlice(_frameIndex, uboInfo.sizeBytes);
+            const auto& uboInfo = blocks[i];
+            auto s              = allocateUniformSlice(_frameIndex, uboInfo.sizeBytes);
             ::memcpy(s.cpuPtr, cpuBuffer.data() + uboInfo.cpuOffset, uboInfo.sizeBytes);
-            _currentCmdList->SetGraphicsRootConstantBufferView(uboInfo.binding, s.gpuVA);
+            _currentCmdList->SetGraphicsRootConstantBufferView(static_cast<UINT>(i), s.gpuVA);
         }
     }
 
@@ -1011,6 +1048,16 @@ void GraphicsContextImpl::readPixels(RenderTarget* rt, std::function<void(const 
     }
     rt->retain();
 
+    if (_inFrame)
+    {
+        _beforePresentOps.emplace_back([this, rt, callback = std::move(callback)]() mutable {
+            readPixelsInternal(rt, callback);
+
+            rt->release();
+        });
+        return;
+    }
+
     _frameCompletionOps.emplace_back([this, rt, callback = std::move(callback)](uint64_t) mutable {
         readPixelsInternal(rt, callback);
 
@@ -1023,7 +1070,8 @@ void GraphicsContextImpl::readPixelsInternal(RenderTarget* rt, std::function<voi
     PixelBufferDesc pbd{};
     auto* rtImpl = static_cast<RenderTargetImpl*>(rt);
 
-    auto colorAttachment = rtImpl->getColorAttachment(0);
+    const bool isScreen  = rtImpl->isDefaultRenderTarget();
+    auto colorAttachment = rtImpl->getColorAttachment(isScreen ? _imageIndex : 0);
     if (!colorAttachment)
     {
         callback(pbd);
@@ -1077,8 +1125,8 @@ void GraphicsContextImpl::readPixelsInternal(RenderTarget* rt, std::function<voi
 
     cmd->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
 
-    // Transition source back to sampling
-    colorAttachment->transitionState(cmd, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    colorAttachment->transitionState(
+        cmd, isScreen ? D3D12_RESOURCE_STATE_PRESENT : colorAttachment->getRenderTargetFinalState());
     _driver->finishIsolateSubmission(cmd, true);
 
     // Map and read data
@@ -1087,17 +1135,27 @@ void GraphicsContextImpl::readPixelsInternal(RenderTarget* rt, std::function<voi
     hr = readback->Map(0, &readRange, &mapped);
     if (SUCCEEDED(hr) && mapped)
     {
-        pbd._width  = width;
-        pbd._height = height;
-        pbd._data.resize(width * height * 4);
-
-        BYTE* srcData = reinterpret_cast<BYTE*>(mapped);
-        BYTE* dstData = pbd._data.data();
-
-        // Copy row by row, removing padding
-        for (UINT row = 0; row < height; ++row)
+        const UINT bytesPerRow = width * 4;
+        uint8_t* dstData       = pbd._data.resize(static_cast<size_t>(bytesPerRow) * height);
+        if (dstData)
         {
-            memcpy(dstData + row * width * 4, srcData + row * footprint.Footprint.RowPitch, width * 4);
+            const uint8_t* srcData = reinterpret_cast<const uint8_t*>(mapped);
+            const bool isBGRA =
+                (desc.pixelFormat == PixelFormat::BGRA8 || nativeTexDesc.Format == DXGI_FORMAT_B8G8R8A8_UNORM ||
+                 nativeTexDesc.Format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB);
+
+            // Copy row by row, removing padding
+            for (UINT row = 0; row < height; ++row)
+            {
+                if (isBGRA)
+                    RHIUtils::convertBGRA8ToRGBA8(srcData + row * footprint.Footprint.RowPitch, bytesPerRow,
+                                                  dstData + row * bytesPerRow);
+                else
+                    memcpy(dstData + row * bytesPerRow, srcData + row * footprint.Footprint.RowPitch, bytesPerRow);
+            }
+
+            pbd._width  = width;
+            pbd._height = height;
         }
 
         D3D12_RANGE written{0, 0};

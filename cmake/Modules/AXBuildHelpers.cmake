@@ -23,8 +23,29 @@ if(WASM)
     set(AX_WASM_ASSETS_LINKER_FLAG "--embed-file" CACHE STRING "" FORCE)
   endif()
 
+  # option: AX_WASM_ASSETS_LZ4
+  option(AX_WASM_ASSETS_LZ4 "Compress the preloaded assets .data package with LZ4" OFF)
+
+  if(AX_WASM_ASSETS_LZ4 AND NOT AX_WASM_ASSETS_PRELOAD_FILE)
+    message(FATAL_ERROR "AX_WASM_ASSETS_LZ4=ON requires AX_WASM_ASSETS_PRELOAD_FILE=ON, because --embed-file doesn't produce a .data package to compress")
+  endif()
+
+  # option: AX_WASM_ASSETS_MAX_CHUNK_MB
+  option(AX_WASM_ASSETS_MAX_CHUNK_MB "Split the preloaded .data package into chunks no larger than this size in MB, 0 to disable" 0)
+
+  if(AX_WASM_ASSETS_MAX_CHUNK_MB GREATER 0 AND NOT AX_WASM_ASSETS_PRELOAD_FILE)
+    message(FATAL_ERROR "AX_WASM_ASSETS_MAX_CHUNK_MB requires AX_WASM_ASSETS_PRELOAD_FILE=ON, because --embed-file doesn't produce a .data package to split")
+  endif()
+
   # option: AX_WASM_GENERATE_SYMBOL_FILE
   option(AX_WASM_GENERATE_SYMBOL_FILE "Symbols file for WASM is generated" OFF)
+
+  # Emscripten's -Oz shrinks the wasm output much further than -Os, both at compile time and
+  # at link time where the opt level drives binaryen wasm-opt, so use -Oz for MinSizeRel.
+  foreach(_ax_lang C CXX)
+    string(REPLACE "-Os" "-Oz" _ax_minsizerel_flags "${CMAKE_${_ax_lang}_FLAGS_MINSIZEREL}")
+    set(CMAKE_${_ax_lang}_FLAGS_MINSIZEREL "${_ax_minsizerel_flags}" CACHE STRING "" FORCE)
+  endforeach()
 endif()
 
 # copy resource `FILES` and `FOLDERS` to TARGET_FILE_DIR/Resources
@@ -224,15 +245,7 @@ function(ax_sync_target_dlls ax_target)
     list(REMOVE_DUPLICATES all_depend_dlls)
   endif()
 
-  # windows angle binaries
-  if(AX_GLES_PROFILE)
-    list(APPEND all_depend_dlls
-      ${_AX_ROOT}/${_AX_THIRDPARTY_NAME}/angle/_x/lib/${PLATFORM_NAME}/${ARCH_ALIAS}/libGLESv2.dll
-      ${_AX_ROOT}/${_AX_THIRDPARTY_NAME}/angle/_x/lib/${PLATFORM_NAME}/${ARCH_ALIAS}/libEGL.dll
-    )
-  endif()
-
-  if(AX_GLES_PROFILE OR AX_ENABLE_D3D12 OR AX_ENABLE_D3D11)
+  if(AX_ENABLE_D3D12 OR AX_ENABLE_D3D11)
     find_windows_sdk_bin(_winsdk_bin_dir ${ARCH_ALIAS})
     list(APPEND all_depend_dlls "${_winsdk_bin_dir}/d3dcompiler_47.dll")
 
@@ -637,7 +650,7 @@ function(ax_setup_app_config app_name)
         ax_target_embed_compiled_shaders(${app_name} ${rt_output} FILES ${all_compiled_shaders})
       else()
         # refer to: https://emscripten.org/docs/porting/files/packaging_files.html
-        target_link_options(${app_name} PRIVATE ${AX_WASM_ASSETS_LINKER_FLAG} ${AXSLCC_OUT_DIR}@axslc/)
+        target_link_options(${app_name} PRIVATE "SHELL:${AX_WASM_ASSETS_LINKER_FLAG} \"${AXSLCC_OUT_DIR}@axslc/\"")
       endif()
     endif()
   endif()
@@ -651,7 +664,6 @@ macro(ax_setup_app_props app_name)
       PROPERTIES
 
       # ----- C++/WinRT -----
-      # VS_PACKAGE_REFERENCES "Microsoft.Windows.CppWinRT_${AX_CPPWINRT_VERSION}"
       VS_PROJECT_IMPORT "${CMAKE_BINARY_DIR}/CppWinRT.props"
       VS_GLOBAL_CppWinRTOptimized true
       VS_GLOBAL_CppWinRTRootNamespaceAutoMerge true
@@ -666,15 +678,39 @@ macro(ax_setup_app_props app_name)
     set(CMAKE_EXECUTABLE_SUFFIX ".html")
     target_link_options(${app_name} PRIVATE
       "-sEXPORTED_FUNCTIONS=[${AX_WASM_EXPORTS}]"
-      "-sEXPORTED_RUNTIME_METHODS=[ccall,cwrap,HEAPU8,requestFullscreen,lengthBytesUTF8,stringToUTF8]"
+      "-sEXPORTED_RUNTIME_METHODS=[ccall,cwrap,HEAPU8,requestFullscreen,lengthBytesUTF8,stringToUTF8,IDBFS]"
     )
-    set(EMSCRIPTEN_LINK_FLAGS "-lidbfs.js -s MIN_WEBGL_VERSION=2 -s MAX_WEBGL_VERSION=2 -s STACK_SIZE=4mb --shell-file ${AX_WASM_SHELL_FILE} --use-preload-cache")
+    target_link_options(${app_name} PRIVATE
+      -lidbfs.js -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sSTACK_SIZE=4mb
+      "SHELL:--shell-file \"${AX_WASM_SHELL_FILE}\""
+      --use-preload-cache
+    )
 
-    # string(APPEND EMSCRIPTEN_LINK_FLAGS " -s SEPARATE_DWARF_URL=http://127.0.0.1:6931/${app_name}.debug.wasm")
-    # string(APPEND EMSCRIPTEN_LINK_FLAGS " -gseparate-dwarf=${CMAKE_BINARY_DIR}/bin/${app_name}/${app_name}.debug.wasm")
-    # string(APPEND EMSCRIPTEN_LINK_FLAGS " -gsplit-dwarf")
+    if(AX_WASM_ASSETS_LZ4)
+      # compress the .data package with LZ4, the assets are decompressed on demand at runtime
+      # refer to: https://emscripten.org/docs/tools_reference/settings_reference.html#lz4
+      target_link_options(${app_name} PRIVATE -sLZ4=1)
+    endif()
+
+    if(AX_WASM_ASSETS_MAX_CHUNK_MB GREATER 0)
+      # emscripten's file_packager splits the .data package into chunks of at most
+      # AX_WASM_ASSETS_MAX_CHUNK_MB MB, e.g. to fit the 25 MiB per-file limit of Cloudflare Pages.
+      # The packager reads the chunk size from the EM_FILE_PACKAGER_MAX_CHUNK_SIZE_MB environment
+      # variable, so run the link step through a `cmake -E env` launcher, keeping any launcher
+      # the project has already set for this target.
+      set(_ax_chunk_launcher "${CMAKE_COMMAND};-E;env;EM_FILE_PACKAGER_MAX_CHUNK_SIZE_MB=${AX_WASM_ASSETS_MAX_CHUNK_MB}")
+      get_property(_ax_launcher TARGET ${app_name} PROPERTY CXX_LINKER_LAUNCHER)
+      if(_ax_launcher)
+        list(APPEND _ax_chunk_launcher ${_ax_launcher})
+      endif()
+      set_property(TARGET ${app_name} PROPERTY CXX_LINKER_LAUNCHER "${_ax_chunk_launcher}")
+    endif()
+
+    # target_link_options(${app_name} PRIVATE "-sSEPARATE_DWARF_URL=http://127.0.0.1:6931/${app_name}.debug.wasm")
+    # target_link_options(${app_name} PRIVATE "-gseparate-dwarf=${CMAKE_BINARY_DIR}/bin/${app_name}/${app_name}.debug.wasm")
+    # target_link_options(${app_name} PRIVATE -gsplit-dwarf)
     if(AX_WASM_GENERATE_SYMBOL_FILE)
-      string(APPEND EMSCRIPTEN_LINK_FLAGS " -g --emit-symbol-map")
+      target_link_options(${app_name} PRIVATE -g --emit-symbol-map)
     endif()
 
     if(NOT DEFINED _APP_RES_FOLDER)
@@ -682,10 +718,8 @@ macro(ax_setup_app_props app_name)
     endif()
 
     foreach(FOLDER IN LISTS _APP_RES_FOLDER)
-      string(APPEND EMSCRIPTEN_LINK_FLAGS " ${AX_WASM_ASSETS_LINKER_FLAG} ${FOLDER}/@/")
+      target_link_options(${app_name} PRIVATE "SHELL:${AX_WASM_ASSETS_LINKER_FLAG} \"${FOLDER}/@/\"")
     endforeach()
-
-    set_target_properties(${app_name} PROPERTIES LINK_FLAGS "${EMSCRIPTEN_LINK_FLAGS}")
   endif()
 
   if(MSVC)
@@ -717,20 +751,12 @@ macro(ax_setup_winrt_sources)
 
     find_windows_sdk_bin(_winsdk_bin_dir ${ARCH_ALIAS})
     set(prebuilt_dlls
-      ${_AX_ROOT}/${_AX_THIRDPARTY_NAME}/zlib/_x/lib/${PLATFORM_NAME}/${ARCH_ALIAS}/zlib1.dll
+      ${_AX_ROOT}/${_AX_THIRDPARTY_NAME}/zlib/_x/lib/${PLATFORM_NAME}/${ARCH_ALIAS}/libz.dll
       ${_AX_ROOT}/${_AX_THIRDPARTY_NAME}/openssl/_x/lib/${PLATFORM_NAME}/${ARCH_ALIAS}/libssl-3${ssl_dll_suffix}.dll
       ${_AX_ROOT}/${_AX_THIRDPARTY_NAME}/openssl/_x/lib/${PLATFORM_NAME}/${ARCH_ALIAS}/libcrypto-3${ssl_dll_suffix}.dll
       ${_AX_ROOT}/${_AX_THIRDPARTY_NAME}/curl/_x/lib/${PLATFORM_NAME}/${ARCH_ALIAS}/libcurl.dll
       "${_winsdk_bin_dir}/d3dcompiler_47.dll"
     )
-
-    # GLES on ANGLE
-    if(AX_ENABLE_GL)
-      list(APPEND prebuilt_dlls
-        ${_AX_ROOT}/${_AX_THIRDPARTY_NAME}/angle/_x/lib/${PLATFORM_NAME}/${ARCH_ALIAS}/libGLESv2.dll
-        ${_AX_ROOT}/${_AX_THIRDPARTY_NAME}/angle/_x/lib/${PLATFORM_NAME}/${ARCH_ALIAS}/libEGL.dll
-      )
-    endif()
 
     if(AX_ENABLE_D3D12)
       list(APPEND prebuilt_dlls "${_winsdk_bin_dir}/dxcompiler.dll")

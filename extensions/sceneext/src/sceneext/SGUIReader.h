@@ -34,7 +34,7 @@ struct stExpCocoNode;
 
 #define kCCSVersion 1.0
 
-typedef void (ax::Object::*SEL_ParseEvent)(std::string_view, ax::Object*, const rapidjson::Value&);
+typedef void (ax::Object::*SEL_ParseEvent)(std::string_view, ax::Object*, const simdjson::dom::element&);
 #define parseselector(_SELECTOR) (SEL_ParseEvent)(&_SELECTOR)
 
 class SCNEXT_API GUIReader : public ax::Object
@@ -88,16 +88,18 @@ public:
 class SCNEXT_API WidgetPropertiesReader : public ax::Object
 {
 public:
-    virtual ax::ui::Widget* createWidget(const rapidjson::Value& dic, const char* fullPath, const char* fileName) = 0;
+    virtual ax::ui::Widget* createWidget(const simdjson::dom::element& dic,
+                                         const char* fullPath,
+                                         const char* fileName) = 0;
 
-    virtual ax::ui::Widget* widgetFromJsonDictionary(const rapidjson::Value& data)       = 0;
+    virtual ax::ui::Widget* widgetFromJsonDictionary(const simdjson::dom::element& data)       = 0;
     virtual void setPropsForAllWidgetFromJsonDictionary(WidgetReaderProtocol* reader,
                                                         ax::ui::Widget* widget,
-                                                        const rapidjson::Value& options) = 0;
+                                                        const simdjson::dom::element& options) = 0;
 
     virtual void setPropsForAllCustomWidgetFromJsonDictionary(std::string_view classType,
                                                               ax::ui::Widget* widget,
-                                                              const rapidjson::Value& customOptions) = 0;
+                                                              const simdjson::dom::element& customOptions) = 0;
 
     // add binary parsing
     virtual ax::ui::Widget* createWidgetFromBinary(CocoLoader* cocoLoader,
@@ -110,7 +112,7 @@ public:
                                                 stExpCocoNode* pCocoNode)                      = 0;
 
 protected:
-    void setAnchorPointForWidget(ax::ui::Widget* widget, const rapidjson::Value& options);
+    void setAnchorPointForWidget(ax::ui::Widget* widget, const simdjson::dom::element& options);
     std::string getWidgetReaderClassName(std::string_view classname);
     std::string getWidgetReaderClassName(ax::ui::Widget* widget);
 
@@ -129,11 +131,11 @@ public:
     WidgetPropertiesReader0250() {};
     virtual ~WidgetPropertiesReader0250() {};
 
-    virtual ax::ui::Widget* createWidget(const rapidjson::Value& dic,
+    virtual ax::ui::Widget* createWidget(const simdjson::dom::element& dic,
                                          const char* fullPath,
                                          const char* fileName) override;
 
-    ax::ui::Widget* widgetFromJsonDictionary(const rapidjson::Value& dic) override;
+    ax::ui::Widget* widgetFromJsonDictionary(const simdjson::dom::element& dic) override;
 
     // added for binary parsing
     virtual ax::ui::Widget* createWidgetFromBinary(CocoLoader* cocoLoader,
@@ -147,28 +149,30 @@ public:
                                                 CocoLoader* cocoLoader,
                                                 stExpCocoNode* pCocoNode) override;
 
-    virtual void setPropsForWidgetFromJsonDictionary(ax::ui::Widget* widget, const rapidjson::Value& options);
+    virtual void setPropsForWidgetFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options);
 
-    virtual void setColorPropsForWidgetFromJsonDictionary(ax::ui::Widget* widget, const rapidjson::Value& options);
-    virtual void setPropsForButtonFromJsonDictionary(ax::ui::Widget* widget, const rapidjson::Value& options);
-    virtual void setPropsForCheckBoxFromJsonDictionary(ax::ui::Widget* widget, const rapidjson::Value& options);
-    virtual void setPropsForImageViewFromJsonDictionary(ax::ui::Widget* widget, const rapidjson::Value& options);
-    virtual void setPropsForLabelFromJsonDictionary(ax::ui::Widget* widget, const rapidjson::Value& options);
-    virtual void setPropsForLabelAtlasFromJsonDictionary(ax::ui::Widget* widget, const rapidjson::Value& options);
-    virtual void setPropsForLabelBMFontFromJsonDictionary(ax::ui::Widget* widget, const rapidjson::Value& options);
-    virtual void setPropsForLoadingBarFromJsonDictionary(ax::ui::Widget* widget, const rapidjson::Value& options);
-    virtual void setPropsForSliderFromJsonDictionary(ax::ui::Widget* widget, const rapidjson::Value& options);
-    virtual void setPropsForTextFieldFromJsonDictionary(ax::ui::Widget* widget, const rapidjson::Value& options);
+    virtual void setColorPropsForWidgetFromJsonDictionary(ax::ui::Widget* widget,
+                                                          const simdjson::dom::element& options);
+    virtual void setPropsForButtonFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options);
+    virtual void setPropsForCheckBoxFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options);
+    virtual void setPropsForImageViewFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options);
+    virtual void setPropsForLabelFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options);
+    virtual void setPropsForLabelAtlasFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options);
+    virtual void setPropsForLabelBMFontFromJsonDictionary(ax::ui::Widget* widget,
+                                                          const simdjson::dom::element& options);
+    virtual void setPropsForLoadingBarFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options);
+    virtual void setPropsForSliderFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options);
+    virtual void setPropsForTextFieldFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options);
 
-    virtual void setPropsForLayoutFromJsonDictionary(ax::ui::Widget* widget, const rapidjson::Value& options);
-    virtual void setPropsForScrollViewFromJsonDictionary(ax::ui::Widget* widget, const rapidjson::Value& options);
+    virtual void setPropsForLayoutFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options);
+    virtual void setPropsForScrollViewFromJsonDictionary(ax::ui::Widget* widget, const simdjson::dom::element& options);
 
     virtual void setPropsForAllWidgetFromJsonDictionary(WidgetReaderProtocol* reader,
                                                         ax::ui::Widget* widget,
-                                                        const rapidjson::Value& options) override;
+                                                        const simdjson::dom::element& options) override;
     virtual void setPropsForAllCustomWidgetFromJsonDictionary(std::string_view classType,
                                                               ax::ui::Widget* widget,
-                                                              const rapidjson::Value& customOptions) override;
+                                                              const simdjson::dom::element& customOptions) override;
 };
 
 class SCNEXT_API WidgetPropertiesReader0300 : public WidgetPropertiesReader
@@ -178,7 +182,7 @@ public:
     WidgetPropertiesReader0300() {};
     virtual ~WidgetPropertiesReader0300() {};
 
-    virtual ax::ui::Widget* createWidget(const rapidjson::Value& dic,
+    virtual ax::ui::Widget* createWidget(const simdjson::dom::element& dic,
                                          const char* fullPath,
                                          const char* fileName) override;
 
@@ -199,15 +203,15 @@ public:
                                                       CocoLoader* cocoLoader,
                                                       stExpCocoNode* pCocoNode);
 
-    ax::ui::Widget* widgetFromJsonDictionary(const rapidjson::Value& dic) override;
+    ax::ui::Widget* widgetFromJsonDictionary(const simdjson::dom::element& dic) override;
 
     virtual void setPropsForAllWidgetFromJsonDictionary(WidgetReaderProtocol* reader,
                                                         ax::ui::Widget* widget,
-                                                        const rapidjson::Value& options) override;
+                                                        const simdjson::dom::element& options) override;
 
     virtual void setPropsForAllCustomWidgetFromJsonDictionary(std::string_view classType,
                                                               ax::ui::Widget* widget,
-                                                              const rapidjson::Value& customOptions) override;
+                                                              const simdjson::dom::element& customOptions) override;
 };
 
 }  // namespace ax::ext

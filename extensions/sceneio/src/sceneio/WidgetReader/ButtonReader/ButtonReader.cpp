@@ -191,7 +191,7 @@ void ButtonReader::setPropsFromBinary(ax::ui::Widget* widget, CocoLoader* cocoLo
     button->setTitleColor(Color32(cri, cgi, cbi, button->getTitleColor().a));
 }
 
-void ButtonReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson::Value& options)
+void ButtonReader::setPropsFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
 {
     WidgetReader::setPropsFromJsonDictionary(widget, options);
 
@@ -205,21 +205,21 @@ void ButtonReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson::V
     bool scale9Enable = DICTOOL->getBooleanValue_json(options, P_Scale9Enable);
     button->setScale9Enabled(scale9Enable);
 
-    const rapidjson::Value& normalDic = DICTOOL->getSubDictionary_json(options, P_NormalData);
-    int normalType                    = DICTOOL->getIntValue_json(normalDic, P_ResourceType);
-    std::string normalTexturePath     = this->getResourcePath(normalDic, P_Path, (Widget::TextureResType)normalType);
-    hackAssets[0]                     = normalTexturePath;
+    const simdjson::dom::element& normalDic = DICTOOL->getSubDictionary_json(options, P_NormalData);
+    int normalType                          = DICTOOL->getIntValue_json(normalDic, P_ResourceType);
+    std::string normalTexturePath = this->getResourcePath(normalDic, P_Path, (Widget::TextureResType)normalType);
+    hackAssets[0]                 = normalTexturePath;
     button->loadTextureNormal(normalTexturePath, (Widget::TextureResType)normalType);
 
-    const rapidjson::Value& pressedDic = DICTOOL->getSubDictionary_json(options, P_PressedData);
-    int pressedType                    = DICTOOL->getIntValue_json(pressedDic, P_ResourceType);
+    const simdjson::dom::element& pressedDic = DICTOOL->getSubDictionary_json(options, P_PressedData);
+    int pressedType                          = DICTOOL->getIntValue_json(pressedDic, P_ResourceType);
 
     std::string pressedTexturePath = this->getResourcePath(pressedDic, P_Path, (Widget::TextureResType)pressedType);
     hackAssets[1]                  = pressedTexturePath;
     button->loadTexturePressed(pressedTexturePath, (Widget::TextureResType)pressedType);
 
-    const rapidjson::Value& disabledDic = DICTOOL->getSubDictionary_json(options, P_DisabledData);
-    int disabledType                    = DICTOOL->getIntValue_json(disabledDic, P_ResourceType);
+    const simdjson::dom::element& disabledDic = DICTOOL->getSubDictionary_json(options, P_DisabledData);
+    int disabledType                          = DICTOOL->getIntValue_json(disabledDic, P_ResourceType);
 
     std::string disabledTexturePath = this->getResourcePath(disabledDic, P_Path, (Widget::TextureResType)disabledType);
     hackAssets[2]                   = disabledTexturePath;

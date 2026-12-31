@@ -44,11 +44,11 @@ jobs:
     needs: [source-check]
     runs-on: windows-latest
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
     - name: Build
       shell: pwsh
       run: |
-        .\tools\cmdline\axmol -p win32 -a x64 -xc '-DAX_ENABLE_VR=ON,-DAX_ENABLE_OPENXR=ON' -O3 -t cpp-tests
+        .\tools\cmdline\axmol -p win32 -a x64 -xc '-DAX_ENABLE_VR=ON,-DAX_ENABLE_OPENXR=ON' -O3 -t 'cpp-tests,fairygui-tests'
     - name: Check prebuilt workflow
       shell: pwsh
       run: |
@@ -60,11 +60,12 @@ jobs:
         name: windows_x64
         path: |
           build/bin/cpp-tests/**/*
+          build/bin/fairygui-tests/**/*
   win32-arm64:
     needs: [source-check]
     runs-on: windows-11-arm
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
     - name: Build
       shell: pwsh
       run: |
@@ -80,7 +81,7 @@ jobs:
     needs: [source-check]
     runs-on: windows-latest
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
     - name: Build
       shell: pwsh
@@ -89,7 +90,7 @@ jobs:
     needs: [source-check]
     runs-on: windows-latest
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
     - name: Build
       shell: pwsh
@@ -98,7 +99,7 @@ jobs:
     needs: [source-check]
     runs-on: windows-latest
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
     - name: Build
       shell: pwsh
       run: .\tools\cmdline\axmol -p win32 -a x64 -dll -O3 -t 'cpp-tests'
@@ -106,7 +107,7 @@ jobs:
     needs: [source-check]
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
     - name: Install dependencies
       run: |
@@ -123,7 +124,7 @@ jobs:
     needs: [source-check]
     runs-on: ubuntu-24.04-arm
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
     - name: Install dependencies
       run: |
@@ -140,7 +141,7 @@ jobs:
     needs: [source-check]
     runs-on: macos-15
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
     - uses: maxim-lobanov/setup-xcode@v1
       id: setup-xcode
       with:
@@ -152,7 +153,7 @@ jobs:
     needs: [source-check]
     runs-on: macos-15-intel
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
     - uses: maxim-lobanov/setup-xcode@v1
       id: setup-xcode
       with:
@@ -173,7 +174,7 @@ jobs:
     env:
       BUILD_ARCH: ${{ matrix.arch }}
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
     - name: Build
       shell: pwsh
@@ -186,6 +187,19 @@ jobs:
         path: |
           templates/**/*.apk
           tests/**/*.apk
+  android-lua:
+    needs: [source-check]
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Build
+      shell: pwsh
+      run: ./tools/cmdline/axmol -p android -a arm64 -t lua-tests
+    - uses: actions/upload-artifact@v6
+      with:
+        name: android_arm64_lua
+        path: tests/lua-tests/proj.android/**/*.apk
   ios-sim-x64:
     needs: [source-check]
     runs-on: macos-15
@@ -197,7 +211,7 @@ jobs:
     env:
       TARGET_OS: ${{ matrix.target_os }}
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
     - uses: maxim-lobanov/setup-xcode@v1
       id: setup-xcode
       with:
@@ -216,7 +230,7 @@ jobs:
     env:
       TARGET_OS: ${{ matrix.target_os }}
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
     - uses: maxim-lobanov/setup-xcode@v1
       id: setup-xcode
       with:
@@ -229,11 +243,19 @@ jobs:
     needs: [source-check]
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
-    - name: Build
+    - name: Build cpp-tests & fairygui-tests
       shell: pwsh
-      run: ./tools/cmdline/axmol -p wasm -O3 -xc '-DAX_ENABLE_EXT_EFFEKSEER=ON,-DAX_ENABLE_EXT_SVG=ON,-DAX_WASM_THREADS=8,-DAX_ENABLE_VR=ON' -j2 -t 'cpp-tests,fairygui-tests,lua-tests'
+      # -O3 keeps the demos fast; -DAX_WASM_ASSETS_LZ4 compresses the preloaded assets and
+      # -DAX_WASM_ASSETS_MAX_CHUNK_MB splits the .data package into chunks no larger than 20 MB
+      # to fit the 25 MiB per-file limit of Cloudflare Pages
+      run: ./tools/cmdline/axmol -p wasm -O3 -xc '-DAX_ENABLE_EXT_SVG=ON,-DAX_WASM_THREADS=8,-DAX_ENABLE_VR=ON,-DAX_WASM_ASSETS_LZ4=ON,-DAX_WASM_ASSETS_MAX_CHUNK_MB=20' -j2 -t 'cpp-tests,fairygui-tests'
+    - name: Build lua-tests
+      shell: pwsh
+      # lua-tests is the only target whose wasm exceeds the limit at -O3, build it with -O1
+      # (MinSizeRel -> -Oz) instead, the cpp-tests/fairygui-tests outputs of the previous step are kept
+      run: ./tools/cmdline/axmol -p wasm -O1 -xc '-DAX_ENABLE_EXT_SVG=ON,-DAX_WASM_THREADS=8,-DAX_ENABLE_VR=ON,-DAX_WASM_ASSETS_LZ4=ON,-DAX_WASM_ASSETS_MAX_CHUNK_MB=20' -j2 -t 'lua-tests'
     - uses: actions/upload-artifact@v6
       with:
         name: wasm
@@ -243,8 +265,8 @@ jobs:
     needs: [source-check]
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
     - name: Build
       shell: pwsh
-      run: ./tools/cmdline/axmol -p wasm64 -xc '-DAX_ENABLE_EXT_EFFEKSEER=ON,-DAX_WASM_THREADS=8' -j2 -t 'cpp-tests,fairygui-tests,lua-tests'
+      run: ./tools/cmdline/axmol -p wasm64 -xc '-DAX_WASM_THREADS=8' -j2 -t 'cpp-tests,fairygui-tests,lua-tests'

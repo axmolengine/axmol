@@ -42,7 +42,7 @@ void PageViewReader::setPropsFromBinary(ax::ui::Widget* widget, CocoLoader* coco
     LayoutReader::setPropsFromBinary(widget, cocoLoader, cocoNode);
 }
 
-void PageViewReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson::Value& options)
+void PageViewReader::setPropsFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
 {
     LayoutReader::setPropsFromJsonDictionary(widget, options);
 }

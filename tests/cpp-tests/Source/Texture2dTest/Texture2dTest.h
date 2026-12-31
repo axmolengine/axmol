@@ -478,6 +478,20 @@ public:
     virtual void onEnter() override;
 };
 
+class TextureSamplerBatch : public TextureDemo
+{
+public:
+    CREATE_FUNC(TextureSamplerBatch);
+    std::string title() const override { return "Texture sampler batching"; }
+    Type getTestType() const override { return Type::UNIT; }
+    std::string getExpectedOutput() const override { return "OK"; }
+    std::string getActualOutput() const override { return _result; }
+    void onEnter() override;
+
+private:
+    std::string _result;
+};
+
 class TextureGlClamp : public TextureDemo
 {
 public:

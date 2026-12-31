@@ -1070,9 +1070,8 @@ void GComponent::handleSizeChanged()
     if (((FUIContainer*)_displayObject)->isClippingEnabled())
         ((FUIContainer*)_displayObject)->setClippingRegion(Rect(_margin.left, _margin.top, _size.width - _margin.left - _margin.right, _size.height - _margin.top - _margin.bottom));
 
-    if (_hitArea)
+    if (auto* test = dynamic_cast<PixelHitTest*>(_hitArea))
     {
-        PixelHitTest* test = dynamic_cast<PixelHitTest*>(_hitArea);
         if (sourceSize.width != 0)
             test->scaleX = _size.width / sourceSize.width;
         if (sourceSize.height != 0)
@@ -1306,9 +1305,9 @@ void GComponent::constructFromResource(std::vector<GObject*>* objectPool, int po
         if (pi != nullptr && pi->pixelHitTestData != nullptr)
             setHitArea(new PixelHitTest(pi->pixelHitTestData, i1, i2));
     }
-    else if (i1 != 0 && i2 != -1)
+    else if (i1 != 0 && i2 >= 0 && i2 < numChildren())
     {
-        //setHitArea(new ChildHitArea(getChildAt(i2)));
+        setHitArea(new ChildHitArea(getChildAt(i2)));
     }
 
     buffer->seek(0, 5);

@@ -36,7 +36,7 @@ set(BUILD_ENGINE_BEGAN ON)
 
 add_subdirectory(${_AX_ROOT}/axmol ${ENGINE_BINARY_PATH}/axmol)
 
-# prevent tests project to build axmol engine again
+# prevent tests project to build Axmol again
 set(BUILD_ENGINE_DONE ON)
 
 if(AX_BUILD_TESTS)

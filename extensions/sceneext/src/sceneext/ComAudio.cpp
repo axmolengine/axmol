@@ -51,13 +51,13 @@ bool ComAudio::serialize(void* r)
     do
     {
         AX_BREAK_IF(r == nullptr);
-        SerData* serData          = (SerData*)(r);
-        const rapidjson::Value* v = serData->_rData;
-        stExpCocoNode* cocoNode   = serData->_cocoNode;
-        CocoLoader* cocoLoader    = serData->_cocoLoader;
-        const char* className     = nullptr;
-        const char* comName       = nullptr;
-        const char* file          = nullptr;
+        SerData* serData                = (SerData*)(r);
+        const simdjson::dom::element* v = serData->_rData;
+        stExpCocoNode* cocoNode         = serData->_cocoNode;
+        CocoLoader* cocoLoader          = serData->_cocoLoader;
+        const char* className           = nullptr;
+        const char* comName             = nullptr;
+        const char* file                = nullptr;
         std::string filePath;
         int resType = 0;
         bool loop   = false;
@@ -65,8 +65,8 @@ bool ComAudio::serialize(void* r)
         {
             className = DICTOOL->getStringValue_json(*v, "classname");
             AX_BREAK_IF(className == nullptr);
-            comName                          = DICTOOL->getStringValue_json(*v, "name");
-            const rapidjson::Value& fileData = DICTOOL->getSubDictionary_json(*v, "fileData");
+            comName                                = DICTOOL->getStringValue_json(*v, "name");
+            const simdjson::dom::element& fileData = DICTOOL->getSubDictionary_json(*v, "fileData");
             AX_BREAK_IF(!DICTOOL->checkObjectExist_json(fileData));
             file = DICTOOL->getStringValue_json(fileData, "path");
             AX_BREAK_IF(file == nullptr);

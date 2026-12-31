@@ -14,8 +14,8 @@ SPDX-License-Identifier: MIT
 #include "extensions/ExtensionMacros.h"
 #include <string>
 #include <string_view>
-// rapidjson
-#include "rapidjson/document.h"
+#include <variant>
+#include "axmol/tlx/hlookup.hpp"
 
 /**
  * @addtogroup extensions
@@ -223,7 +223,8 @@ protected:
     void lazyInit();
 
 protected:
-    rapidjson::Document _doc;
+    using EntryValue = std::variant<bool, int64_t, uint64_t, float, double, std::string>;
+    tlx::string_map<EntryValue> _values;
 
     static JSONDefault* _jsonDefault;
     std::string _filePath;

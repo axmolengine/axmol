@@ -14,6 +14,8 @@
 #include "../testResource.h"
 
 #include "axmol/tlx/format.hpp"
+#include "axmol/renderer/Shaders.h"
+#include "axmol/rhi/SamplerRegistry.h"
 
 using namespace ax;
 
@@ -95,6 +97,7 @@ Texture2DTests::Texture2DTests()
     ADD_TEST_CASE(TextureConvertRGBA8888);
     ADD_TEST_CASE(TextureConvertL8);
     ADD_TEST_CASE(TextureConvertLA8);
+    ADD_TEST_CASE(TextureSamplerBatch);
 };
 
 //------------------------------------------------------------------
@@ -1835,6 +1838,86 @@ std::string TextureGlRepeat::title() const
 TextureGlRepeat::~TextureGlRepeat()
 {
     Director::getInstance()->getTextureCache()->removeUnusedTextures();
+}
+
+void TextureSamplerBatch::onEnter()
+{
+    TextureDemo::onEnter();
+    const rhi::SamplerDesc clamp{};
+    auto wrap         = clamp;
+    wrap.sAddressMode = wrap.tAddressMode = rhi::SamplerAddressMode::REPEAT;
+    auto* texture                         = Director::getInstance()->getTextureCache()->addImage("Images/pattern1.png");
+    const auto size                       = getContentSize();
+    const Rect rect(0, 0, texture->getContentSize().width * 3, texture->getContentSize().height * 3);
+    auto makeSprite = [&](float x) {
+        auto sprite = Sprite::createWithTexture(texture, rect);
+        sprite->setScale(std::min(size.width * .42f / rect.size.width, size.height * .45f / rect.size.height));
+        sprite->setPosition(size.width * x, size.height * .5f);
+        addChild(sprite);
+        return sprite->getProgramState();
+    };
+    auto* left           = makeSprite(.25f);
+    auto* right          = makeSprite(.75f);
+    const auto programId = left->getProgram()->getProgramId();
+    _result              = "OK";
+    auto check           = [&](bool ok, const char* message) {
+        if (!ok && _result == "OK")
+            _result = message;
+    };
+    check(left->getProgram() == right->getProgram() && left->getBatchId() == programId, "builtin default ID");
+    right->setSampler(kSpriteSamplerName, wrap);
+    check(left->getBatchId() != right->getBatchId(), "wrap did not split batch");
+    right->setSampler(kSpriteSamplerName, clamp);
+    check(right->getBatchId() == programId, "clamp did not restore batch");
+
+    rhi::ProgramState hsv(axpm->getBuiltinProgram(rhi::ProgramType::HSV));
+    const auto loc = hsv.getUniformLocation("u_hsv");
+    hsv.updateBatchId();
+    const auto initial = hsv.getBatchId();
+    const Vec3 value{.5f, 1.f, 1.f};
+    hsv.setUniform(loc, &value, sizeof(value));
+    check(hsv.getBatchId() == initial, "uniform write refreshed ID");
+    hsv.updateBatchId();
+    check(hsv.getBatchId() != initial, "HSV uniform missing from ID");
+
+    auto* registry = rhi::SamplerRegistry::getInstance();
+    registry->registerSampler("myClampSampler", clamp);
+    registry->registerSampler("myWrapSampler", wrap);
+    auto* program =
+        axpm->loadProgram(positionTexture_vs, "custom/test_MultiCustomSampler_fs", VertexLayoutKind::Sprite);
+    if (program)
+    {
+        rhi::ProgramState a(program), b(program);
+        const auto disabled = a.getBatchId();
+        a.setSampler("myClampSampler", wrap);
+        a.setSampler("myWrapSampler", clamp);
+        check(!a.isBatchable() && a.getBatchId() == disabled, "sampler enabled custom batching");
+        a.updateBatchId();
+        b.updateBatchId();
+        const auto defaults = b.getBatchId();
+        b.setSampler("myWrapSampler", clamp);
+        b.setSampler("myClampSampler", wrap);
+        check(a.isBatchable() && a.getBatchId() != defaults && a.getBatchId() == b.getBatchId(), "setter order");
+        auto* copy = a.clone();
+        check(copy->isBatchable() && copy->getBatchId() == a.getBatchId(), "clone ID");
+        copy->setSampler("myClampSampler", clamp);
+        copy->setSampler("myWrapSampler", wrap);
+        check(copy->getBatchId() == defaults && a.getBatchId() == b.getBatchId(), "clone restore");
+        copy->release();
+    }
+    else
+        check(false, "missing multi-sampler program");
+
+    setSubtitleLabel(_result);
+    AXLOGI("TextureSamplerBatch: {}", _result);
+    auto label = Label::createWithTTF("Toggle right: Clamp / Repeat", "fonts/arial.ttf", 14);
+    auto item  = MenuItemLabel::create(label, [right, clamp, wrap, repeat = false](Object*) mutable {
+        repeat = !repeat;
+        right->setSampler(kSpriteSamplerName, repeat ? wrap : clamp);
+    });
+    auto menu  = Menu::create(item, nullptr);
+    menu->setPosition(size.width * .5f, size.height * .23f);
+    addChild(menu);
 }
 
 //------------------------------------------------------------------

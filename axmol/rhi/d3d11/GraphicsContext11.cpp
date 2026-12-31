@@ -15,6 +15,7 @@
 #include "axmol/rhi/d3d11/Texture11.h"
 #include "axmol/rhi/ComputePipeline.h"
 #include "axmol/rhi/GraphicsCore.h"
+#include "axmol/rhi/RHIUtils.h"
 #include "axmol/rhi/SamplerRegistry.h"
 #include <dxgi1_2.h>
 #include <dxgi1_3.h>
@@ -309,9 +310,7 @@ bool GraphicsContextImpl::updateSurface(SurfaceHandle /*surface*/, uint32_t widt
 
     // Since the window size can be zero when minimized, delay rebuilding until it returns to normal state
     if (width == 0 || height == 0)
-    {
         return true;
-    }
 
     if (width == _screenWidth && height == _screenHeight)
         return true;
@@ -882,22 +881,30 @@ void GraphicsContextImpl::prepareDrawing()
 void GraphicsContextImpl::endFrame()
 {
     HRESULT hr = _swapChain->Present(_syncInterval, _presentFlags);
-#ifdef NDEBUG
-    (void)hr;
-#else
-    if (FAILED(hr))
+    if (SUCCEEDED(hr))
     {
-        if (hr == DXGI_ERROR_DEVICE_REMOVED)
+        _lastPresentError = S_OK;
+        return;
+    }
+
+    if (hr == DXGI_ERROR_WAS_STILL_DRAWING)
+        return;
+
+    if (hr != _lastPresentError)
+    {
+        _lastPresentError = hr;
+        if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET)
         {
             auto device    = static_cast<GraphicsDeviceImpl*>(axdrv)->getDevice();
             HRESULT reason = device->GetDeviceRemovedReason();
-            AXLOGD("D3D11 Device remove reason: {}", reason);
+            AXLOGE("D3D11: SwapChain Present failed (hr=0x{:08X}), device removed reason=0x{:08X}",
+                   static_cast<uint32_t>(hr), static_cast<uint32_t>(reason));
         }
-        // else if (hr == DXGI_ERROR_WAS_STILL_DRAWING)
-        //{
-        // }
+        else
+        {
+            AXLOGE("D3D11: SwapChain Present failed: hr=0x{:08X}", static_cast<uint32_t>(hr));
+        }
     }
-#endif
 }
 
 void GraphicsContextImpl::submitCurrentFrameCommands(bool waitForCompletion)
@@ -928,16 +935,7 @@ void GraphicsContextImpl::readPixels(RenderTarget* rt, std::function<void(const 
 
     if (rt->isDefaultRenderTarget())
     {
-        D3D11_VIEWPORT vp;
-        UINT numViewports = 1;
-        _d3d11Context->RSGetViewports(&numViewports, &vp);
-        uint32_t width  = static_cast<uint32_t>(vp.Width);
-        uint32_t height = static_cast<uint32_t>(vp.Height);
-        uint32_t x      = static_cast<uint32_t>(vp.TopLeftX);
-        uint32_t y      = static_cast<uint32_t>(vp.TopLeftY);
-
-        // FIXME: After maximizing the window, the viewport not hold whole render target color attachment
-        readPixels(rt, x, y, width, height, pbd);
+        readPixels(rt, 0, 0, _screenWidth, _screenHeight, pbd);
     }
     else
     {
@@ -1003,13 +1001,21 @@ void GraphicsContextImpl::readPixels(RenderTarget* rt, UINT x, UINT y, UINT widt
     uint8_t* dst           = pbd._data.resize(bufferSize);
     uint8_t* src           = reinterpret_cast<uint8_t*>(mapped.pData);
 
-    for (uint32_t row = 0; row < height; ++row)
+    if (dst)
     {
-        memcpy(dst + row * bytesPerRow, src + row * mapped.RowPitch, bytesPerRow);
-    }
+        const bool isBGRA =
+            (desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM || desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB);
+        for (uint32_t row = 0; row < height; ++row)
+        {
+            if (isBGRA)
+                RHIUtils::convertBGRA8ToRGBA8(src + row * mapped.RowPitch, bytesPerRow, dst + row * bytesPerRow);
+            else
+                memcpy(dst + row * bytesPerRow, src + row * mapped.RowPitch, bytesPerRow);
+        }
 
-    pbd._width  = width;
-    pbd._height = height;
+        pbd._width  = width;
+        pbd._height = height;
+    }
 
     _d3d11Context->Unmap(stagingTex, 0);
     SafeRelease(stagingTex);

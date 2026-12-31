@@ -40,7 +40,7 @@ public:
 
     Object* createInstance();
 
-    void setCustomProps(std::string_view classType, ax::Object* widget, const rapidjson::Value& customOptions);
+    void setCustomProps(std::string_view classType, ax::Object* widget, const simdjson::dom::element& customOptions);
 
 private:
     std::string _className;

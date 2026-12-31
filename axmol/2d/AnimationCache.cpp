@@ -14,8 +14,6 @@ SPDX-License-Identifier: MIT
 #include "axmol/2d/SpriteFrameCache.h"
 #include "axmol/platform/FileUtils.h"
 
-using namespace std;
-
 namespace ax
 {
 

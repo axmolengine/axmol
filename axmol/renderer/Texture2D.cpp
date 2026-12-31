@@ -28,7 +28,7 @@ SPDX-License-Identifier: MIT
 #include "axmol/base/NinePatchImageParser.h"
 #include "axmol/rhi/GraphicsCore.h"
 #include "axmol/rhi/RHIUtils.h"
-#include "axmol/rhi/GraphicsCore.h"
+#include "axmol/rhi/SamplerRegistry.h"
 
 #if AX_ENABLE_CONTEXT_LOSS_RECOVERY
 #    include "axmol/renderer/TextureCache.h"
@@ -600,7 +600,7 @@ void Texture2D::setAliasTexParameters()
 
     rhi::SamplerDesc desc;
     chooseSamplerDesc(false, _rhiTexture->hasMipmaps(), desc);
-    _rhiTexture->updateSamplerDesc(desc);
+    setTexParameters(desc);
 }
 
 void Texture2D::setAntiAliasTexParameters()
@@ -613,7 +613,7 @@ void Texture2D::setAntiAliasTexParameters()
 
     rhi::SamplerDesc desc;
     chooseSamplerDesc(true, _rhiTexture->hasMipmaps(), desc);
-    _rhiTexture->updateSamplerDesc(desc);
+    setTexParameters(desc);
 }
 
 const char* Texture2D::getStringForFormat() const
@@ -691,6 +691,7 @@ void Texture2D::removeSpriteFrameCapInset(SpriteFrame* spriteFrame)
 void Texture2D::setTexParameters(const Texture2D::TexParams& desc)
 {
     _rhiTexture->updateSamplerDesc(desc);
+    _samplerId = rhi::SamplerRegistry::getInstance()->registerSampler(desc);
 }
 
 }  // namespace ax

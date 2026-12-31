@@ -7,15 +7,12 @@
  ****************************************************************************/
 #pragma once
 
-#include "rapidjson/document.h"
-#include "rapidjson/stringbuffer.h"
-#include "rapidjson/writer.h"
+#include "axmol/base/json.h"
 #include "axmol/base/Utils.h"
 
 namespace webview_common
 {
 using namespace ax;
-using namespace rapidjson;
 
 inline std::string htmlFromUri(std::string_view s)
 {
@@ -26,133 +23,49 @@ inline std::string htmlFromUri(std::string_view s)
     return "";
 }
 
-inline int jsonUnescape(const char* s, size_t n, char* out)
-{
-    int r = 0;
-    if (*s++ != '"')
-    {
-        return -1;
-    }
-    while (n > 2)
-    {
-        char c = *s;
-        if (c == '\\')
-        {
-            s++;
-            n--;
-            switch (*s)
-            {
-            case 'b':
-                c = '\b';
-                break;
-            case 'f':
-                c = '\f';
-                break;
-            case 'n':
-                c = '\n';
-                break;
-            case 'r':
-                c = '\r';
-                break;
-            case 't':
-                c = '\t';
-                break;
-            case '\\':
-                c = '\\';
-                break;
-            case '/':
-                c = '/';
-                break;
-            case '\"':
-                c = '\"';
-                break;
-            default:  // TODO: support unicode decoding
-                return -1;
-            }
-        }
-        if (out != NULL)
-        {
-            *out++ = c;
-        }
-        s++;
-        n--;
-        r++;
-    }
-    if (*s != '"')
-    {
-        return -1;
-    }
-    if (out != NULL)
-    {
-        *out = '\0';
-    }
-    return r;
-}
-
 // These are the results that must be returned by this method
 // assert(jsonParse(R"({"foo":"bar"})", "foo", -1) == "bar");
 // assert(jsonParse(R"({"foo":""})", "foo", -1) == "");
 // assert(jsonParse(R"(["foo", "bar", "baz"])", "", 0) == "foo");
 // assert(jsonParse(R"(["foo", "bar", "baz"])", "", 2) == "baz");
-// The following is a special case, where the exact json string is not returned due
-// to how rapidjson re-creates the nested object, original: "{"bar": 1}", parsed result: "{"bar":1}"
 // assert(jsonParse(R"({"foo": {"bar": 1}})", "foo", -1) == R"({"bar":1})");
 inline std::string jsonParse(std::string_view s, std::string_view key, const int index)
 {
-    const char* value = nullptr;
-    size_t value_sz{};
-    StringBuffer sb;
-    Writer<StringBuffer> writer(sb);
-    Document d;
-    d.Parse(s.data());
+    simdjson::dom::parser parser;
+    simdjson::padded_string padded(s.data(), s.size());
+    simdjson::dom::element doc;
+    if (parser.parse(padded).get(doc) != simdjson::SUCCESS)
+        return "";
+
+    auto elementToString = [](simdjson::dom::element elem) -> std::string {
+        std::string_view sv;
+        if (elem.get_string().get(sv) == simdjson::SUCCESS)
+            return std::string(sv);
+        return simdjson::minify(elem);
+    };
+
     if (key.empty() && index > -1)
     {
-        if (d.IsArray())
+        simdjson::dom::array arr;
+        if (doc.get_array().get(arr) == simdjson::SUCCESS)
         {
-            auto&& jsonArray = d.GetArray();
-            if (SizeType(index) < jsonArray.Size())
-            {
-                auto&& arrayValue = jsonArray[SizeType(index)];
-                value             = arrayValue.GetString();
-                value_sz          = arrayValue.GetStringLength();
-            }
+            const auto idx = static_cast<size_t>(index);
+            simdjson::dom::element elem;
+            if (idx < arr.size() && arr.at(idx).get(elem) == simdjson::SUCCESS)
+                return elementToString(elem);
         }
     }
-    else
+    else if (!key.empty())
     {
-        auto&& fieldItr = d.FindMember(key.data());
-        if (fieldItr != d.MemberEnd())
+        simdjson::dom::object obj;
+        if (doc.get_object().get(obj) == simdjson::SUCCESS)
         {
-            auto&& jsonValue = fieldItr->value;
-            if (jsonValue.IsString())
-            {
-                value    = jsonValue.GetString();
-                value_sz = jsonValue.GetStringLength();
-            }
-            else
-            {
-                jsonValue.Accept(writer);
-                value    = sb.GetString();
-                value_sz = sb.GetLength();
-            }
+            simdjson::dom::element elem;
+            if (obj.at_key(key).get(elem) == simdjson::SUCCESS)
+                return elementToString(elem);
         }
     }
 
-    if (value != nullptr)
-    {
-        if (value[0] != '"')
-        {
-            return std::string(value, value_sz);
-        }
-
-        const auto n = jsonUnescape(value, value_sz, nullptr);
-        if (n > 0)
-        {
-            const auto decoded = std::unique_ptr<char[]>(new char[n + 1]);
-            jsonUnescape(value, value_sz, decoded.get());
-            return std::string(decoded.get(), n);
-        }
-    }
     return "";
 }
 

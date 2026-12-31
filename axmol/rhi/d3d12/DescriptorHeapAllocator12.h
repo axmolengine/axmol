@@ -75,9 +75,6 @@ public:
 
     void setAllowGrow(bool bval) { _allowGrow = bval; }
 
-    // Recreate a new larger block (auto-called when full)
-    void grow();
-
     // Utility
     UINT descriptorSize() const { return _descriptorSize; }
     D3D12_DESCRIPTOR_HEAP_TYPE type() const { return _type; }
@@ -92,6 +89,9 @@ public:
     Stats stats() const;
 
 private:
+    // Recreate a new larger block (auto-called when full)
+    void grow();
+
     bool _allowGrow{true};
     yasio::object_pool<DescriptorHandle> _handlePool;
     ID3D12Device* _device = nullptr;

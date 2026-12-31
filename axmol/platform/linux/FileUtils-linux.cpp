@@ -18,8 +18,6 @@ SPDX-License-Identifier: MIT
 #include <stdio.h>
 #include <errno.h>
 
-using namespace std;
-
 namespace ax
 {
 
@@ -104,7 +102,7 @@ bool FileUtilsLinux::init()
     return ret;
 }
 
-string FileUtilsLinux::getWritablePath() const
+std::string FileUtilsLinux::getWritablePath() const
 {
     return getNativeWritableAbsolutePath();
 }

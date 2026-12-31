@@ -128,7 +128,7 @@ void WidgetReader::destroyInstance()
     AX_SAFE_DELETE(instanceWidgetReader);
 }
 
-void WidgetReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson::Value& options)
+void WidgetReader::setPropsFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
 {
 
     bool ignoreSizeExsit = DICTOOL->checkObjectExist_json(options, P_IgnoreSize);
@@ -198,9 +198,9 @@ void WidgetReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson::V
     bool layout = DICTOOL->checkObjectExist_json(options, P_LayoutParameter);
     if (layout)
     {
-        const rapidjson::Value& layoutParameterDic = DICTOOL->getSubDictionary_json(options, P_LayoutParameter);
-        int paramType                              = DICTOOL->getIntValue_json(layoutParameterDic, P_Type);
-        LayoutParameter* parameter                 = nullptr;
+        const simdjson::dom::element& layoutParameterDic = DICTOOL->getSubDictionary_json(options, P_LayoutParameter);
+        int paramType                                    = DICTOOL->getIntValue_json(layoutParameterDic, P_Type);
+        LayoutParameter* parameter                       = nullptr;
         switch (paramType)
         {
         case 0:
@@ -239,7 +239,7 @@ void WidgetReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson::V
     }
 }
 
-void WidgetReader::setColorPropsFromJsonDictionary(Widget* widget, const rapidjson::Value& options)
+void WidgetReader::setColorPropsFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
 {
     bool op    = DICTOOL->checkObjectExist_json(options, P_Opacity);
     bool cr    = DICTOOL->checkObjectExist_json(options, P_ColorR);
@@ -289,7 +289,7 @@ void WidgetReader::endSetBasicProperties(Widget* widget)
     widget->setAnchorPoint(_originalAnchorPoint);
 }
 
-std::string WidgetReader::getResourcePath(const rapidjson::Value& dict,
+std::string WidgetReader::getResourcePath(const simdjson::dom::element& dict,
                                           std::string_view key,
                                           ax::ui::Widget::TextureResType texType)
 {
@@ -347,7 +347,7 @@ std::string WidgetReader::getResourcePath(CocoLoader* cocoLoader,
     return imageFileName_tp;
 }
 
-void WidgetReader::setAnchorPointForWidget(ax::ui::Widget* widget, const rapidjson::Value& options)
+void WidgetReader::setAnchorPointForWidget(ax::ui::Widget* widget, const simdjson::dom::element& options)
 {
     bool isAnchorPointXExists = DICTOOL->checkObjectExist_json(options, P_AnchorPointX);
     float anchorPointXInFile;

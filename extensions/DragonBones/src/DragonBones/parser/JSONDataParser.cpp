@@ -25,27 +25,31 @@ void JSONDataParser::_getCurvePoint(float x1,
     result.y = kA * y1 + kB * y2 + kC * y3 + kD * y4;
 }
 
-void JSONDataParser::_samplingEasingCurve(const rapidjson::Value& curve, std::vector<float>& samples)
+void JSONDataParser::_samplingEasingCurve(const simdjson::dom::element& curve, std::vector<float>& samples)
 {
-    int curveCount = curve.Size();
+    simdjson::dom::array curveArr;
+    if (curve.get_array().get(curveArr) != simdjson::SUCCESS)
+        return;
+
+    int curveCount = static_cast<int>(curveArr.size());
     int stepIndex  = -2;
     for (size_t i = 0, l = samples.size(); i < l; ++i)
     {
-        float t = (float)(i + 1) / (l + 1);                                              // float
-        while ((stepIndex + 6 < curveCount ? curve[stepIndex + 6].GetDouble() : 1) < t)  // stepIndex + 3 * 2
+        float t = (float)(i + 1) / (l + 1);  // float
+        while ((stepIndex + 6 < curveCount ? _getFloat(curveArr.at(stepIndex + 6).value_unsafe(), 1.0f) : 1.0f) < t)
         {
             stepIndex += 6;
         }
 
         const auto isInCurve = stepIndex >= 0 && stepIndex + 6 < curveCount;
-        const auto x1        = isInCurve ? curve[stepIndex].GetDouble() : 0.0f;
-        const auto y1        = isInCurve ? curve[stepIndex + 1].GetDouble() : 0.0f;
-        const auto x2        = curve[stepIndex + 2].GetDouble();
-        const auto y2        = curve[stepIndex + 3].GetDouble();
-        const auto x3        = curve[stepIndex + 4].GetDouble();
-        const auto y3        = curve[stepIndex + 5].GetDouble();
-        const auto x4        = isInCurve ? curve[stepIndex + 6].GetDouble() : 1.0f;
-        const auto y4        = isInCurve ? curve[stepIndex + 7].GetDouble() : 1.0f;
+        const auto x1        = isInCurve ? _getFloat(curveArr.at(stepIndex).value_unsafe()) : 0.0f;
+        const auto y1        = isInCurve ? _getFloat(curveArr.at(stepIndex + 1).value_unsafe()) : 0.0f;
+        const auto x2        = _getFloat(curveArr.at(stepIndex + 2).value_unsafe());
+        const auto y2        = _getFloat(curveArr.at(stepIndex + 3).value_unsafe());
+        const auto x3        = _getFloat(curveArr.at(stepIndex + 4).value_unsafe());
+        const auto y3        = _getFloat(curveArr.at(stepIndex + 5).value_unsafe());
+        const auto x4        = isInCurve ? _getFloat(curveArr.at(stepIndex + 6).value_unsafe(), 1.0f) : 1.0f;
+        const auto y4        = isInCurve ? _getFloat(curveArr.at(stepIndex + 7).value_unsafe(), 1.0f) : 1.0f;
 
         float lower  = 0.0f;
         float higher = 1.0f;
@@ -67,38 +71,39 @@ void JSONDataParser::_samplingEasingCurve(const rapidjson::Value& curve, std::ve
     }
 }
 
-void JSONDataParser::_parseActionDataInFrame(const rapidjson::Value& rawData,
+void JSONDataParser::_parseActionDataInFrame(const simdjson::dom::element& rawData,
                                              unsigned frameStart,
                                              BoneData* bone,
                                              SlotData* slot)
 {
-    if (rawData.HasMember(EVENT))
+    simdjson::dom::element elem;
+    if (rawData[EVENT].get(elem) == simdjson::SUCCESS)
     {
-        _mergeActionFrame(rawData[EVENT], frameStart, ActionType::Frame, bone, slot);
+        _mergeActionFrame(elem, frameStart, ActionType::Frame, bone, slot);
     }
 
-    if (rawData.HasMember(SOUND))
+    if (rawData[SOUND].get(elem) == simdjson::SUCCESS)
     {
-        _mergeActionFrame(rawData[SOUND], frameStart, ActionType::Sound, bone, slot);
+        _mergeActionFrame(elem, frameStart, ActionType::Sound, bone, slot);
     }
 
-    if (rawData.HasMember(ACTION))
+    if (rawData[ACTION].get(elem) == simdjson::SUCCESS)
     {
-        _mergeActionFrame(rawData[ACTION], frameStart, ActionType::Play, bone, slot);
+        _mergeActionFrame(elem, frameStart, ActionType::Play, bone, slot);
     }
 
-    if (rawData.HasMember(EVENTS))
+    if (rawData[EVENTS].get(elem) == simdjson::SUCCESS)
     {
-        _mergeActionFrame(rawData[EVENTS], frameStart, ActionType::Frame, bone, slot);
+        _mergeActionFrame(elem, frameStart, ActionType::Frame, bone, slot);
     }
 
-    if (rawData.HasMember(ACTIONS))
+    if (rawData[ACTIONS].get(elem) == simdjson::SUCCESS)
     {
-        _mergeActionFrame(rawData[ACTIONS], frameStart, ActionType::Play, bone, slot);
+        _mergeActionFrame(elem, frameStart, ActionType::Play, bone, slot);
     }
 }
 
-void JSONDataParser::_mergeActionFrame(const rapidjson::Value& rawData,
+void JSONDataParser::_mergeActionFrame(const simdjson::dom::element& rawData,
                                        unsigned frameStart,
                                        ActionType type,
                                        BoneData* bone,
@@ -158,16 +163,17 @@ unsigned JSONDataParser::_parseCacheActionFrame(ActionFrame& frame)
     return frameOffset;
 }
 
-ArmatureData* JSONDataParser::_parseArmature(const rapidjson::Value& rawData, float scale)
+ArmatureData* JSONDataParser::_parseArmature(const simdjson::dom::element& rawData, float scale)
 {
     const auto armature = BaseObject::borrowObject<ArmatureData>();
     armature->name      = _getString(rawData, NAME, "");
     armature->frameRate = _getNumber(rawData, FRAME_RATE, _data->frameRate);
     armature->scale     = scale;
 
-    if (rawData.HasMember(TYPE) && rawData[TYPE].IsString())
+    std::string_view typeSv;
+    if (rawData[TYPE].get_string().get(typeSv) == simdjson::SUCCESS)
     {
-        armature->type = _getArmatureType(rawData[TYPE].GetString());
+        armature->type = _getArmatureType(std::string{typeSv});
     }
     else
     {
@@ -181,11 +187,11 @@ ArmatureData* JSONDataParser::_parseArmature(const rapidjson::Value& rawData, fl
 
     _armature = armature;
 
-    if (rawData.HasMember(CANVAS))
+    simdjson::dom::element rawCanvas;
+    if (rawData[CANVAS].get(rawCanvas) == simdjson::SUCCESS)
     {
-        const auto& rawCanvas = rawData[CANVAS];
         const auto canvas     = BaseObject::borrowObject<CanvasData>();
-        canvas->hasBackground = rawCanvas.HasMember(COLOR);
+        canvas->hasBackground = _hasMember(rawCanvas, COLOR);
         canvas->color         = _getNumber(rawCanvas, COLOR, 0);
         canvas->aabb.x        = _getNumber(rawCanvas, X, 0.0f) * armature->scale;
         canvas->aabb.y        = _getNumber(rawCanvas, Y, 0.0f) * armature->scale;
@@ -195,21 +201,20 @@ ArmatureData* JSONDataParser::_parseArmature(const rapidjson::Value& rawData, fl
         armature->canvas = canvas;
     }
 
-    if (rawData.HasMember(AABB))
+    simdjson::dom::element rawAABB;
+    if (rawData[AABB].get(rawAABB) == simdjson::SUCCESS)
     {
-        const auto& rawAABB   = rawData[AABB];
         armature->aabb.x      = _getNumber(rawAABB, X, 0.0f) * armature->scale;
         armature->aabb.y      = _getNumber(rawAABB, Y, 0.0f) * armature->scale;
         armature->aabb.width  = _getNumber(rawAABB, WIDTH, 0.0f) * armature->scale;
         armature->aabb.height = _getNumber(rawAABB, HEIGHT, 0.0f) * armature->scale;
     }
 
-    if (rawData.HasMember(BONE))
+    simdjson::dom::array rawBones;
+    if (rawData[BONE].get_array().get(rawBones) == simdjson::SUCCESS)
     {
-        const auto& rawBones = rawData[BONE];
-        for (size_t i = 0, l = rawBones.Size(); i < l; ++i)
+        for (const auto rawBone : rawBones)
         {
-            const auto& rawBone    = rawBones[i];
             const auto& parentName = _getString(rawBone, PARENT, "");
             const auto bone        = _parseBone(rawBone);
 
@@ -243,12 +248,12 @@ ArmatureData* JSONDataParser::_parseArmature(const rapidjson::Value& rawData, fl
         }
     }
 
-    if (rawData.HasMember(IK))
+    simdjson::dom::array rawIKS;
+    if (rawData[IK].get_array().get(rawIKS) == simdjson::SUCCESS)
     {
-        const auto& rawIKS = rawData[IK];
-        for (size_t i = 0, l = rawIKS.Size(); i < l; ++i)
+        for (const auto rawIK : rawIKS)
         {
-            const auto constraint = _parseIKConstraint(rawIKS[i]);
+            const auto constraint = _parseIKConstraint(rawIK);
             if (constraint)
             {
                 armature->addConstraint(constraint);
@@ -258,35 +263,35 @@ ArmatureData* JSONDataParser::_parseArmature(const rapidjson::Value& rawData, fl
 
     armature->sortBones();
 
-    if (rawData.HasMember(SLOT))
+    simdjson::dom::array rawSlots;
+    if (rawData[SLOT].get_array().get(rawSlots) == simdjson::SUCCESS)
     {
-        int zOrder           = 0;
-        const auto& rawSlots = rawData[SLOT];
-        for (size_t i = 0, l = rawSlots.Size(); i < l; ++i)
+        int zOrder = 0;
+        for (const auto rawSlot : rawSlots)
         {
-            armature->addSlot(_parseSlot(rawSlots[i], zOrder++));
+            armature->addSlot(_parseSlot(rawSlot, zOrder++));
         }
     }
 
-    if (rawData.HasMember(SKIN))
+    simdjson::dom::array rawSkins;
+    if (rawData[SKIN].get_array().get(rawSkins) == simdjson::SUCCESS)
     {
-        const auto& rawSkins = rawData[SKIN];
-        for (size_t i = 0, l = rawSkins.Size(); i < l; ++i)
+        for (const auto rawSkin : rawSkins)
         {
-            armature->addSkin(_parseSkin(rawSkins[i]));
+            armature->addSkin(_parseSkin(rawSkin));
         }
     }
 
     for (size_t i = 0, l = _cacheRawMeshes.size(); i < l; ++i)  // Link mesh.
     {
-        const auto rawMeshData = _cacheRawMeshes[i];
-        const auto& shareName  = _getString(*rawMeshData, SHARE, "");
+        const auto& rawMeshData = _cacheRawMeshes[i];
+        const auto& shareName   = _getString(rawMeshData, SHARE, "");
         if (shareName.empty())
         {
             continue;
         }
 
-        auto skinName = _getString(*rawMeshData, SKIN, DEFAULT_NAME);
+        auto skinName = _getString(rawMeshData, SKIN, DEFAULT_NAME);
         if (skinName.empty())  //
         {
             skinName = DEFAULT_NAME;
@@ -302,18 +307,19 @@ ArmatureData* JSONDataParser::_parseArmature(const rapidjson::Value& rawData, fl
         mesh->vertices.shareFrom(shareMesh->vertices);
     }
 
-    if (rawData.HasMember(ANIMATION))
+    simdjson::dom::array rawAnimations;
+    if (rawData[ANIMATION].get_array().get(rawAnimations) == simdjson::SUCCESS)
     {
-        const auto& rawAnimations = rawData[ANIMATION];
-        for (size_t i = 0, l = rawAnimations.Size(); i < l; ++i)
+        for (const auto rawAnimation : rawAnimations)
         {
-            armature->addAnimation(_parseAnimation(rawAnimations[i]));
+            armature->addAnimation(_parseAnimation(rawAnimation));
         }
     }
 
-    if (rawData.HasMember(DEFAULT_ACTIONS))
+    simdjson::dom::element rawDefaultActions;
+    if (rawData[DEFAULT_ACTIONS].get(rawDefaultActions) == simdjson::SUCCESS)
     {
-        const auto& actions = _parseActionData(rawData[DEFAULT_ACTIONS], ActionType::Play, nullptr, nullptr);
+        const auto& actions = _parseActionData(rawDefaultActions, ActionType::Play, nullptr, nullptr);
         for (const auto action : actions)
         {
             armature->addAction(action, true);
@@ -329,9 +335,10 @@ ArmatureData* JSONDataParser::_parseArmature(const rapidjson::Value& rawData, fl
         }
     }
 
-    if (rawData.HasMember(ACTIONS))
+    simdjson::dom::element rawActions;
+    if (rawData[ACTIONS].get(rawActions) == simdjson::SUCCESS)
     {
-        const auto& actions = _parseActionData(rawData[ACTIONS], ActionType::Play, nullptr, nullptr);
+        const auto& actions = _parseActionData(rawActions, ActionType::Play, nullptr, nullptr);
 
         for (const auto action : actions)
         {
@@ -353,7 +360,7 @@ ArmatureData* JSONDataParser::_parseArmature(const rapidjson::Value& rawData, fl
     return armature;
 }
 
-BoneData* JSONDataParser::_parseBone(const rapidjson::Value& rawData)
+BoneData* JSONDataParser::_parseBone(const simdjson::dom::element& rawData)
 {
     const auto bone          = BaseObject::borrowObject<BoneData>();
     bone->inheritTranslation = _getBoolean(rawData, INHERIT_TRANSLATION, true);
@@ -363,15 +370,16 @@ BoneData* JSONDataParser::_parseBone(const rapidjson::Value& rawData)
     bone->length             = _getNumber(rawData, LENGTH, 0.0f) * _armature->scale;
     bone->name               = _getString(rawData, NAME, "");
 
-    if (rawData.HasMember(TRANSFORM))
+    simdjson::dom::element rawTransform;
+    if (rawData[TRANSFORM].get(rawTransform) == simdjson::SUCCESS)
     {
-        _parseTransform(rawData[TRANSFORM], bone->transform, _armature->scale);
+        _parseTransform(rawTransform, bone->transform, _armature->scale);
     }
 
     return bone;
 }
 
-ConstraintData* JSONDataParser::_parseIKConstraint(const rapidjson::Value& rawData)
+ConstraintData* JSONDataParser::_parseIKConstraint(const simdjson::dom::element& rawData)
 {
     const auto bone = _armature->getBone(_getString(rawData, BONE, ""));
     if (bone == nullptr)
@@ -408,7 +416,7 @@ ConstraintData* JSONDataParser::_parseIKConstraint(const rapidjson::Value& rawDa
     return constraint;
 }
 
-SlotData* JSONDataParser::_parseSlot(const rapidjson::Value& rawData, int zOrder)
+SlotData* JSONDataParser::_parseSlot(const simdjson::dom::element& rawData, int zOrder)
 {
     const auto slot    = BaseObject::borrowObject<SlotData>();
     slot->displayIndex = _getNumber(rawData, DISPLAY_INDEX, (int)0);
@@ -416,34 +424,37 @@ SlotData* JSONDataParser::_parseSlot(const rapidjson::Value& rawData, int zOrder
     slot->name         = _getString(rawData, NAME, "");
     slot->parent       = _armature->getBone(_getString(rawData, PARENT, ""));
 
-    if (rawData.HasMember(BLEND_MODE) && rawData[BLEND_MODE].IsString())
+    std::string_view blendSv;
+    if (rawData[BLEND_MODE].get_string().get(blendSv) == simdjson::SUCCESS)
     {
-        slot->blendMode = _getBlendMode(rawData[BLEND_MODE].GetString());
+        slot->blendMode = _getBlendMode(std::string{blendSv});
     }
     else
     {
         slot->blendMode = (BlendMode)_getNumber(rawData, BLEND_MODE, (int)BlendMode::Normal);
     }
 
-    if (rawData.HasMember(COLOR))
+    simdjson::dom::element rawColor;
+    if (rawData[COLOR].get(rawColor) == simdjson::SUCCESS)
     {
         slot->color = SlotData::createColor();
-        _parseColorTransform(rawData[COLOR], *slot->color);
+        _parseColorTransform(rawColor, *slot->color);
     }
     else
     {
         slot->color = &SlotData::DEFAULT_COLOR;
     }
 
-    if (rawData.HasMember(ACTIONS))
+    simdjson::dom::element rawActions;
+    if (rawData[ACTIONS].get(rawActions) == simdjson::SUCCESS)
     {
-        _slotChildActions[slot->name] = _parseActionData(rawData[ACTIONS], ActionType::Play, nullptr, nullptr);
+        _slotChildActions[slot->name] = _parseActionData(rawActions, ActionType::Play, nullptr, nullptr);
     }
 
     return slot;
 }
 
-SkinData* JSONDataParser::_parseSkin(const rapidjson::Value& rawData)
+SkinData* JSONDataParser::_parseSkin(const simdjson::dom::element& rawData)
 {
     const auto skin = BaseObject::borrowObject<SkinData>();
     skin->name      = _getString(rawData, NAME, DEFAULT_NAME);
@@ -452,27 +463,25 @@ SkinData* JSONDataParser::_parseSkin(const rapidjson::Value& rawData)
         skin->name = DEFAULT_NAME;
     }
 
-    if (rawData.HasMember(SLOT))
+    simdjson::dom::array rawSlots;
+    if (rawData[SLOT].get_array().get(rawSlots) == simdjson::SUCCESS)
     {
-        const auto& rawSlots = rawData[SLOT];
-        _skin                = skin;
+        _skin = skin;
 
-        for (size_t i = 0, l = rawSlots.Size(); i < l; ++i)
+        for (const auto rawSlot : rawSlots)
         {
-            const auto& rawSlot  = rawSlots[i];
             const auto& slotName = _getString(rawSlot, NAME, "");
             const auto slot      = _armature->getSlot(slotName);
             if (slot != nullptr)
             {
                 _slot = slot;
 
-                if (rawSlot.HasMember(DISPLAY))
+                simdjson::dom::array rawDisplays;
+                if (rawSlot[DISPLAY].get_array().get(rawDisplays) == simdjson::SUCCESS)
                 {
-                    const auto& rawDisplays = rawSlot[DISPLAY];
-                    for (size_t j = 0, lJ = rawDisplays.Size(); j < lJ; ++j)
+                    for (const auto rawDisplay : rawDisplays)
                     {
-                        const auto& rawDisplay = rawDisplays[j];
-                        if (!rawDisplay.IsNull())
+                        if (!rawDisplay.is_null())
                         {
                             skin->addDisplay(slotName, _parseDisplay(rawDisplay));
                         }
@@ -493,16 +502,17 @@ SkinData* JSONDataParser::_parseSkin(const rapidjson::Value& rawData)
     return skin;
 }
 
-DisplayData* JSONDataParser::_parseDisplay(const rapidjson::Value& rawData)
+DisplayData* JSONDataParser::_parseDisplay(const simdjson::dom::element& rawData)
 {
     const auto& name     = _getString(rawData, NAME, "");
     const auto& path     = _getString(rawData, PATH, "");
     auto type            = DisplayType::Image;
     DisplayData* display = nullptr;
 
-    if (rawData.HasMember(TYPE) && rawData[TYPE].IsString())
+    std::string_view typeSv;
+    if (rawData[TYPE].get_string().get(typeSv) == simdjson::SUCCESS)
     {
-        type = _getDisplayType(rawData[TYPE].GetString());
+        type = _getDisplayType(std::string{typeSv});
     }
     else
     {
@@ -529,9 +539,10 @@ DisplayData* JSONDataParser::_parseDisplay(const rapidjson::Value& rawData)
         armatureDisplay->path             = !path.empty() ? path : name;
         armatureDisplay->inheritAnimation = true;
 
-        if (rawData.HasMember(ACTIONS))
+        simdjson::dom::element rawActions;
+        if (rawData[ACTIONS].get(rawActions) == simdjson::SUCCESS)
         {
-            const auto& actions = _parseActionData(rawData[ACTIONS], ActionType::Play, nullptr, nullptr);
+            const auto& actions = _parseActionData(rawActions, ActionType::Play, nullptr, nullptr);
 
             for (const auto action : actions)
             {
@@ -564,9 +575,9 @@ DisplayData* JSONDataParser::_parseDisplay(const rapidjson::Value& rawData)
         meshDisplay->path                   = !path.empty() ? path : name;
         meshDisplay->vertices.data          = _data;
 
-        if (rawData.HasMember(SHARE))
+        if (_hasMember(rawData, SHARE))
         {
-            _cacheRawMeshes.push_back(&rawData);
+            _cacheRawMeshes.push_back(rawData);
             _cacheMeshes.push_back(meshDisplay);
         }
         else
@@ -594,21 +605,22 @@ DisplayData* JSONDataParser::_parseDisplay(const rapidjson::Value& rawData)
     }
     }
 
-    if (display != nullptr && rawData.HasMember(TRANSFORM))
+    simdjson::dom::element rawTransform;
+    if (display != nullptr && rawData[TRANSFORM].get(rawTransform) == simdjson::SUCCESS)
     {
-        _parseTransform(rawData[TRANSFORM], display->transform, _armature->scale);
+        _parseTransform(rawTransform, display->transform, _armature->scale);
     }
 
     return display;
 }
 
-void JSONDataParser::_parsePivot(const rapidjson::Value& rawData, ImageDisplayData& display)
+void JSONDataParser::_parsePivot(const simdjson::dom::element& rawData, ImageDisplayData& display)
 {
-    if (rawData.HasMember(PIVOT))
+    simdjson::dom::element rawPivot;
+    if (rawData[PIVOT].get(rawPivot) == simdjson::SUCCESS)
     {
-        const auto& rawPivot = rawData[PIVOT];
-        display.pivot.x      = _getNumber(rawPivot, X, 0.0f);
-        display.pivot.y      = _getNumber(rawPivot, Y, 0.0f);
+        display.pivot.x = _getNumber(rawPivot, X, 0.0f);
+        display.pivot.y = _getNumber(rawPivot, Y, 0.0f);
     }
     else
     {
@@ -617,13 +629,19 @@ void JSONDataParser::_parsePivot(const rapidjson::Value& rawData, ImageDisplayDa
     }
 }
 
-void JSONDataParser::_parseMesh(const rapidjson::Value& rawData, MeshDisplayData& mesh)
+void JSONDataParser::_parseMesh(const simdjson::dom::element& rawData, MeshDisplayData& mesh)
 {
-    const auto& rawVertices  = rawData[VERTICES];
-    const auto& rawUVs       = rawData[UVS];
-    const auto& rawTriangles = rawData[TRIANGLES];
-    const auto vertexCount   = rawVertices.Size() / 2;
-    const auto triangleCount = rawTriangles.Size() / 3;
+    simdjson::dom::array rawVertices;
+    simdjson::dom::array rawUVs;
+    simdjson::dom::array rawTriangles;
+    if (rawData[VERTICES].get_array().get(rawVertices) != simdjson::SUCCESS ||
+        rawData[UVS].get_array().get(rawUVs) != simdjson::SUCCESS ||
+        rawData[TRIANGLES].get_array().get(rawTriangles) != simdjson::SUCCESS)
+    {
+        return;
+    }
+    const auto vertexCount   = rawVertices.size() / 2;
+    const auto triangleCount = rawTriangles.size() / 3;
     const auto vertexOffset  = _floatArray.size();
     const auto uvOffset      = vertexOffset + vertexCount * 2;
     const auto meshOffset    = _intArray.size();
@@ -636,26 +654,29 @@ void JSONDataParser::_parseMesh(const rapidjson::Value& rawData, MeshDisplayData
     _intArray[meshOffset + (unsigned)BinaryOffset::MeshFloatOffset]   = vertexOffset;
     for (size_t i = 0, l = triangleCount * 3; i < l; ++i)
     {
-        _intArray[meshOffset + (unsigned)BinaryOffset::MeshVertexIndices + i] = rawTriangles[i].GetUint();
+        _intArray[meshOffset + (unsigned)BinaryOffset::MeshVertexIndices + i] =
+            _getUint(rawTriangles.at(i).value_unsafe());
     }
 
     _floatArray.resize(_floatArray.size() + vertexCount * 2 + vertexCount * 2);
     for (size_t i = 0, l = vertexCount * 2; i < l; ++i)
     {
-        _floatArray[vertexOffset + i] = rawVertices[i].GetDouble();
-        _floatArray[uvOffset + i]     = rawUVs[i].GetDouble();
+        _floatArray[vertexOffset + i] = _getFloat(rawVertices.at(i).value_unsafe());
+        _floatArray[uvOffset + i]     = _getFloat(rawUVs.at(i).value_unsafe());
     }
 
-    if (rawData.HasMember(WEIGHTS))
+    simdjson::dom::array rawWeights;
+    if (rawData[WEIGHTS].get_array().get(rawWeights) == simdjson::SUCCESS)
     {
-        const auto& rawWeights   = rawData[WEIGHTS];
-        const auto& rawSlotPose  = rawData[SLOT_POSE];
-        const auto& rawBonePoses = rawData[BONE_POSE];
-        const auto& sortedBones  = _armature->sortedBones;
+        const auto rawSlotPoseElem  = rawData[SLOT_POSE].value_unsafe();
+        const auto rawBonePosesElem = rawData[BONE_POSE].value_unsafe();
+        const auto rawSlotPose      = rawSlotPoseElem.get_array().value_unsafe();
+        const auto rawBonePoses     = rawBonePosesElem.get_array().value_unsafe();
+        const auto& sortedBones     = _armature->sortedBones;
         std::vector<unsigned> weightBoneIndices;
-        const unsigned weightBoneCount = rawBonePoses.Size() / 7;
+        const unsigned weightBoneCount = rawBonePoses.size() / 7;
         const auto floatOffset         = _floatArray.size();
-        const auto weightCount         = (rawWeights.Size() - vertexCount) / 2;  // uint
+        const auto weightCount         = (rawWeights.size() - vertexCount) / 2;  // uint
         const auto weightOffset        = _intArray.size();
         const auto weight              = BaseObject::borrowObject<WeightData>();
 
@@ -667,7 +688,7 @@ void JSONDataParser::_parseMesh(const rapidjson::Value& rawData, MeshDisplayData
 
         for (size_t i = 0; i < weightBoneCount; ++i)
         {
-            const auto rawBoneIndex = rawBonePoses[i * 7].GetUint();
+            const auto rawBoneIndex = _getUint(rawBonePoses.at(i * 7).value_unsafe());
             const auto bone         = _rawBones[rawBoneIndex];
             weight->addBone(bone);
             weightBoneIndices[i]                                                    = rawBoneIndex;
@@ -676,19 +697,19 @@ void JSONDataParser::_parseMesh(const rapidjson::Value& rawData, MeshDisplayData
 
         _floatArray.resize(_floatArray.size() + weightCount * 3);
 
-        _helpMatrixA.a  = rawSlotPose[0].GetDouble();
-        _helpMatrixA.b  = rawSlotPose[1].GetDouble();
-        _helpMatrixA.c  = rawSlotPose[2].GetDouble();
-        _helpMatrixA.d  = rawSlotPose[3].GetDouble();
-        _helpMatrixA.tx = rawSlotPose[4].GetDouble();
-        _helpMatrixA.ty = rawSlotPose[5].GetDouble();
+        _helpMatrixA.a  = _getFloat(rawSlotPose.at(0).value_unsafe());
+        _helpMatrixA.b  = _getFloat(rawSlotPose.at(1).value_unsafe());
+        _helpMatrixA.c  = _getFloat(rawSlotPose.at(2).value_unsafe());
+        _helpMatrixA.d  = _getFloat(rawSlotPose.at(3).value_unsafe());
+        _helpMatrixA.tx = _getFloat(rawSlotPose.at(4).value_unsafe());
+        _helpMatrixA.ty = _getFloat(rawSlotPose.at(5).value_unsafe());
 
         for (size_t i = 0, iW = 0, iB = weightOffset + (unsigned)BinaryOffset::WeigthBoneIndices + weightBoneCount,
                     iV = floatOffset;
              i < vertexCount; ++i)
         {
             const auto iD              = i * 2;
-            const auto vertexBoneCount = rawWeights[iW++].GetUint();
+            const auto vertexBoneCount = _getUint(rawWeights.at(iW++).value_unsafe());
             _intArray[iB++]            = vertexBoneCount;
 
             auto x = _floatArray[vertexOffset + iD];
@@ -700,39 +721,40 @@ void JSONDataParser::_parseMesh(const rapidjson::Value& rawData, MeshDisplayData
 
             for (size_t j = 0; j < vertexBoneCount; ++j)
             {
-                const auto rawBoneIndex = rawWeights[iW++].GetUint();
+                const auto rawBoneIndex = _getUint(rawWeights.at(iW++).value_unsafe());
                 const auto boneIndex    = indexOf(weightBoneIndices, rawBoneIndex);
                 const auto matrixOffset = boneIndex * 7 + 1;
 
-                _helpMatrixB.a  = rawBonePoses[matrixOffset + 0].GetDouble();
-                _helpMatrixB.b  = rawBonePoses[matrixOffset + 1].GetDouble();
-                _helpMatrixB.c  = rawBonePoses[matrixOffset + 2].GetDouble();
-                _helpMatrixB.d  = rawBonePoses[matrixOffset + 3].GetDouble();
-                _helpMatrixB.tx = rawBonePoses[matrixOffset + 4].GetDouble();
-                _helpMatrixB.ty = rawBonePoses[matrixOffset + 5].GetDouble();
+                _helpMatrixB.a  = _getFloat(rawBonePoses.at(matrixOffset + 0).value_unsafe());
+                _helpMatrixB.b  = _getFloat(rawBonePoses.at(matrixOffset + 1).value_unsafe());
+                _helpMatrixB.c  = _getFloat(rawBonePoses.at(matrixOffset + 2).value_unsafe());
+                _helpMatrixB.d  = _getFloat(rawBonePoses.at(matrixOffset + 3).value_unsafe());
+                _helpMatrixB.tx = _getFloat(rawBonePoses.at(matrixOffset + 4).value_unsafe());
+                _helpMatrixB.ty = _getFloat(rawBonePoses.at(matrixOffset + 5).value_unsafe());
                 _helpMatrixB.invert();
                 _helpMatrixB.transformPoint(x, y, _helpPoint);
 
                 _intArray[iB++]   = boneIndex;
-                _floatArray[iV++] = rawWeights[iW++].GetDouble();
+                _floatArray[iV++] = _getFloat(rawWeights.at(iW++).value_unsafe());
                 _floatArray[iV++] = _helpPoint.x;
                 _floatArray[iV++] = _helpPoint.y;
             }
         }
 
         mesh.vertices.weight       = weight;
-        _weightSlotPose[meshName]  = &rawSlotPose;
-        _weightBonePoses[meshName] = &rawBonePoses;
+        _weightSlotPose[meshName]  = rawSlotPoseElem;
+        _weightBonePoses[meshName] = rawBonePosesElem;
     }
 }
 
-BoundingBoxData* JSONDataParser::_parseBoundingBox(const rapidjson::Value& rawData)
+BoundingBoxData* JSONDataParser::_parseBoundingBox(const simdjson::dom::element& rawData)
 {
     BoundingBoxData* boundingBox = nullptr;
     BoundingBoxType type         = BoundingBoxType::Rectangle;
-    if (rawData.HasMember(SUB_TYPE) && rawData[SUB_TYPE].IsString())
+    std::string_view subTypeSv;
+    if (rawData[SUB_TYPE].get_string().get(subTypeSv) == simdjson::SUCCESS)
     {
-        type = _getBoundingBoxType(rawData[SUB_TYPE].GetString());
+        type = _getBoundingBoxType(std::string{subTypeSv});
     }
     else
     {
@@ -767,21 +789,21 @@ BoundingBoxData* JSONDataParser::_parseBoundingBox(const rapidjson::Value& rawDa
     return boundingBox;
 }
 
-PolygonBoundingBoxData* JSONDataParser::_parsePolygonBoundingBox(const rapidjson::Value& rawData)
+PolygonBoundingBoxData* JSONDataParser::_parsePolygonBoundingBox(const simdjson::dom::element& rawData)
 {
     const auto polygonBoundingBox = BaseObject::borrowObject<PolygonBoundingBoxData>();
 
-    if (rawData.HasMember(VERTICES))
+    simdjson::dom::array rawVertices;
+    if (rawData[VERTICES].get_array().get(rawVertices) == simdjson::SUCCESS)
     {
-        const auto& rawVertices = rawData[VERTICES];
-        auto& vertices          = polygonBoundingBox->vertices;
+        auto& vertices = polygonBoundingBox->vertices;
 
-        polygonBoundingBox->vertices.resize(rawVertices.Size());
+        polygonBoundingBox->vertices.resize(rawVertices.size());
 
-        for (size_t i = 0, l = rawVertices.Size(); i < l; i += 2)
+        for (size_t i = 0, l = rawVertices.size(); i < l; i += 2)
         {
-            const auto x    = rawVertices[i].GetDouble();
-            const auto y    = rawVertices[i + 1].GetDouble();
+            const auto x    = _getFloat(rawVertices.at(i).value_unsafe());
+            const auto y    = _getFloat(rawVertices.at(i + 1).value_unsafe());
             vertices[i]     = x;
             vertices[i + 1] = y;
 
@@ -826,7 +848,7 @@ PolygonBoundingBoxData* JSONDataParser::_parsePolygonBoundingBox(const rapidjson
     return polygonBoundingBox;
 }
 
-AnimationData* JSONDataParser::_parseAnimation(const rapidjson::Value& rawData)
+AnimationData* JSONDataParser::_parseAnimation(const simdjson::dom::element& rawData)
 {
     const auto animation  = BaseObject::borrowObject<AnimationData>();
     animation->frameCount = std::max(_getNumber(rawData, DURATION, (unsigned)1), (unsigned)1);
@@ -847,53 +869,53 @@ AnimationData* JSONDataParser::_parseAnimation(const rapidjson::Value& rawData)
 
     _animation = animation;
 
-    if (rawData.HasMember(FRAME))
+    simdjson::dom::array rawFrames;
+    if (rawData[FRAME].get_array().get(rawFrames) == simdjson::SUCCESS)
     {
-        const auto& rawFrames    = rawData[FRAME];
-        const auto keyFrameCount = rawFrames.Size();
+        const auto keyFrameCount = rawFrames.size();
         if (keyFrameCount > 0)
         {
-            for (size_t i = 0, frameStart = 0; i < keyFrameCount; ++i)
+            unsigned frameStart = 0;
+            for (const auto rawFrame : rawFrames)
             {
-                const auto& rawFrame = rawFrames[i];
                 _parseActionDataInFrame(rawFrame, frameStart, nullptr, nullptr);
                 frameStart += _getNumber(rawFrame, DURATION, (unsigned)1);
             }
         }
     }
 
-    if (rawData.HasMember(Z_ORDER))
+    simdjson::dom::element zOrderElem;
+    if (rawData[Z_ORDER].get(zOrderElem) == simdjson::SUCCESS)
     {
         _animation->zOrderTimeline =
-            _parseTimeline(rawData[Z_ORDER], FRAME, TimelineType::ZOrder, false, false, 0,
+            _parseTimeline(zOrderElem, FRAME, TimelineType::ZOrder, false, false, 0,
                            std::bind(&JSONDataParser::_parseZOrderFrame, this, std::placeholders::_1,
                                      std::placeholders::_2, std::placeholders::_3));
     }
 
-    if (rawData.HasMember(BONE))
+    simdjson::dom::array rawBoneTimelines;
+    if (rawData[BONE].get_array().get(rawBoneTimelines) == simdjson::SUCCESS)
     {
-        const auto& rawTimelines = rawData[BONE];
-        for (size_t i = 0, l = rawTimelines.Size(); i < l; ++i)
+        for (const auto rawTimeline : rawBoneTimelines)
         {
-            _parseBoneTimeline(rawTimelines[i]);
+            _parseBoneTimeline(rawTimeline);
         }
     }
 
-    if (rawData.HasMember(SLOT))
+    simdjson::dom::array rawSlotTimelines;
+    if (rawData[SLOT].get_array().get(rawSlotTimelines) == simdjson::SUCCESS)
     {
-        const auto& rawTimelines = rawData[SLOT];
-        for (size_t i = 0, l = rawTimelines.Size(); i < l; ++i)
+        for (const auto rawTimeline : rawSlotTimelines)
         {
-            _parseSlotTimeline(rawTimelines[i]);
+            _parseSlotTimeline(rawTimeline);
         }
     }
 
-    if (rawData.HasMember(FFD))
+    simdjson::dom::array rawFFDTimelines;
+    if (rawData[FFD].get_array().get(rawFFDTimelines) == simdjson::SUCCESS)
     {
-        const auto& rawTimelines = rawData[FFD];
-        for (size_t i = 0, l = rawTimelines.Size(); i < l; ++i)
+        for (const auto rawTimeline : rawFFDTimelines)
         {
-            const auto& rawTimeline = rawTimelines[i];
             auto skinName           = _getString(rawTimeline, SKIN, DEFAULT_NAME);
             const auto& slotName    = _getString(rawTimeline, SLOT, "");
             const auto& displayName = _getString(rawTimeline, NAME, "");
@@ -924,12 +946,11 @@ AnimationData* JSONDataParser::_parseAnimation(const rapidjson::Value& rawData)
         }
     }
 
-    if (rawData.HasMember(IK))
+    simdjson::dom::array rawIKTimelines;
+    if (rawData[IK].get_array().get(rawIKTimelines) == simdjson::SUCCESS)
     {
-        const auto& rawTimelines = rawData[IK];
-        for (size_t i = 0, l = rawTimelines.Size(); i < l; ++i)
+        for (const auto rawTimeline : rawIKTimelines)
         {
-            const auto& rawTimeline    = rawTimelines[i];
             const auto& constraintName = _getString(rawTimeline, NAME, "");
             const auto constraint      = _armature->getConstraint(constraintName);
             if (constraint == nullptr)
@@ -1013,22 +1034,22 @@ AnimationData* JSONDataParser::_parseAnimation(const rapidjson::Value& rawData)
 }
 
 TimelineData* JSONDataParser::_parseTimeline(
-    const rapidjson::Value& rawData,
+    const simdjson::dom::element& rawData,
     const char* framesKey,
     TimelineType type,
     bool addIntOffset,
     bool addFloatOffset,
     unsigned frameValueCount,
-    const std::function<unsigned(const rapidjson::Value& rawData, unsigned frameStart, unsigned frameCount)>&
+    const std::function<unsigned(const simdjson::dom::element& rawData, unsigned frameStart, unsigned frameCount)>&
         frameParser)
 {
-    if (!rawData.HasMember(framesKey))
+    simdjson::dom::array rawFrames;
+    if (rawData[framesKey].get_array().get(rawFrames) != simdjson::SUCCESS)
     {
         return nullptr;
     }
 
-    const auto& rawFrames    = rawData[framesKey];
-    const auto keyFrameCount = rawFrames.Size();
+    const auto keyFrameCount = rawFrames.size();
     if (keyFrameCount == 0)
     {
         return nullptr;
@@ -1064,7 +1085,7 @@ TimelineData* JSONDataParser::_parseTimeline(
     {
         timeline->frameIndicesOffset = -1;
         _timelineArray[timeline->offset + (unsigned)BinaryOffset::TimelineFrameOffset + 0] =
-            frameParser(rawFrames[0], 0, 0) - _animation->frameOffset;
+            frameParser(rawFrames.at(0).value_unsafe(), 0, 0) - _animation->frameOffset;
     }
     else
     {
@@ -1079,9 +1100,9 @@ TimelineData* JSONDataParser::_parseTimeline(
         {
             if (frameStart + frameCount <= i && iK < keyFrameCount)
             {
-                const auto& rawFrame = rawFrames[iK];
-                frameStart           = i;
-                frameCount           = _getNumber(rawFrame, DURATION, (unsigned)1);
+                const auto rawFrame = rawFrames.at(iK).value_unsafe();
+                frameStart          = i;
+                frameCount          = _getNumber(rawFrame, DURATION, (unsigned)1);
                 if (iK == keyFrameCount - 1)
                 {
                     frameCount = _animation->frameCount - frameStart;
@@ -1101,7 +1122,7 @@ TimelineData* JSONDataParser::_parseTimeline(
     return timeline;
 }
 
-void JSONDataParser::_parseBoneTimeline(const rapidjson::Value& rawData)
+void JSONDataParser::_parseBoneTimeline(const simdjson::dom::element& rawData)
 {
     const auto bone = _armature->getBone(_getString(rawData, NAME, ""));
     if (bone == nullptr)
@@ -1112,7 +1133,7 @@ void JSONDataParser::_parseBoneTimeline(const rapidjson::Value& rawData)
     _bone = bone;
     _slot = _armature->getSlot(_bone->name);
 
-    if (rawData.HasMember(TRANSLATE_FRAME))
+    if (_hasMember(rawData, TRANSLATE_FRAME))
     {
         const auto timeline =
             _parseTimeline(rawData, TRANSLATE_FRAME, TimelineType::BoneTranslate, false, true, 2,
@@ -1124,7 +1145,7 @@ void JSONDataParser::_parseBoneTimeline(const rapidjson::Value& rawData)
         }
     }
 
-    if (rawData.HasMember(ROTATE_FRAME))
+    if (_hasMember(rawData, ROTATE_FRAME))
     {
         const auto timeline =
             _parseTimeline(rawData, ROTATE_FRAME, TimelineType::BoneRotate, false, true, 2,
@@ -1136,7 +1157,7 @@ void JSONDataParser::_parseBoneTimeline(const rapidjson::Value& rawData)
         }
     }
 
-    if (rawData.HasMember(SCALE_FRAME))
+    if (_hasMember(rawData, SCALE_FRAME))
     {
         const auto timeline =
             _parseTimeline(rawData, SCALE_FRAME, TimelineType::BoneScale, false, true, 2,
@@ -1148,7 +1169,7 @@ void JSONDataParser::_parseBoneTimeline(const rapidjson::Value& rawData)
         }
     }
 
-    if (rawData.HasMember(FRAME))
+    if (_hasMember(rawData, FRAME))
     {
         const auto timeline = _parseTimeline(rawData, FRAME, TimelineType::BoneAll, false, true, 6,
                                              std::bind(&JSONDataParser::_parseBoneAllFrame, this, std::placeholders::_1,
@@ -1163,7 +1184,7 @@ void JSONDataParser::_parseBoneTimeline(const rapidjson::Value& rawData)
     _slot = nullptr;
 }
 
-void JSONDataParser::_parseSlotTimeline(const rapidjson::Value& rawData)
+void JSONDataParser::_parseSlotTimeline(const simdjson::dom::element& rawData)
 {
     const auto slot = _armature->getSlot(_getString(rawData, NAME, ""));
     if (slot == nullptr)
@@ -1175,7 +1196,7 @@ void JSONDataParser::_parseSlotTimeline(const rapidjson::Value& rawData)
     TimelineData* colorTimeline   = nullptr;
     _slot                         = slot;
 
-    if (rawData.HasMember(DISPLAY_FRAME))
+    if (_hasMember(rawData, DISPLAY_FRAME))
     {
         displayTimeline = _parseTimeline(rawData, DISPLAY_FRAME, TimelineType::SlotDisplay, false, false, 0,
                                          std::bind(&JSONDataParser::_parseSlotDisplayFrame, this, std::placeholders::_1,
@@ -1188,7 +1209,7 @@ void JSONDataParser::_parseSlotTimeline(const rapidjson::Value& rawData)
                                                    std::placeholders::_2, std::placeholders::_3));
     }
 
-    if (rawData.HasMember(COLOR_FRAME))
+    if (_hasMember(rawData, COLOR_FRAME))
     {
         colorTimeline = _parseTimeline(rawData, COLOR_FRAME, TimelineType::SlotColor, true, false, 1,
                                        std::bind(&JSONDataParser::_parseSlotColorFrame, this, std::placeholders::_1,
@@ -1214,7 +1235,7 @@ void JSONDataParser::_parseSlotTimeline(const rapidjson::Value& rawData)
     _slot = nullptr;
 }
 
-unsigned JSONDataParser::_parseFrame(const rapidjson::Value& rawData, unsigned frameStart, unsigned frameCount)
+unsigned JSONDataParser::_parseFrame(const simdjson::dom::element& rawData, unsigned frameStart, unsigned frameCount)
 {
     const auto frameOffset = _frameArray.size();
     _frameArray.resize(_frameArray.size() + 1);
@@ -1223,17 +1244,20 @@ unsigned JSONDataParser::_parseFrame(const rapidjson::Value& rawData, unsigned f
     return frameOffset;
 }
 
-unsigned JSONDataParser::_parseTweenFrame(const rapidjson::Value& rawData, unsigned frameStart, unsigned frameCount)
+unsigned JSONDataParser::_parseTweenFrame(const simdjson::dom::element& rawData,
+                                          unsigned frameStart,
+                                          unsigned frameCount)
 {
     const auto frameOffset = _parseFrame(rawData, frameStart, frameCount);
 
     if (frameCount > 0)
     {
-        if (rawData.HasMember(CURVE))
+        simdjson::dom::element rawCurve;
+        if (rawData[CURVE].get(rawCurve) == simdjson::SUCCESS)
         {
             const auto sampleCount = frameCount + 1;
             _helpArray.resize(sampleCount);
-            _samplingEasingCurve(rawData[CURVE], _helpArray);
+            _samplingEasingCurve(rawCurve, _helpArray);
             _frameArray.resize(_frameArray.size() + 1 + 1 + _helpArray.size());
             _frameArray[frameOffset + (unsigned)BinaryOffset::FrameTweenType] = (int)TweenType::Curve;
             _frameArray[frameOffset + (unsigned)BinaryOffset::FrameTweenEasingOrCurveSampleCount] = sampleCount;
@@ -1246,7 +1270,7 @@ unsigned JSONDataParser::_parseTweenFrame(const rapidjson::Value& rawData, unsig
         {
             const auto noTween = -2.0f;
             auto tweenEasing   = noTween;
-            if (rawData.HasMember(TWEEN_EASING))
+            if (_hasMember(rawData, TWEEN_EASING))
             {
                 tweenEasing = _getNumber(rawData, TWEEN_EASING, noTween);
             }
@@ -1309,19 +1333,21 @@ unsigned JSONDataParser::_parseActionFrame(const ActionFrame& frame, unsigned fr
     return frameOffset;
 }
 
-unsigned JSONDataParser::_parseZOrderFrame(const rapidjson::Value& rawData, unsigned frameStart, unsigned frameCount)
+unsigned JSONDataParser::_parseZOrderFrame(const simdjson::dom::element& rawData,
+                                           unsigned frameStart,
+                                           unsigned frameCount)
 {
     const auto frameOffset = _parseFrame(rawData, frameStart, frameCount);
 
-    if (rawData.HasMember(Z_ORDER))
+    simdjson::dom::array rawZOrder;
+    if (rawData[Z_ORDER].get_array().get(rawZOrder) == simdjson::SUCCESS)
     {
-        const auto& rawZOrder = rawData[Z_ORDER];
-        if (!rawZOrder.Empty())
+        if (rawZOrder.size() > 0)
         {
             const auto slotCount = _armature->sortedSlots.size();
             std::vector<int> unchanged;
             std::vector<int> zOrders;
-            unchanged.resize(slotCount - rawZOrder.Size() / 2);
+            unchanged.resize(slotCount - rawZOrder.size() / 2);
             zOrders.resize(slotCount);
 
             for (size_t i = 0; i < unchanged.size(); ++i)
@@ -1336,10 +1362,10 @@ unsigned JSONDataParser::_parseZOrderFrame(const rapidjson::Value& rawData, unsi
 
             unsigned originalIndex  = 0;
             unsigned unchangedIndex = 0;
-            for (size_t i = 0, l = rawZOrder.Size(); i < l; i += 2)
+            for (size_t i = 0, l = rawZOrder.size(); i < l; i += 2)
             {
-                const auto slotIndex    = rawZOrder[i].GetInt();
-                const auto zOrderOffset = rawZOrder[i + 1].GetInt();
+                const auto slotIndex    = _getInt(rawZOrder.at(i).value_unsafe());
+                const auto zOrderOffset = _getInt(rawZOrder.at(i + 1).value_unsafe());
                 while (originalIndex != (unsigned)slotIndex)
                 {
                     unchanged[unchangedIndex++] = originalIndex++;
@@ -1380,12 +1406,15 @@ unsigned JSONDataParser::_parseZOrderFrame(const rapidjson::Value& rawData, unsi
     return frameOffset;
 }
 
-unsigned JSONDataParser::_parseBoneAllFrame(const rapidjson::Value& rawData, unsigned frameStart, unsigned frameCount)
+unsigned JSONDataParser::_parseBoneAllFrame(const simdjson::dom::element& rawData,
+                                            unsigned frameStart,
+                                            unsigned frameCount)
 {
     _helpTransform.identity();
-    if (rawData.HasMember(TRANSFORM))
+    simdjson::dom::element rawTransform;
+    if (rawData[TRANSFORM].get(rawTransform) == simdjson::SUCCESS)
     {
-        _parseTransform(rawData[TRANSFORM], _helpTransform, 1.0f);
+        _parseTransform(rawTransform, _helpTransform, 1.0f);
     }
 
     // Modify rotation.
@@ -1424,7 +1453,7 @@ unsigned JSONDataParser::_parseBoneAllFrame(const rapidjson::Value& rawData, uns
     return frameOffset;
 }
 
-unsigned JSONDataParser::_parseBoneTranslateFrame(const rapidjson::Value& rawData,
+unsigned JSONDataParser::_parseBoneTranslateFrame(const simdjson::dom::element& rawData,
                                                   unsigned frameStart,
                                                   unsigned frameCount)
 {
@@ -1437,7 +1466,7 @@ unsigned JSONDataParser::_parseBoneTranslateFrame(const rapidjson::Value& rawDat
     return frameOffset;
 }
 
-unsigned JSONDataParser::_parseBoneRotateFrame(const rapidjson::Value& rawData,
+unsigned JSONDataParser::_parseBoneRotateFrame(const simdjson::dom::element& rawData,
                                                unsigned frameStart,
                                                unsigned frameCount)
 {
@@ -1472,7 +1501,9 @@ unsigned JSONDataParser::_parseBoneRotateFrame(const rapidjson::Value& rawData,
     return frameOffset;
 }
 
-unsigned JSONDataParser::_parseBoneScaleFrame(const rapidjson::Value& rawData, unsigned frameStart, unsigned frameCount)
+unsigned JSONDataParser::_parseBoneScaleFrame(const simdjson::dom::element& rawData,
+                                              unsigned frameStart,
+                                              unsigned frameCount)
 {
     const auto frameOffset = _parseTweenFrame(rawData, frameStart, frameCount);
 
@@ -1484,7 +1515,7 @@ unsigned JSONDataParser::_parseBoneScaleFrame(const rapidjson::Value& rawData, u
     return frameOffset;
 }
 
-unsigned JSONDataParser::_parseSlotDisplayFrame(const rapidjson::Value& rawData,
+unsigned JSONDataParser::_parseSlotDisplayFrame(const simdjson::dom::element& rawData,
                                                 unsigned frameStart,
                                                 unsigned frameCount)
 {
@@ -1492,7 +1523,7 @@ unsigned JSONDataParser::_parseSlotDisplayFrame(const rapidjson::Value& rawData,
 
     _frameArray.resize(_frameArray.size() + 1);
 
-    if (rawData.HasMember(VALUE))
+    if (_hasMember(rawData, VALUE))
     {
         _frameArray[frameOffset + 1] = _getNumber(rawData, VALUE, 0);
     }
@@ -1506,18 +1537,20 @@ unsigned JSONDataParser::_parseSlotDisplayFrame(const rapidjson::Value& rawData,
     return frameOffset;
 }
 
-unsigned JSONDataParser::_parseSlotColorFrame(const rapidjson::Value& rawData, unsigned frameStart, unsigned frameCount)
+unsigned JSONDataParser::_parseSlotColorFrame(const simdjson::dom::element& rawData,
+                                              unsigned frameStart,
+                                              unsigned frameCount)
 {
     const auto frameOffset = _parseTweenFrame(rawData, frameStart, frameCount);
     auto colorOffset       = -1;
 
-    if (rawData.HasMember(VALUE) || rawData.HasMember(COLOR))
+    simdjson::dom::element rawColor;
+    if (rawData[VALUE].get(rawColor) == simdjson::SUCCESS || rawData[COLOR].get(rawColor) == simdjson::SUCCESS)
     {
-        const auto& rawColor = rawData.HasMember(VALUE) ? rawData[VALUE] : rawData[COLOR];
-        if (rawColor.HasMember(ALPHA_MULTIPLIER) || rawColor.HasMember(RED_MULTIPLIER) ||
-            rawColor.HasMember(GREEN_MULTIPLIER) || rawColor.HasMember(BLUE_MULTIPLIER) ||
-            rawColor.HasMember(ALPHA_OFFSET) || rawColor.HasMember(RED_OFFSET) || rawColor.HasMember(GREEN_OFFSET) ||
-            rawColor.HasMember(BLUE_OFFSET))
+        if (_hasMember(rawColor, ALPHA_MULTIPLIER) || _hasMember(rawColor, RED_MULTIPLIER) ||
+            _hasMember(rawColor, GREEN_MULTIPLIER) || _hasMember(rawColor, BLUE_MULTIPLIER) ||
+            _hasMember(rawColor, ALPHA_OFFSET) || _hasMember(rawColor, RED_OFFSET) ||
+            _hasMember(rawColor, GREEN_OFFSET) || _hasMember(rawColor, BLUE_OFFSET))
         {
             _parseColorTransform(rawColor, _helpColorTransform);
             colorOffset = _intArray.size();
@@ -1560,7 +1593,9 @@ unsigned JSONDataParser::_parseSlotColorFrame(const rapidjson::Value& rawData, u
     return frameOffset;
 }
 
-unsigned JSONDataParser::_parseSlotFFDFrame(const rapidjson::Value& rawData, unsigned frameStart, unsigned frameCount)
+unsigned JSONDataParser::_parseSlotFFDFrame(const simdjson::dom::element& rawData,
+                                            unsigned frameStart,
+                                            unsigned frameCount)
 {
     const auto frameFloatOffset = _frameFloatArray.size();
     const auto frameOffset      = _parseTweenFrame(rawData, frameStart, frameCount);
@@ -1575,14 +1610,14 @@ unsigned JSONDataParser::_parseSlotFFDFrame(const rapidjson::Value& rawData, uns
     unsigned iV = 0;
     if (weight != nullptr)
     {
-        const auto& rawSlotPose = *(_weightSlotPose[meshName]);
+        const auto rawSlotPose = _weightSlotPose[meshName].get_array().value_unsafe();
 
-        _helpMatrixA.a  = rawSlotPose[0].GetDouble();
-        _helpMatrixA.b  = rawSlotPose[1].GetDouble();
-        _helpMatrixA.c  = rawSlotPose[2].GetDouble();
-        _helpMatrixA.d  = rawSlotPose[3].GetDouble();
-        _helpMatrixA.tx = rawSlotPose[4].GetDouble();
-        _helpMatrixA.ty = rawSlotPose[5].GetDouble();
+        _helpMatrixA.a  = _getFloat(rawSlotPose.at(0).value_unsafe());
+        _helpMatrixA.b  = _getFloat(rawSlotPose.at(1).value_unsafe());
+        _helpMatrixA.c  = _getFloat(rawSlotPose.at(2).value_unsafe());
+        _helpMatrixA.d  = _getFloat(rawSlotPose.at(3).value_unsafe());
+        _helpMatrixA.tx = _getFloat(rawSlotPose.at(4).value_unsafe());
+        _helpMatrixA.ty = _getFloat(rawSlotPose.at(5).value_unsafe());
 
         _frameFloatArray.resize(_frameFloatArray.size() + weight->count * 2);
         iB = weight->offset + (unsigned)BinaryOffset::WeigthBoneIndices + weight->bones.size();
@@ -1592,37 +1627,40 @@ unsigned JSONDataParser::_parseSlotFFDFrame(const rapidjson::Value& rawData, uns
         _frameFloatArray.resize(_frameFloatArray.size() + vertexCount * 2);
     }
 
+    simdjson::dom::array rawVerts;
+    const bool hasVerts = rawData[VERTICES].get_array().get(rawVerts) == simdjson::SUCCESS;
+
     for (size_t i = 0; i < vertexCount * 2; i += 2)
     {
-        if (!rawData.HasMember(VERTICES))  // Fill 0.
+        if (!hasVerts)  // Fill 0.
         {
             x = 0.0f;
             y = 0.0f;
         }
         else
         {
-            if (i < offset || i - offset >= rawData[VERTICES].Size())
+            if (i < offset || i - offset >= rawVerts.size())
             {
                 x = 0.0f;
             }
             else
             {
-                x = rawData[VERTICES][i - offset].GetDouble();
+                x = _getFloat(rawVerts.at(i - offset).value_unsafe());
             }
 
-            if (i + 1 < offset || i + 1 - offset >= rawData[VERTICES].Size())
+            if (i + 1 < offset || i + 1 - offset >= rawVerts.size())
             {
                 y = 0.0f;
             }
             else
             {
-                y = rawData[VERTICES][i + 1 - offset].GetDouble();
+                y = _getFloat(rawVerts.at(i + 1 - offset).value_unsafe());
             }
         }
 
         if (weight != nullptr)  // If mesh is skinned, transform point by bone bind pose.
         {
-            const auto& rawBonePoses       = *(_weightBonePoses[meshName]);
+            const auto rawBonePoses        = _weightBonePoses[meshName].get_array().value_unsafe();
             const unsigned vertexBoneCount = _intArray[iB++];
 
             _helpMatrixA.transformPoint(x, y, _helpPoint, true);
@@ -1634,12 +1672,12 @@ unsigned JSONDataParser::_parseSlotFFDFrame(const rapidjson::Value& rawData, uns
                 const auto boneIndex    = _intArray[iB++];
                 const auto matrixOffset = boneIndex * 7 + 1;
 
-                _helpMatrixB.a  = rawBonePoses[matrixOffset + 0].GetDouble();
-                _helpMatrixB.b  = rawBonePoses[matrixOffset + 1].GetDouble();
-                _helpMatrixB.c  = rawBonePoses[matrixOffset + 2].GetDouble();
-                _helpMatrixB.d  = rawBonePoses[matrixOffset + 3].GetDouble();
-                _helpMatrixB.tx = rawBonePoses[matrixOffset + 4].GetDouble();
-                _helpMatrixB.ty = rawBonePoses[matrixOffset + 5].GetDouble();
+                _helpMatrixB.a  = _getFloat(rawBonePoses.at(matrixOffset + 0).value_unsafe());
+                _helpMatrixB.b  = _getFloat(rawBonePoses.at(matrixOffset + 1).value_unsafe());
+                _helpMatrixB.c  = _getFloat(rawBonePoses.at(matrixOffset + 2).value_unsafe());
+                _helpMatrixB.d  = _getFloat(rawBonePoses.at(matrixOffset + 3).value_unsafe());
+                _helpMatrixB.tx = _getFloat(rawBonePoses.at(matrixOffset + 4).value_unsafe());
+                _helpMatrixB.ty = _getFloat(rawBonePoses.at(matrixOffset + 5).value_unsafe());
                 _helpMatrixB.invert();
                 _helpMatrixB.transformPoint(x, y, _helpPoint, true);
 
@@ -1672,7 +1710,7 @@ unsigned JSONDataParser::_parseSlotFFDFrame(const rapidjson::Value& rawData, uns
     return frameOffset;
 }
 
-unsigned JSONDataParser::_parseIKConstraintFrame(const rapidjson::Value& rawData,
+unsigned JSONDataParser::_parseIKConstraintFrame(const simdjson::dom::element& rawData,
                                                  unsigned frameStart,
                                                  unsigned frameCount)
 {
@@ -1686,7 +1724,7 @@ unsigned JSONDataParser::_parseIKConstraintFrame(const rapidjson::Value& rawData
     return frameOffset;
 }
 
-const std::vector<ActionData*>& JSONDataParser::_parseActionData(const rapidjson::Value& rawData,
+const std::vector<ActionData*>& JSONDataParser::_parseActionData(const simdjson::dom::element& rawData,
                                                                  ActionType type,
                                                                  BoneData* bone,
                                                                  SlotData* slot)
@@ -1694,32 +1732,32 @@ const std::vector<ActionData*>& JSONDataParser::_parseActionData(const rapidjson
     static std::vector<ActionData*> actions;
     actions.clear();
 
-    if (rawData.IsString())
+    if (rawData.is_string())
     {
         const auto action = BaseObject::borrowObject<ActionData>();
         action->type      = type;
-        action->name      = rawData.GetString();
+        action->name      = _getElemString(rawData);
         action->bone      = bone;
         action->slot      = slot;
         actions.push_back(action);
     }
-    else if (rawData.IsArray())
+    else if (rawData.is_array())
     {
-        for (size_t iA = 0, lA = rawData.Size(); iA < lA; ++iA)
+        for (const auto rawAction : rawData.get_array().value_unsafe())
         {
-            const auto& rawAction = rawData[iA];
-            const auto action     = BaseObject::borrowObject<ActionData>();
+            const auto action = BaseObject::borrowObject<ActionData>();
 
-            if (rawAction.HasMember(GOTO_AND_PLAY))
+            if (_hasMember(rawAction, GOTO_AND_PLAY))
             {
                 action->type = ActionType::Play;
                 action->name = _getString(rawAction, GOTO_AND_PLAY, "");
             }
             else
             {
-                if (rawAction.HasMember(TYPE) && rawAction[TYPE].IsString())
+                std::string_view typeSv;
+                if (rawAction[TYPE].get_string().get(typeSv) == simdjson::SUCCESS)
                 {
-                    action->type = _getActionType(rawAction[TYPE].GetString());
+                    action->type = _getActionType(std::string{typeSv});
                 }
                 else
                 {
@@ -1729,7 +1767,7 @@ const std::vector<ActionData*>& JSONDataParser::_parseActionData(const rapidjson
                 action->name = _getString(rawAction, NAME, "");
             }
 
-            if (rawAction.HasMember(BONE))
+            if (_hasMember(rawAction, BONE))
             {
                 const auto& boneName = _getString(rawAction, BONE, "");
                 action->bone         = _armature->getBone(boneName);
@@ -1739,7 +1777,7 @@ const std::vector<ActionData*>& JSONDataParser::_parseActionData(const rapidjson
                 action->bone = bone;
             }
 
-            if (rawAction.HasMember(SLOT))
+            if (_hasMember(rawAction, SLOT))
             {
                 const auto& slotName = _getString(rawAction, SLOT, "");
                 action->slot         = _armature->getSlot(slotName);
@@ -1749,45 +1787,45 @@ const std::vector<ActionData*>& JSONDataParser::_parseActionData(const rapidjson
                 action->slot = slot;
             }
 
-            if (rawAction.HasMember(INTS))
+            simdjson::dom::array rawInts;
+            if (rawAction[INTS].get_array().get(rawInts) == simdjson::SUCCESS)
             {
                 if (action->data == nullptr)
                 {
                     action->data = BaseObject::borrowObject<UserData>();
                 }
 
-                const auto& rawInts = rawAction[INTS];
-                for (size_t i = 0, l = rawInts.Size(); i < l; ++i)
+                for (const auto elem : rawInts)
                 {
-                    action->data->addInt(rawInts[i].GetInt());
+                    action->data->addInt(_getInt(elem));
                 }
             }
 
-            if (rawAction.HasMember(FLOATS))
+            simdjson::dom::array rawFloats;
+            if (rawAction[FLOATS].get_array().get(rawFloats) == simdjson::SUCCESS)
             {
                 if (action->data == nullptr)
                 {
                     action->data = BaseObject::borrowObject<UserData>();
                 }
 
-                const auto& rawFloats = rawAction[FLOATS];
-                for (size_t i = 0, l = rawFloats.Size(); i < l; ++i)
+                for (const auto elem : rawFloats)
                 {
-                    action->data->addFloat(rawFloats[i].GetDouble());
+                    action->data->addFloat(_getFloat(elem));
                 }
             }
 
-            if (rawAction.HasMember(STRINGS))
+            simdjson::dom::array rawStrings;
+            if (rawAction[STRINGS].get_array().get(rawStrings) == simdjson::SUCCESS)
             {
                 if (action->data == nullptr)
                 {
                     action->data = BaseObject::borrowObject<UserData>();
                 }
 
-                const auto& rawStrings = rawAction[STRINGS];
-                for (size_t i = 0, l = rawStrings.Size(); i < l; ++i)
+                for (const auto elem : rawStrings)
                 {
-                    action->data->addString(rawStrings[i].GetString());
+                    action->data->addString(_getElemString(elem));
                 }
             }
 
@@ -1798,17 +1836,17 @@ const std::vector<ActionData*>& JSONDataParser::_parseActionData(const rapidjson
     return actions;
 }
 
-void JSONDataParser::_parseTransform(const rapidjson::Value& rawData, Transform& transform, float scale)
+void JSONDataParser::_parseTransform(const simdjson::dom::element& rawData, Transform& transform, float scale)
 {
     transform.x = _getNumber(rawData, X, 0.0f) * scale;
     transform.y = _getNumber(rawData, Y, 0.0f) * scale;
 
-    if (rawData.HasMember(ROTATE) || rawData.HasMember(SKEW))
+    if (_hasMember(rawData, ROTATE) || _hasMember(rawData, SKEW))
     {
         transform.rotation = Transform::normalizeRadian(_getNumber(rawData, ROTATE, 0.0f) * Transform::DEG_RAD);
         transform.skew     = Transform::normalizeRadian(_getNumber(rawData, SKEW, 0.0f) * Transform::DEG_RAD);
     }
-    else if (rawData.HasMember(SKEW_X) || rawData.HasMember(SKEW_Y))
+    else if (_hasMember(rawData, SKEW_X) || _hasMember(rawData, SKEW_Y))
     {
         transform.rotation = Transform::normalizeRadian(_getNumber(rawData, SKEW_Y, 0.0f) * Transform::DEG_RAD);
         transform.skew =
@@ -1819,7 +1857,7 @@ void JSONDataParser::_parseTransform(const rapidjson::Value& rawData, Transform&
     transform.scaleY = _getNumber(rawData, SCALE_Y, 1.0f);
 }
 
-void JSONDataParser::_parseColorTransform(const rapidjson::Value& rawData, ColorTransform& color)
+void JSONDataParser::_parseColorTransform(const simdjson::dom::element& rawData, ColorTransform& color)
 {
     color.alphaMultiplier = _getNumber(rawData, ALPHA_MULTIPLIER, (int)100) * 0.01f;
     color.redMultiplier   = _getNumber(rawData, RED_MULTIPLIER, (int)100) * 0.01f;
@@ -1831,7 +1869,7 @@ void JSONDataParser::_parseColorTransform(const rapidjson::Value& rawData, Color
     color.blueOffset      = _getNumber(rawData, BLUE_OFFSET, (int)0);
 }
 
-void JSONDataParser::_parseArray(const rapidjson::Value& rawData)
+void JSONDataParser::_parseArray(const simdjson::dom::element& rawData)
 {
     _intArray.clear();
     _floatArray.clear();
@@ -1841,8 +1879,11 @@ void JSONDataParser::_parseArray(const rapidjson::Value& rawData)
     _timelineArray.clear();
 }
 
-DragonBonesData* JSONDataParser::_parseDragonBonesData(const rapidjson::Value& rawData, float scale)
+DragonBonesData* JSONDataParser::_parseDragonBonesData(const simdjson::dom::element& rawData, float scale)
 {
+    _rawTextureAtlasIndex = 0;
+    _rawTextureAtlases.reset();
+
     const auto& version           = _getString(rawData, VERSION, "");
     const auto& compatibleVersion = _getString(rawData, COMPATIBLE_VERSION, "");
 
@@ -1858,15 +1899,15 @@ DragonBonesData* JSONDataParser::_parseDragonBonesData(const rapidjson::Value& r
             data->frameRate = 24;
         }
 
-        if (rawData.HasMember(ARMATURE))
+        simdjson::dom::array rawArmatures;
+        if (rawData[ARMATURE].get_array().get(rawArmatures) == simdjson::SUCCESS)
         {
             _data = data;
             _parseArray(rawData);
 
-            const auto& rawArmatures = rawData[ARMATURE];
-            for (size_t i = 0, l = rawArmatures.Size(); i < l; ++i)
+            for (const auto rawArmature : rawArmatures)
             {
-                data->addArmature(_parseArmature(rawArmatures[i], scale));
+                data->addArmature(_parseArmature(rawArmature, scale));
             }
 
             if (data->binary == nullptr)
@@ -1950,9 +1991,10 @@ DragonBonesData* JSONDataParser::_parseDragonBonesData(const rapidjson::Value& r
             _data               = nullptr;
         }
 
-        if (rawData.HasMember(TEXTURE_ATLAS))
+        simdjson::dom::element texAtlas;
+        if (rawData[TEXTURE_ATLAS].get(texAtlas) == simdjson::SUCCESS)
         {
-            _rawTextureAtlases = (rapidjson::Value*)&(rawData[TEXTURE_ATLAS]);
+            _rawTextureAtlases = texAtlas;
         }
 
         return data;
@@ -1967,7 +2009,7 @@ DragonBonesData* JSONDataParser::_parseDragonBonesData(const rapidjson::Value& r
     return nullptr;
 }
 
-void JSONDataParser::_parseTextureAtlasData(const rapidjson::Value& rawData,
+void JSONDataParser::_parseTextureAtlasData(const simdjson::dom::element& rawData,
                                             TextureAtlasData& textureAtlasData,
                                             float scale)
 {
@@ -1978,12 +2020,11 @@ void JSONDataParser::_parseTextureAtlasData(const rapidjson::Value& rawData,
     textureAtlasData.name      = _getString(rawData, NAME, "");
     textureAtlasData.imagePath = _getString(rawData, IMAGE_PATH, "");
 
-    if (rawData.HasMember(SUB_TEXTURE))
+    simdjson::dom::array rawTextures;
+    if (rawData[SUB_TEXTURE].get_array().get(rawTextures) == simdjson::SUCCESS)
     {
-        const auto& rawTextures = rawData[SUB_TEXTURE];
-        for (size_t i = 0, l = rawTextures.Size(); i < l; ++i)
+        for (const auto rawTexture : rawTextures)
         {
-            const auto& rawTexture     = rawTextures[i];
             const auto textureData     = textureAtlasData.createTexture();
             textureData->rotated       = _getBoolean(rawTexture, ROTATED, false);
             textureData->name          = _getString(rawTexture, NAME, "");
@@ -2012,8 +2053,12 @@ DragonBonesData* JSONDataParser::parseDragonBonesData(const char* rawData, float
 {
     DRAGONBONES_ASSERT(rawData != nullptr, "");
 
-    rapidjson::Document document;
-    document.Parse(rawData);
+    simdjson::padded_string padded(rawData, strlen(rawData));
+    simdjson::dom::element document;
+    if (_docParser.parse(padded).get(document) != simdjson::SUCCESS)
+    {
+        return nullptr;
+    }
 
     return _parseDragonBonesData(document, scale);
 }
@@ -2022,25 +2067,35 @@ bool JSONDataParser::parseTextureAtlasData(const char* rawData, TextureAtlasData
 {
     if (rawData == nullptr)
     {
-        if (_rawTextureAtlases == nullptr || _rawTextureAtlases->Empty())
+        if (!_rawTextureAtlases.has_value())
         {
             return false;
         }
 
-        const auto& rawTextureAtlas = (*_rawTextureAtlases)[_rawTextureAtlasIndex++];
+        simdjson::dom::array rawAtlases;
+        if (_rawTextureAtlases->get_array().get(rawAtlases) != simdjson::SUCCESS || rawAtlases.size() == 0)
+        {
+            return false;
+        }
+
+        const auto rawTextureAtlas = rawAtlases.at(_rawTextureAtlasIndex++).value_unsafe();
         _parseTextureAtlasData(rawTextureAtlas, textureAtlasData, scale);
-        if (_rawTextureAtlasIndex >= _rawTextureAtlases->Size())
+        if (_rawTextureAtlasIndex >= rawAtlases.size())
         {
             _rawTextureAtlasIndex = 0;
-            _rawTextureAtlases    = nullptr;
+            _rawTextureAtlases.reset();
         }
 
         return true;
     }
 
-    rapidjson::Document document;
-    document.Parse(rawData);
-    _parseTextureAtlasData(document, textureAtlasData, scale);
+    simdjson::dom::parser localParser;
+    simdjson::padded_string padded(rawData, strlen(rawData));
+    simdjson::dom::element document;
+    if (localParser.parse(padded).get(document) == simdjson::SUCCESS)
+    {
+        _parseTextureAtlasData(document, textureAtlasData, scale);
+    }
 
     return true;
 }

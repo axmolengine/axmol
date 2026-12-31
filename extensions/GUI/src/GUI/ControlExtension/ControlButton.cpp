@@ -32,8 +32,6 @@
 #include "axmol/2d/Action.h"
 #include "axmol/2d/ActionInterval.h"
 
-using namespace std;
-
 NS_AX_EXT_BEGIN
 
 enum

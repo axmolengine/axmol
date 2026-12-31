@@ -61,7 +61,7 @@ ActionNode::~ActionNode()
     _frameArray.clear();
 }
 
-void ActionNode::initWithDictionary(const rapidjson::Value& dic, Object* root)
+void ActionNode::initWithDictionary(const simdjson::dom::element& dic, Object* root)
 {
     Widget* rw = dynamic_cast<Widget*>(root);
     if (nullptr == rw)
@@ -74,8 +74,8 @@ void ActionNode::initWithDictionary(const rapidjson::Value& dic, Object* root)
     int actionFrameCount = DICTOOL->getArrayCount_json(dic, "actionframelist");
     for (int i = 0; i < actionFrameCount; i++)
     {
-        const rapidjson::Value& actionFrameDic = DICTOOL->getDictionaryFromArray_json(dic, "actionframelist", i);
-        int frameInex                          = DICTOOL->getIntValue_json(actionFrameDic, "frameid");
+        const simdjson::dom::element& actionFrameDic = DICTOOL->getDictionaryFromArray_json(dic, "actionframelist", i);
+        int frameInex                                = DICTOOL->getIntValue_json(actionFrameDic, "frameid");
 
         int frameTweenType = DICTOOL->getIntValue_json(actionFrameDic, "tweenType");
 

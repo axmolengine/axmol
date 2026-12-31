@@ -1470,6 +1470,10 @@ bool Bundle3D::loadAnimationDataJson(std::string_view id, Animation3DData* anima
         }
         if (the_index < 0)
             return false;
+
+        // simdjson reads forward only and the search has consumed the array, so start over from the document root.
+        _jsonReader.rewind();
+        animation_data_array = _jsonReader[anim];
     }
     else
     {

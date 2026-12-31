@@ -10,8 +10,6 @@
 #include "JSONDefaultTest.h"
 #include "JSONDefault/JSONDefault.h"
 
-using namespace std;
-
 using namespace ax;
 USING_NS_AX_EXT;
 

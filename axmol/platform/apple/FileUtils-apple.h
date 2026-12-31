@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-#include "axmol/platform/FileUtils.h"
+#include "axmol/platform/posix/FileUtils-posix.h"
 #include "axmol/platform/PlatformMacros.h"
 #include "axmol/base/Types.h"
 
@@ -28,7 +28,7 @@ namespace ax
  */
 
 //! @brief  Helper class to handle file operations
-class AX_DLL FileUtilsApple : public FileUtils
+class AX_DLL FileUtilsApple : public FileUtilsPosix
 {
 public:
     FileUtilsApple();

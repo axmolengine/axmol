@@ -62,7 +62,7 @@ bool AudioEngine::lazyInit()
         _audioEngineImpl = new AudioEngineImpl();
         if (!_audioEngineImpl->init(_settings))
         {
-            AX_SAFE_RELEASE(_audioEngineImpl);
+            AX_SAFE_RELEASE_NULL(_audioEngineImpl);
             return false;
         }
     }
@@ -665,6 +665,30 @@ void AudioEngine::setSourcePosition(int audioId, const ax::Vec3& position)
     }
 
     _audioEngineImpl->setSourcePosition(audioId, position);
+}
+
+void AudioEngine::setListenerOrientation(const ax::Vec3& forward, const ax::Vec3& up)
+{
+    if (_audioEngineImpl)
+        _audioEngineImpl->setListenerOrientation(forward, up);
+}
+
+void AudioEngine::setListenerVelocity(const ax::Vec3& velocity)
+{
+    if (_audioEngineImpl)
+        _audioEngineImpl->setListenerVelocity(velocity);
+}
+
+void AudioEngine::setSourceVelocity(AudioId audioId, const ax::Vec3& velocity)
+{
+    if (_audioEngineImpl)
+        _audioEngineImpl->setSourceVelocity(audioId, velocity);
+}
+
+void AudioEngine::setSourceAttenuation(AudioId audioId, float referenceDistance, float maxDistance, float rolloffFactor)
+{
+    if (_audioEngineImpl)
+        _audioEngineImpl->setSourceAttenuation(audioId, referenceDistance, maxDistance, rolloffFactor);
 }
 
 void AudioEngine::setListenerPosition(const ax::Vec3& position)

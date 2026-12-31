@@ -413,4 +413,64 @@ private:
 };
 #    endif
 
+class AudioListenerOrientationTest : public AudioEngineTestDemo
+{
+public:
+    CREATE_FUNC(AudioListenerOrientationTest);
+
+    bool init() override;
+    void onExit() override;
+    std::string title() const override;
+    std::string subtitle() const override;
+
+private:
+    void setListenerAngle(float degrees);
+
+    ax::DrawNode* _listener = nullptr;
+    ax::Label* _angleLabel  = nullptr;
+};
+
+class AudioVelocityTest : public AudioEngineTestDemo
+{
+public:
+    CREATE_FUNC(AudioVelocityTest);
+
+    bool init() override;
+    void onExit() override;
+    void update(float dt) override;
+    std::string title() const override;
+    std::string subtitle() const override;
+
+private:
+    ax::AudioId _audioID    = -1;
+    ax::DrawNode* _listener = nullptr;
+    ax::DrawNode* _source   = nullptr;
+    ax::Label* _speedLabel  = nullptr;
+    ax::Vec2 _center;
+    bool _moveListener = false;
+    float _speed       = 100.0f;
+    float _direction   = 1.0f;
+    float _offset      = -180.0f;
+};
+
+class AudioAttenuationTest : public AudioEngineTestDemo
+{
+public:
+    CREATE_FUNC(AudioAttenuationTest);
+
+    bool init() override;
+    std::string title() const override;
+    std::string subtitle() const override;
+
+private:
+    void addSlider(std::string_view name, float y, float maxValue, float* value);
+    void applySettings();
+
+    ax::AudioId _audioID     = -1;
+    float _distance          = 10.0f;
+    float _referenceDistance = 10.0f;
+    float _maxDistance       = 100.0f;
+    float _rolloffFactor     = 1.0f;
+};
+
 #endif /* defined(__NEWAUDIOENGINE_TEST_H_) */

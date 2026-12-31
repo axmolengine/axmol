@@ -25,6 +25,8 @@ SPDX-License-Identifier: MIT
 namespace ax
 {
 
+inline constexpr std::string_view kSpriteSamplerName = "u_spriteSampler";
+
 extern AX_DLL const std::string_view positionColor_vs;
 extern AX_DLL const std::string_view positionColor_fs;
 extern AX_DLL const std::string_view positionTexture_vs;

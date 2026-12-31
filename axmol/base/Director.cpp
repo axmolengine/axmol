@@ -41,6 +41,7 @@ SPDX-License-Identifier: MIT
 #include "axmol/base/Macros.h"
 #include "axmol/base/Profiling.h"
 #include "axmol/base/EventDispatcher.h"
+#include "axmol/base/InputSystem.h"
 #include "axmol/base/CustomEvent.h"
 #include "axmol/base/Logging.h"
 #include "axmol/base/AutoreleasePool.h"
@@ -211,6 +212,7 @@ Director::~Director()
     AX_SAFE_RELEASE(_eventDirectorDisposing);
     AX_SAFE_RELEASE(_eventBeforeGfxDrop);
     AX_SAFE_RELEASE(_eventAfterGfxDrop);
+    InputSystem::destroyInstance();
     _eventDispatcher->removeAllEventListeners();
     AX_SAFE_RELEASE(_eventDispatcher);
 

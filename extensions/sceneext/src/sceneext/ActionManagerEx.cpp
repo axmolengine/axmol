@@ -43,7 +43,7 @@ ActionManagerEx::~ActionManagerEx()
 }
 
 void ActionManagerEx::initWithDictionary(std::string_view jsonName,
-                                         const rapidjson::Value& dic,
+                                         const simdjson::dom::element& dic,
                                          Object* root,
                                          int version)
 {
@@ -57,7 +57,7 @@ void ActionManagerEx::initWithDictionary(std::string_view jsonName,
     {
         ActionObject* action = new ActionObject();
         action->autorelease();
-        const rapidjson::Value& actionDic = DICTOOL->getDictionaryFromArray_json(dic, "actionlist", i);
+        const simdjson::dom::element& actionDic = DICTOOL->getDictionaryFromArray_json(dic, "actionlist", i);
         action->initWithDictionary(actionDic, root);
         actionList.pushBack(action);
     }

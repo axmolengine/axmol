@@ -32,7 +32,13 @@ template <typename UC> fastfloat_really_inline constexpr bool has_simd_opt() {
 // able to optimize it well.
 template <typename UC>
 fastfloat_really_inline constexpr bool is_integer(UC c) noexcept {
-  return static_cast<unsigned>(c - UC('0')) <= 9u;
+  // UC can be signed (wchar_t is a signed int on Linux and macOS), and the
+  // subtraction is then promoted to int and overflows for code units near the
+  // bottom of the range. Subtracting in the unsigned type wraps instead, which
+  // selects the same code units, as ch_to_digit already does.
+  using UnsignedUC = typename std::make_unsigned<UC>::type;
+  return static_cast<UnsignedUC>(static_cast<UnsignedUC>(c) -
+                                 static_cast<UnsignedUC>(UC('0'))) <= 9u;
 }
 
 fastfloat_really_inline constexpr uint64_t byteswap(uint64_t val) {
@@ -147,6 +153,19 @@ parse_eight_digits_unrolled(uint64_t val) {
   uint64_t const mul2 = 0x0000271000000001; // 1 + (10000ULL << 32)
   val -= 0x3030303030303030;
   val = (val * 10) + (val >> 8); // val = (val * 2561) >> 8;
+  val = (((val & mask) * mul1) + (((val >> 16) & mask) * mul2)) >> 32;
+  return uint32_t(val);
+}
+
+// Same as parse_eight_digits_unrolled(uint64_t), but each byte already holds
+// the value of its digit (0..9) instead of its ASCII code. Zero bytes act as
+// leading zeros.
+fastfloat_really_inline FASTFLOAT_CONSTEXPR14 uint32_t
+parse_eight_digit_values_unrolled(uint64_t val) {
+  uint64_t const mask = 0x000000FF000000FF;
+  uint64_t const mul1 = 0x000F424000000064; // 100 + (1000000ULL << 32)
+  uint64_t const mul2 = 0x0000271000000001; // 1 + (10000ULL << 32)
+  val = (val * 10) + (val >> 8);            // val = (val * 2561) >> 8;
   val = (((val & mask) * mul1) + (((val >> 16) & mask) * mul2)) >> 32;
   return uint32_t(val);
 }
@@ -308,13 +327,16 @@ template <typename UC> struct parsed_number_string_t {
   int64_t exponent{0};
   uint64_t mantissa{0};
   UC const *lastmatch{nullptr};
+  // The field order matters: placing 'error' next to the booleans avoids
+  // padding, keeping the struct at 64 bytes on 64-bit systems instead of 72.
+  // See https://github.com/fastfloat/fast_float/issues/418
+  parse_error error{parse_error::no_error};
   bool negative{false};
   bool valid{false};
   bool too_many_digits{false};
   // contains the range of the significant digits
   span<UC const> integer{};  // non-nullable
   span<UC const> fraction{}; // nullable
-  parse_error error{parse_error::no_error};
 };
 
 using byte_span = span<char const>;
@@ -330,6 +352,81 @@ report_parse_error(UC const *p, parse_error error) {
   return answer;
 }
 
+// Parses short inputs such as "-12.5" or "731" in a few bitwise operations,
+// without any branch that depends on the content: the sign, the position of
+// the decimal point and the number of digits are often unpredictable. The input
+// [p, pend) must have between 1 and 8 characters. It must be made only of
+// digits, with at most one decimal point and an optional leading sign, and have
+// at least one digit; otherwise we return false and the caller falls back to
+// the general parser (which handles exponents, errors, infinity, etc.).
+template <typename UC>
+fastfloat_really_inline bool
+parse_short_number(UC const *p, UC const *pend, UC decimal_point,
+                   bool allow_plus, uint64_t &mantissa, int64_t &exponent,
+                   bool &negative) noexcept {
+  if (!std::is_same<UC, char>::value) {
+    return false;
+  }
+  uint64_t const ones = 0x0101010101010101;
+  uint64_t const high = 0x8080808080808080;
+  uint32_t const n = uint32_t(pend - p); // in [1, 8]
+  // We load the n characters in w (first character in the least significant
+  // byte), padded with zeros, using at most three loads and no loop.
+  uint64_t w;
+  if (n >= 4) {
+    uint32_t lo, hi;
+    ::memcpy(&lo, p, 4);
+    ::memcpy(&hi, pend - 4, 4); // overlaps lo when n < 8
+#if FASTFLOAT_IS_BIG_ENDIAN == 1
+    lo = byteswap_32(lo);
+    hi = byteswap_32(hi);
+#endif
+    w = uint64_t(lo) | (uint64_t(hi) << (8 * (n - 4)));
+  } else {
+    w = uint64_t(uint8_t(p[0])) |
+        (uint64_t(uint8_t(p[n / 2])) << (8 * (n / 2))) |
+        (uint64_t(uint8_t(p[n - 1])) << (8 * (n - 1)));
+  }
+  // Per byte, the high bit tells us whether it is one of our n characters.
+  uint64_t const in_range = (~uint64_t(0) >> (64 - 8 * n)) & high;
+  // Setting the high bit of each byte prevents borrows between bytes.
+  uint64_t const x = w | high;
+  uint64_t const digits =
+      ((x - 0x30 * ones) & ~(x - 0x3a * ones) & high) & in_range;
+  uint64_t const z = w ^ (uint64_t(uint8_t(decimal_point)) * ones);
+  uint64_t const dot = ~(((z & ~high) + ~high) | z) & high & in_range;
+  uint8_t const first = uint8_t(w);
+  bool const has_sign =
+      (first == uint8_t('-')) || (allow_plus && first == uint8_t('+'));
+  // the high bit of the last decimal point (or 0 if there is none)
+  int const lz = leading_zeroes(dot | 1);
+  int const last_dot_bit = 63 - lz;
+  // We need at least one digit, at most one decimal point (once the last
+  // one is shifted to the top bit, no other remains), and nothing else.
+  if (((digits | dot | (uint64_t(has_sign) << 7)) ^ in_range) |
+      ((dot << lz) & 0x7fffffffffffffff) | uint64_t(digits == 0)) {
+    return false;
+  }
+  negative = (first == uint8_t('-'));
+  // We remove the decimal point: the bytes after it move down by one.
+  uint64_t const before_dot = (dot >> 7) - 1; // all ones if there is no dot
+  uint64_t c = (w & before_dot) | ((w >> 8) & ~before_dot);
+  // The sign becomes a leading zero.
+  c ^= uint64_t(has_sign) * (first ^ uint8_t('0'));
+  uint32_t const length = n - uint32_t(dot != 0); // in [1, 8]
+  // The digit values, right-aligned so that the missing leading digits are
+  // zeros: the bytes after the last digit are shifted out.
+  uint64_t d = (c ^ 0x3030303030303030) << (8 * (8 - length));
+  // as in parse_eight_digits_unrolled, after the subtraction of '0'
+  d = (d * 10) + (d >> 8);
+  mantissa = (((d & 0x000000FF000000FF) * (100 + (1000000ULL << 32))) +
+              (((d >> 16) & 0x000000FF000000FF) * (1 + (10000ULL << 32)))) >>
+             32;
+  // minus the number of digits after the decimal point
+  exponent = (dot != 0) ? -int64_t(n - 1 - uint32_t(last_dot_bit) / 8) : 0;
+  return true;
+}
+
 // Assuming that you use no more than 19 digits, this will
 // parse an ASCII string.
 //
@@ -339,10 +436,16 @@ report_parse_error(UC const *p, parse_error error) {
 // spans (read only by the rare digit_comp slow path) are not materialized,
 // which keeps the fat parsed_number_string_t off the hot path. The caller
 // re-parses with store_spans=true if the slow path is actually reached.
-template <bool basic_json_fmt, typename UC>
+//
+// branchless_sign is set with performance_hints::unpredictable_sign. It is a
+// template parameter so that the sign skip is chosen at compile time: given an
+// ordinary if, GCC turns the skip back into a branch on the sign.
+template <bool basic_json_fmt, bool basic_javascript_fmt, typename UC,
+          bool branchless_sign = false>
 fastfloat_really_inline FASTFLOAT_CONSTEXPR20 parsed_number_string_t<UC>
-parse_number_string(UC const *p, UC const *pend, parse_options_t<UC> options,
-                    bool store_spans = true) noexcept {
+parse_number_string_impl(UC const *p, UC const *pend,
+                         parse_options_t<UC> options,
+                         bool store_spans) noexcept {
   chars_format const fmt = detail::adjust_for_feature_macros(options.format);
   UC const decimal_point = options.decimal_point;
 
@@ -352,8 +455,20 @@ parse_number_string(UC const *p, UC const *pend, parse_options_t<UC> options,
   // assume p < pend, so dereference without checks;
   answer.negative = (*p == UC('-'));
   // C++17 20.19.3.(7.1) explicitly forbids '+' sign here
-  if ((*p == UC('-')) || (uint64_t(fmt & chars_format::allow_leading_plus) &&
-                          !basic_json_fmt && *p == UC('+'))) {
+  bool const has_sign =
+      (*p == UC('-')) || (uint64_t(fmt & chars_format::allow_leading_plus) &&
+                          !basic_json_fmt && *p == UC('+'));
+  FASTFLOAT_IF_CONSTEXPR17(branchless_sign && !basic_json_fmt &&
+                           !basic_javascript_fmt) {
+    uint64_t const c =
+        uint64_t(static_cast<typename std::make_unsigned<UC>::type>(*p));
+    uint64_t skip = (((c ^ uint64_t('-')) - 1) >> 63);
+    if (uint64_t(fmt & chars_format::allow_leading_plus)) {
+      skip |= (((c ^ uint64_t('+')) - 1) >> 63);
+    }
+    p += skip;
+  }
+  else if (has_sign) {
     ++p;
     if (p == pend) {
       return report_parse_error<UC>(
@@ -424,7 +539,7 @@ parse_number_string(UC const *p, UC const *pend, parse_options_t<UC> options,
                                     parse_error::leading_zeros_in_integer_part);
     }
   }
-  else if (uint64_t(fmt & detail::basic_javascript_fmt)) {
+  else FASTFLOAT_IF_CONSTEXPR17(basic_javascript_fmt) {
     // ECMAScript DecimalIntegerLiteral is "0" or a non-zero digit followed by
     // digits: no leading zeros. Unlike JSON, the integer part may be empty
     // (".5"); the no_digits_in_mantissa check below still rejects ".".
@@ -477,6 +592,11 @@ parse_number_string(UC const *p, UC const *pend, parse_options_t<UC> options,
     }
   }
   else if (digit_count == 0) { // we must have encountered at least one integer!
+    // Without a digit or a dot after the sign, we report the sign.
+    if (has_sign && !has_decimal_point) {
+      return report_parse_error<UC>(
+          start_digits, parse_error::missing_integer_or_dot_after_sign);
+    }
     return report_parse_error<UC>(p, parse_error::no_digits_in_mantissa);
   }
   int64_t exp_number = 0; // explicit exponential part
@@ -509,9 +629,14 @@ parse_number_string(UC const *p, UC const *pend, parse_options_t<UC> options,
       // Otherwise, we will be ignoring the 'e'.
       p = location_of_e;
     } else {
+      // We stop accumulating at 2^59: the digits of the significand shift the
+      // exponent by one per digit, so by much less than 2^59 for any string
+      // that fits in memory, and they cannot bring such an exponent back into
+      // range. Stopping earlier would be wrong: a long run of zeros such as
+      // 0.000...0001e300000000 must keep its whole exponent.
       while ((p != pend) && is_integer(*p)) {
         uint8_t digit = uint8_t(*p - UC('0'));
-        if (exp_number < 0x10000000) {
+        if (exp_number < (int64_t(1) << 59)) {
           exp_number = 10 * exp_number + digit;
         }
         ++p;
@@ -585,6 +710,52 @@ parse_number_string(UC const *p, UC const *pend, parse_options_t<UC> options,
   answer.exponent = exponent;
   answer.mantissa = i;
   return answer;
+}
+
+// Cold instantiation of the parser: the ECMAScript integer-part rule costs two
+// error returns plus the Annex B octal scan, and parse_number_string_impl is
+// force-inlined, so an inlined javascript body would enlarge the frame of every
+// caller that never asks for it. Out of line, it costs those callers nothing.
+template <typename UC>
+fastfloat_never_inline FASTFLOAT_CONSTEXPR20 parsed_number_string_t<UC>
+parse_number_string_javascript(UC const *p, UC const *pend,
+                               parse_options_t<UC> options,
+                               bool store_spans) noexcept {
+  return parse_number_string_impl<false, true, UC>(p, pend, options,
+                                                   store_spans);
+}
+
+// Public entry point, behaviour unchanged: chars_format::javascript is still
+// honoured, it is just selected here once instead of being re-tested inside the
+// parser loop. Callers that have already ruled the format out (see
+// from_chars_float_advanced) should call parse_number_string_impl directly so
+// that not even this test reaches their hot path.
+template <bool basic_json_fmt, typename UC>
+fastfloat_really_inline FASTFLOAT_CONSTEXPR20 parsed_number_string_t<UC>
+parse_number_string(UC const *p, UC const *pend, parse_options_t<UC> options,
+                    bool store_spans = true) noexcept {
+  // JSON and JavaScript are mutually exclusive, so only the non-JSON
+  // instantiation has to look at the flag.
+  FASTFLOAT_IF_CONSTEXPR17(!basic_json_fmt) {
+    // We have to disable -Wc++20-extensions for the [[unlikely]] attribute
+    // See comment for @jwakely at
+    // https://github.com/fastfloat/fast_float/pull/387#discussion_r3366943539
+#ifdef __clang__
+#pragma clang diagnostic push
+#if (!defined(__APPLE_CC__) && __clang_major__ >= 10) || (__clang_major__ >= 13)
+#pragma clang diagnostic ignored "-Wc++20-extensions"
+#endif
+#endif
+    if fastfloat_unlikely (uint64_t(options.format &
+                                    detail::basic_javascript_fmt)) {
+      return parse_number_string_javascript<UC>(p, pend, options, store_spans);
+    }
+#ifdef __clang__
+#pragma clang diagnostic pop
+#endif
+  }
+  return parse_number_string_impl<basic_json_fmt, false, UC>(p, pend, options,
+                                                             store_spans);
 }
 
 template <typename T, typename UC>
@@ -772,16 +943,47 @@ parse_int_string(UC const *p, UC const *pend, T &value,
   }
 
   uint64_t i = 0;
-  if (base == 10) {
-    loop_parse_if_eight_digits(p, pend, i); // use SIMD if possible
-  }
-  while (p != pend) {
-    uint8_t digit = ch_to_digit(*p);
-    if (digit >= base) {
-      break;
+  bool digits_done = false;
+  FASTFLOAT_IF_CONSTEXPR17((std::is_same<UC, char>::value)) {
+    if (base == 10 && (pend - p) >= 8) {
+      // Load eight bytes and mark the high bit of every byte that is not a
+      // digit. Borrows and carries only move upwards, so the bytes up to and
+      // including the first non-digit are marked correctly, and that is all
+      // the trailing-zero count looks at. With 0 to 7 digits, every digit
+      // count then takes the same instructions: no loop to mispredict.
+      // Prior work: simdjson (PR 3079) and jsonifier (str_to_i.hpp).
+      uint64_t const val = read8_to_u64(p);
+      uint64_t const non_digits =
+          ((val + 0x4646464646464646) | (val - 0x3030303030303030)) &
+          0x8080808080808080;
+      if (non_digits != 0) {
+        uint32_t const n = uint32_t(countr_zero_64(non_digits)) >> 3;
+        if (n != 0) {
+          // The digit bytes are 0..9 after the subtraction; shifting them to
+          // the top discards the other bytes and shifts in leading zeros.
+          i = parse_eight_digit_values_unrolled((val - 0x3030303030303030)
+                                                << (64 - 8 * n));
+          p += n;
+        }
+        digits_done = true;
+      } else {
+        i = parse_eight_digits_unrolled(val);
+        p += 8;
+      }
     }
-    i = uint64_t(base) * i + digit; // might overflow, check this later
-    p++;
+  }
+  if (!digits_done) {
+    if (base == 10) {
+      loop_parse_if_eight_digits(p, pend, i); // use SIMD if possible
+    }
+    while (p != pend) {
+      uint8_t digit = ch_to_digit(*p);
+      if (digit >= base) {
+        break;
+      }
+      i = uint64_t(base) * i + digit; // might overflow, check this later
+      p++;
+    }
   }
 
   size_t digit_count = size_t(p - start_digits);

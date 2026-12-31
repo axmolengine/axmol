@@ -27,8 +27,6 @@ SPDX-License-Identifier: MIT
 #include "axmol/base/NinePatchImageParser.h"
 #include "xxhash/xxhash.h"
 
-using namespace std;
-
 namespace ax
 {
 

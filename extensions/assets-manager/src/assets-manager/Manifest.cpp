@@ -24,8 +24,7 @@
  ****************************************************************************/
 
 #include "Manifest.h"
-#include "rapidjson/prettywriter.h"
-#include "rapidjson/stringbuffer.h"
+#include "axmol/base/JsonWriter.h"
 
 #include <fstream>
 #include <stdio.h>
@@ -86,51 +85,45 @@ Manifest::Manifest(std::string_view manifestUrl /* = ""*/)
         parse(manifestUrl);
 }
 
-void Manifest::loadJson(std::string_view url)
+bool Manifest::loadJson(std::string_view url, simdjson::dom::parser& parser, simdjson::dom::element& outDoc)
 {
     clear();
-    std::string content;
-    if (_fileUtils->isFileExist(url))
-    {
-        // Load file content
-        content = _fileUtils->getStringFromFile(url);
+    if (!_fileUtils->isFileExist(url))
+        return false;
 
-        if (content.empty())
-        {
-            AXLOGD("Fail to retrieve local file content: {}\n", url);
-        }
-        else
-        {
-            // Parse file with rapid json
-            _json.Parse<0>(content.c_str());
-            // Print error
-            if (_json.HasParseError())
-            {
-                size_t offset = _json.GetErrorOffset();
-                if (offset > 0)
-                    offset--;
-                std::string errorSnippet = content.substr(offset, 10);
-                AXLOGD("File parse error {} at <{}>\n", static_cast<int>(_json.GetParseError()), errorSnippet);
-            }
-        }
+    simdjson::PaddedString content;
+    _fileUtils->getContents(url, &content);
+    if (content.size() == 0)
+    {
+        AXLOGD("Fail to retrieve local file content: {}\n", url);
+        return false;
     }
+
+    auto err = parser.parse(content).get(outDoc);
+    if (err != simdjson::SUCCESS)
+    {
+        AXLOGD("File parse error {} ({})\n", static_cast<int>(err), simdjson::error_message(err));
+        return false;
+    }
+
+    return outDoc.is_object();
 }
 
 void Manifest::parseVersion(std::string_view versionUrl)
 {
-    loadJson(versionUrl);
-
-    if (_json.IsObject())
+    simdjson::dom::parser parser;
+    simdjson::dom::element doc;
+    if (loadJson(versionUrl, parser, doc))
     {
-        loadVersion(_json);
+        loadVersion(doc);
     }
 }
 
 void Manifest::parse(std::string_view manifestUrl)
 {
-    loadJson(manifestUrl);
-
-    if (!_json.HasParseError() && _json.IsObject())
+    simdjson::dom::parser parser;
+    simdjson::dom::element doc;
+    if (loadJson(manifestUrl, parser, doc))
     {
         // Register the local manifest root
         size_t found = manifestUrl.find_last_of("/\\");
@@ -138,7 +131,7 @@ void Manifest::parse(std::string_view manifestUrl)
         {
             _manifestRoot = manifestUrl.substr(0, found + 1);
         }
-        loadManifest(_json);
+        loadManifest(doc);
     }
 }
 
@@ -362,31 +355,7 @@ void Manifest::setAssetDownloadState(std::string_view key, const Manifest::Downl
     auto valueIt = _assets.find(key);
     if (valueIt != _assets.end())
     {
-        valueIt->second.downloadState = state;
-
-        // Update json object
-        if (_json.IsObject())
-        {
-            if (_json.HasMember(KEY_ASSETS))
-            {
-                rapidjson::Value& assets = _json[KEY_ASSETS];
-                if (assets.IsObject())
-                {
-                    if (assets.HasMember(key.data()))
-                    {
-                        rapidjson::Value& entry = assets[key.data()];
-                        if (entry.HasMember(KEY_DOWNLOAD_STATE) && entry[KEY_DOWNLOAD_STATE].IsInt())
-                        {
-                            entry[KEY_DOWNLOAD_STATE].SetInt((int)state);
-                        }
-                        else
-                        {
-                            entry.AddMember<int>(KEY_DOWNLOAD_STATE, (int)state, _json.GetAllocator());
-                        }
-                    }
-                }
-            }
-        }
+        valueIt.value().downloadState = state;
     }
 }
 
@@ -413,105 +382,95 @@ void Manifest::clear()
     }
 }
 
-Manifest::Asset Manifest::parseAsset(std::string_view path, const rapidjson::Value& json)
+Manifest::Asset Manifest::parseAsset(std::string_view path, const simdjson::dom::element& json)
 {
     Asset asset;
-    asset.path = path;
+    asset.path          = path;
+    asset.compressed    = false;
+    asset.size          = 0;
+    asset.downloadState = DownloadState::UNMARKED;
 
-    if (json.HasMember(KEY_MD5) && json[KEY_MD5].IsString())
-    {
-        asset.md5 = json[KEY_MD5].GetString();
-    }
-    else
-        asset.md5 = "";
+    simdjson::dom::object obj;
+    if (json.get_object().get(obj) != simdjson::SUCCESS)
+        return asset;
 
-    if (json.HasMember(KEY_PATH) && json[KEY_PATH].IsString())
-    {
-        asset.path = json[KEY_PATH].GetString();
-    }
+    std::string_view sv;
+    if (obj[KEY_MD5].get_string().get(sv) == simdjson::SUCCESS)
+        asset.md5 = sv;
 
-    if (json.HasMember(KEY_COMPRESSED) && json[KEY_COMPRESSED].IsBool())
-    {
-        asset.compressed = json[KEY_COMPRESSED].GetBool();
-    }
-    else
-        asset.compressed = false;
+    if (obj[KEY_PATH].get_string().get(sv) == simdjson::SUCCESS)
+        asset.path = sv;
 
-    if (json.HasMember(KEY_SIZE) && json[KEY_SIZE].IsInt())
-    {
-        asset.size = json[KEY_SIZE].GetInt();
-    }
-    else
-        asset.size = 0;
+    bool compressed = false;
+    if (obj[KEY_COMPRESSED].get_bool().get(compressed) == simdjson::SUCCESS)
+        asset.compressed = compressed;
 
-    if (json.HasMember(KEY_DOWNLOAD_STATE) && json[KEY_DOWNLOAD_STATE].IsInt())
-    {
-        asset.downloadState = (json[KEY_DOWNLOAD_STATE].GetInt());
-    }
-    else
-        asset.downloadState = DownloadState::UNMARKED;
+    double sz = 0.0;
+    if (obj[KEY_SIZE].get_double().get(sz) == simdjson::SUCCESS)
+        asset.size = static_cast<float>(sz);
+
+    int64_t dlState = 0;
+    if (obj[KEY_DOWNLOAD_STATE].get_int64().get(dlState) == simdjson::SUCCESS)
+        asset.downloadState = static_cast<int>(dlState);
 
     return asset;
 }
 
-void Manifest::loadVersion(const rapidjson::Document& json)
+void Manifest::loadVersion(const simdjson::dom::element& json)
 {
+    simdjson::dom::object obj;
+    if (json.get_object().get(obj) != simdjson::SUCCESS)
+        return;
+
+    std::string_view sv;
     // Retrieve remote manifest url
-    if (json.HasMember(KEY_MANIFEST_URL) && json[KEY_MANIFEST_URL].IsString())
-    {
-        _remoteManifestUrl = json[KEY_MANIFEST_URL].GetString();
-    }
+    if (obj[KEY_MANIFEST_URL].get_string().get(sv) == simdjson::SUCCESS)
+        _remoteManifestUrl = sv;
 
     // Retrieve remote version url
-    if (json.HasMember(KEY_VERSION_URL) && json[KEY_VERSION_URL].IsString())
-    {
-        _remoteVersionUrl = json[KEY_VERSION_URL].GetString();
-    }
+    if (obj[KEY_VERSION_URL].get_string().get(sv) == simdjson::SUCCESS)
+        _remoteVersionUrl = sv;
 
     // Retrieve local version
-    if (json.HasMember(KEY_VERSION) && json[KEY_VERSION].IsString())
-    {
-        _version = json[KEY_VERSION].GetString();
-    }
+    if (obj[KEY_VERSION].get_string().get(sv) == simdjson::SUCCESS)
+        _version = sv;
 
     // Retrieve local group version
-    if (json.HasMember(KEY_GROUP_VERSIONS))
+    simdjson::dom::object groupVers;
+    if (obj[KEY_GROUP_VERSIONS].get_object().get(groupVers) == simdjson::SUCCESS)
     {
-        const rapidjson::Value& groupVers = json[KEY_GROUP_VERSIONS];
-        if (groupVers.IsObject())
+        for (auto [k, v] : groupVers)
         {
-            for (rapidjson::Value::ConstMemberIterator itr = groupVers.MemberBegin(); itr != groupVers.MemberEnd();
-                 ++itr)
-            {
-                std::string group   = itr->name.GetString();
-                std::string version = "0";
-                if (itr->value.IsString())
-                {
-                    version = itr->value.GetString();
-                }
-                _groups.emplace_back(group);
-                _groupVer.emplace(group, version);
-            }
+            std::string group{k};
+            std::string version = "0";
+            std::string_view verSv;
+            if (v.get_string().get(verSv) == simdjson::SUCCESS)
+                version = verSv;
+            _groups.emplace_back(group);
+            _groupVer.emplace(std::move(group), std::move(version));
         }
     }
 
     // Retrieve local engine version
-    if (json.HasMember(KEY_ENGINE_VERSION) && json[KEY_ENGINE_VERSION].IsString())
-    {
-        _engineVer = json[KEY_ENGINE_VERSION].GetString();
-    }
+    if (obj[KEY_ENGINE_VERSION].get_string().get(sv) == simdjson::SUCCESS)
+        _engineVer = sv;
 
     _versionLoaded = true;
 }
 
-void Manifest::loadManifest(const rapidjson::Document& json)
+void Manifest::loadManifest(const simdjson::dom::element& json)
 {
     loadVersion(json);
 
+    simdjson::dom::object obj;
+    if (json.get_object().get(obj) != simdjson::SUCCESS)
+        return;
+
     // Retrieve package url
-    if (json.HasMember(KEY_PACKAGE_URL) && json[KEY_PACKAGE_URL].IsString())
+    std::string_view sv;
+    if (obj[KEY_PACKAGE_URL].get_string().get(sv) == simdjson::SUCCESS)
     {
-        _packageUrl = json[KEY_PACKAGE_URL].GetString();
+        _packageUrl = sv;
         // Append automatically "/"
         if (!_packageUrl.empty() && _packageUrl[_packageUrl.size() - 1] != '/')
         {
@@ -520,33 +479,26 @@ void Manifest::loadManifest(const rapidjson::Document& json)
     }
 
     // Retrieve all assets
-    if (json.HasMember(KEY_ASSETS))
+    simdjson::dom::object assets;
+    if (obj[KEY_ASSETS].get_object().get(assets) == simdjson::SUCCESS)
     {
-        const rapidjson::Value& assets = json[KEY_ASSETS];
-        if (assets.IsObject())
+        for (auto [k, v] : assets)
         {
-            for (rapidjson::Value::ConstMemberIterator itr = assets.MemberBegin(); itr != assets.MemberEnd(); ++itr)
-            {
-                std::string key = itr->name.GetString();
-                Asset asset     = parseAsset(key, itr->value);
-                _assets.emplace(key, asset);
-            }
+            std::string key{k};
+            Asset asset = parseAsset(key, v);
+            _assets.emplace(std::move(key), std::move(asset));
         }
     }
 
     // Retrieve all search paths
-    if (json.HasMember(KEY_SEARCH_PATHS))
+    simdjson::dom::array paths;
+    if (obj[KEY_SEARCH_PATHS].get_array().get(paths) == simdjson::SUCCESS)
     {
-        const rapidjson::Value& paths = json[KEY_SEARCH_PATHS];
-        if (paths.IsArray())
+        for (auto item : paths)
         {
-            for (rapidjson::SizeType i = 0; i < paths.Size(); ++i)
-            {
-                if (paths[i].IsString())
-                {
-                    _searchPaths.emplace_back(paths[i].GetString());
-                }
-            }
+            std::string_view pathSv;
+            if (item.get_string().get(pathSv) == simdjson::SUCCESS)
+                _searchPaths.emplace_back(pathSv);
         }
     }
 
@@ -555,11 +507,59 @@ void Manifest::loadManifest(const rapidjson::Document& json)
 
 void Manifest::saveToFile(std::string_view filepath)
 {
-    rapidjson::StringBuffer buffer;
-    rapidjson::PrettyWriter<rapidjson::StringBuffer> writer(buffer);
-    _json.Accept(writer);
+    JsonWriter<true> writer;
+    writer.writeStartObject();
 
-    FileUtils::getInstance()->writeStringToFile(buffer.GetString(), filepath);
+    if (!_packageUrl.empty())
+        writer.writeString(KEY_PACKAGE_URL, _packageUrl);
+    if (!_remoteManifestUrl.empty())
+        writer.writeString(KEY_MANIFEST_URL, _remoteManifestUrl);
+    if (!_remoteVersionUrl.empty())
+        writer.writeString(KEY_VERSION_URL, _remoteVersionUrl);
+    if (!_version.empty())
+        writer.writeString(KEY_VERSION, _version);
+    if (!_engineVer.empty())
+        writer.writeString(KEY_ENGINE_VERSION, _engineVer);
+
+    if (!_groupVer.empty())
+    {
+        writer.writeStartObject(KEY_GROUP_VERSIONS);
+        for (const auto& [group, ver] : _groupVer)
+            writer.writeString(group, ver);
+        writer.writeEndObject();
+    }
+
+    if (!_assets.empty())
+    {
+        writer.writeStartObject(KEY_ASSETS);
+        for (const auto& [key, asset] : _assets)
+        {
+            writer.writeStartObject(key);
+            if (asset.path != key)
+                writer.writeString(KEY_PATH, asset.path);
+            writer.writeString(KEY_MD5, asset.md5);
+            if (asset.compressed)
+                writer.writeBool(KEY_COMPRESSED, asset.compressed);
+            if (asset.size != 0.0f)
+                writer.writeNumber(KEY_SIZE, asset.size);
+            if (asset.downloadState != DownloadState::UNMARKED)
+                writer.writeNumber(KEY_DOWNLOAD_STATE, asset.downloadState);
+            writer.writeEndObject();
+        }
+        writer.writeEndObject();
+    }
+
+    if (!_searchPaths.empty())
+    {
+        writer.writeStartArray(KEY_SEARCH_PATHS);
+        for (const auto& path : _searchPaths)
+            writer.writeStringValue(path);
+        writer.writeEndArray();
+    }
+
+    writer.writeEndObject();
+
+    FileUtils::getInstance()->writeStringToFile(static_cast<std::string_view>(writer), filepath);
 }
 
 NS_AX_EXT_END

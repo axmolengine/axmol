@@ -36,6 +36,7 @@
 #include "axmol/renderer/RenderState.h"
 #include "axmol/renderer/TextureCube.h"
 #include "axmol/renderer/Shaders.h"
+#include "axmol/rhi/GraphicsCore.h"
 
 #if AX_ENABLE_CONTEXT_LOSS_RECOVERY
 #    include "axmol/base/CustomEvent.h"
@@ -139,7 +140,7 @@ bool CameraBackgroundDepthBrush::init()
     _programState = new rhi::ProgramState(program);
     Object::assign(_vertexLayout, program->getVertexLayout());
 
-    _locDepth = _programState->getUniformLocation("dpeth");
+    _locDepth = _programState->getUniformLocation("depth");
 
     _customCommand.setWeakPSVL(_programState, _vertexLayout);
 
@@ -192,7 +193,8 @@ void CameraBackgroundDepthBrush::drawBackground(const SceneRenderState& state)
     blend.writeMask = _clearColor ? rhi::ColorWriteMask::ALL : rhi::ColorWriteMask::NONE;
 
     // draw
-    _programState->setUniform(_locDepth, &_depth, sizeof(_depth));
+    const float clipDepth = rhi::GraphicsCore::isOpenGL() ? _depth * 2.0f - 1.0f : _depth;
+    _programState->setUniform(_locDepth, &clipDepth, sizeof(clipDepth));
 
     renderer->addCommand(&_customCommand);
 
@@ -204,10 +206,12 @@ void CameraBackgroundDepthBrush::onBeforeDraw()
     auto* renderer               = Director::getInstance()->getRenderer();
     _stateBlock.stencilWriteMask = renderer->getStencilWriteMask();
     _stateBlock.depthTest        = renderer->getDepthTest();
+    _stateBlock.depthWrite       = renderer->getDepthWrite();
     _stateBlock.compareFunc      = renderer->getDepthCompareFunc();
 
     renderer->setStencilWriteMask(0);
     renderer->setDepthTest(true);
+    renderer->setDepthWrite(true);
     renderer->setDepthCompareFunc(rhi::CompareFunc::ALWAYS);
 }
 
@@ -216,6 +220,7 @@ void CameraBackgroundDepthBrush::onAfterDraw()
     auto* renderer = Director::getInstance()->getRenderer();
     renderer->setStencilWriteMask(_stateBlock.stencilWriteMask);
     renderer->setDepthTest(_stateBlock.depthTest);
+    renderer->setDepthWrite(_stateBlock.depthWrite);
     renderer->setDepthCompareFunc(_stateBlock.compareFunc);
 }
 

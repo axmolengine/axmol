@@ -13,6 +13,11 @@ axslcc_option(AXSLCC_SOURCE_FILE_EXTENSIONS ".hlsl")
 axslcc_option(AXSLCC_OUT_DIR ${CMAKE_BINARY_DIR}/runtime/axslc)
 axslcc_option(AXSLCC_FIND_PROG_ROOT "")
 axslcc_option(AXSLCC_FLAGS "-S")
+# Shader optimization level. Defaults to -O2 because unoptimized (-O0) SPIR-V
+# shaders (such as Effekseer's GPU particle compute/render shaders) can make
+# Adreno 660 (driver 512.530) fail vkCreateComputePipelines / vkCreateGraphicsPipelines
+# with VK_ERROR_UNKNOWN.
+axslcc_option(AXSLCC_OPT_LEVEL "-O2")
 
 find_program(AXSLCC_EXE NAMES axslcc
   PATHS ${AXSLCC_FIND_PROG_ROOT}
@@ -153,6 +158,9 @@ function(ax_add_shader_target target_name)
 
     separate_arguments(AXSLCC_FLAGS_LIST NATIVE_COMMAND "${AXSLCC_FLAGS}")
     list(APPEND SC_FLAGS ${AXSLCC_FLAGS_LIST})
+    if(AXSLCC_OPT_LEVEL)
+      list(APPEND SC_FLAGS ${AXSLCC_OPT_LEVEL})
+    endif()
 
     # Per-shader target override, otherwise use the backend-derived target list.
     set(SC_TARGET_LIST ${TARGET_LIST})
@@ -199,40 +207,43 @@ function(ax_add_shader_target target_name)
 
     set(SC_OUTPUT "${OUT_DIR}/${FILE_NAME}")
     file(TO_CMAKE_PATH "${SC_OUTPUT}" SC_OUTPUT)
+    file(RELATIVE_PATH SC_DEPFILE "${AXSLCC_OUT_DIR}" "${SC_OUTPUT}")
+    set(SC_DEPFILE "${CMAKE_BINARY_DIR}/axslc-deps/${SC_DEPFILE}")
     set(SC_COMMENT "[${AX_RENDER_API}] Compiling shader ${SC_FILE} to ${SC_OUTPUT} ...")
 
     get_source_file_property(SOURCE_SC_VARIANTS ${SC_FILE} AXSLCC_VARIANT_DEFINES)
 
     if(SOURCE_SC_VARIANTS STREQUAL "NOTFOUND")
       set_source_files_properties(${SC_FILE} DIRECTORY ${CMAKE_BINARY_DIR} PROPERTIES AXSLCC_OUTPUT ${SC_OUTPUT})
-      add_custom_command(
-        MAIN_DEPENDENCY ${SC_FILE}
-        OUTPUT ${SC_OUTPUT}
-        COMMAND ${AXSLCC_EXE} ${SC_FLAGS} "-o" "${SC_OUTPUT}" "${SC_FILE}"
-        COMMENT "${SC_COMMENT}"
-        VERBATIM
-      )
-      list(APPEND compiled_shaders ${SC_OUTPUT})
-    else()
-      set(SC_OUTPUTS "${SC_OUTPUT}")
-      set(SC_CMD_LINES COMMAND ${AXSLCC_EXE} ${SC_FLAGS} "-o" "${SC_OUTPUT}" "${SC_FILE}")
-      set(vidx 0)
-      foreach(variant_defs ${SOURCE_SC_VARIANTS})
-        math(EXPR vidx "${vidx} + 1")
-        set(SC_VOUT "${SC_OUTPUT}_${vidx}")
-        list(APPEND SC_OUTPUTS "${SC_VOUT}")
-        axslcc_parse_defines("${variant_defs}" VARIANT_DEFINES)
-        list(APPEND SC_CMD_LINES COMMAND ${AXSLCC_EXE} ${SC_FLAGS} ${VARIANT_DEFINES} "-o" "${SC_VOUT}" "${SC_FILE}")
-      endforeach()
-      add_custom_command(
-        MAIN_DEPENDENCY ${SC_FILE}
-        OUTPUT ${SC_OUTPUTS}
-        ${SC_CMD_LINES}
-        COMMENT "${SC_COMMENT}"
-        VERBATIM
-      )
-      list(APPEND compiled_shaders ${SC_OUTPUTS})
+      set(SOURCE_SC_VARIANTS "")
     endif()
+
+    add_custom_command(
+      MAIN_DEPENDENCY ${SC_FILE}
+      OUTPUT "${SC_DEPFILE}.d" ${SC_OUTPUT}
+      COMMAND ${AXSLCC_EXE} ${SC_FLAGS} "--depfile" "${SC_DEPFILE}.d" "-o" "${SC_OUTPUT}" "${SC_FILE}"
+      DEPFILE "${SC_DEPFILE}.d"
+      COMMENT "${SC_COMMENT}"
+      VERBATIM
+    )
+    list(APPEND compiled_shaders ${SC_OUTPUT})
+
+    set(vidx 0)
+    foreach(variant_defs ${SOURCE_SC_VARIANTS})
+      math(EXPR vidx "${vidx} + 1")
+      set(SC_VOUT "${SC_OUTPUT}_${vidx}")
+      axslcc_parse_defines("${variant_defs}" VARIANT_DEFINES)
+      add_custom_command(
+        DEPENDS ${SC_FILE}
+        OUTPUT "${SC_DEPFILE}_${vidx}.d" ${SC_VOUT}
+        COMMAND ${AXSLCC_EXE} ${SC_FLAGS} ${VARIANT_DEFINES} "--depfile" "${SC_DEPFILE}_${vidx}.d" "-o" "${SC_VOUT}" "${SC_FILE}"
+        DEPFILE "${SC_DEPFILE}_${vidx}.d"
+        COMMENT "[${AX_RENDER_API}] Compiling shader ${SC_FILE} to ${SC_VOUT} ..."
+        VERBATIM
+      )
+      list(APPEND compiled_shaders ${SC_VOUT})
+      target_sources(${target_name} PRIVATE ${SC_VOUT})
+    endforeach()
   endforeach()
 
   target_sources(${target_name} PRIVATE ${opt_FILES})
@@ -295,9 +306,9 @@ function(ax_target_embed_compiled_shaders target_name rc_output)
   string(APPEND _filters_xml_content "  </ItemGroup>\n</Project>")
 
   set(props_file "${rt_output}/axslc.props")
-  write_file("${props_file}" "${_props_xml_content}")
+  file(WRITE "${props_file}" "${_props_xml_content}")
   set(filters_file "${rt_output}/axslc.filters.props")
-  write_file("${filters_file}" "${_filters_xml_content}")
+  file(WRITE "${filters_file}" "${_filters_xml_content}")
   set_target_properties(${target_name} PROPERTIES VS_USER_PROPS "${props_file}" VS_FILTER_PROPS "${filters_file}")
 endfunction()
 

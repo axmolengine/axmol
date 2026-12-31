@@ -31,13 +31,13 @@ public:                                   \
 
 struct SCNEXT_API SerData
 {
-    const rapidjson::Value* _rData;
+    const simdjson::dom::element* _rData;
     ax::ext::stExpCocoNode* _cocoNode;
     ax::ext::CocoLoader* _cocoLoader;
     SerData()
     {
-        _rData      = NULL;
-        _cocoNode   = NULL;
-        _cocoLoader = NULL;
+        _rData      = nullptr;
+        _cocoNode   = nullptr;
+        _cocoLoader = nullptr;
     }
 };
