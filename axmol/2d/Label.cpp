@@ -1967,7 +1967,8 @@ void Label::updateBuffer(TextureAtlas* textureAtlas, CustomCommand& customComman
 void Label::updateEffectUniforms(BatchCommand& batch,
                                  TextureAtlas* textureAtlas,
                                  const SceneRenderState& state,
-                                 const Mat4& transform)
+                                 const Mat4& transform,
+                                 uint32_t flags)
 {
     updateBuffer(textureAtlas, batch.textCommand);
 
@@ -1996,7 +1997,7 @@ void Label::updateEffectUniforms(BatchCommand& batch,
                 auto shadowPS    = batch.shadowCommand.unsafePS();
                 shadowPS->setUniform(_effectColorLocation, &shadowColor, sizeof(Vec4));
                 shadowPS->setUniform(_passLocation, &pass, sizeof(pass));
-                batch.shadowCommand.init(_globalZOrder);
+                batch.shadowCommand.init(_globalZOrder, transform, flags, state.getView());
                 state.getRenderer()->addCommand(&batch.shadowCommand);
             }
 
@@ -2013,7 +2014,7 @@ void Label::updateEffectUniforms(BatchCommand& batch,
                     effectPS->setUniform(_effectColorLocation, &effectColor, sizeof(Vec4));
                     effectPS->setUniform(_effectWidthLocation, &effectWidth, sizeof(float));
                     effectPS->setUniform(_passLocation, &pass, sizeof(pass));
-                    batch.effectCommand.init(_globalZOrder);
+                    batch.effectCommand.init(_globalZOrder, transform, flags, state.getView());
                     state.getRenderer()->addCommand(&batch.effectCommand);
                 }
 
@@ -2035,7 +2036,7 @@ void Label::updateEffectUniforms(BatchCommand& batch,
                     auto effectPS = batch.effectCommand.unsafePS();
                     effectPS->setUniform(_effectColorLocation, &effectColor, sizeof(Vec4));
                     effectPS->setUniform(_passLocation, &pass, sizeof(pass));
-                    batch.effectCommand.init(_globalZOrder);
+                    batch.effectCommand.init(_globalZOrder, transform, flags, state.getView());
                     state.getRenderer()->addCommand(&batch.effectCommand);
                 }
 
@@ -2056,7 +2057,7 @@ void Label::updateEffectUniforms(BatchCommand& batch,
             {
                 auto shadowPS = batch.shadowCommand.unsafePS();
                 shadowPS->setUniform(_textColorLocation, &_shadowColor, sizeof(Vec4));
-                batch.shadowCommand.init(_globalZOrder);
+                batch.shadowCommand.init(_globalZOrder, transform, flags, state.getView());
                 state.getRenderer()->addCommand(&batch.shadowCommand);
             }
         }
@@ -2072,7 +2073,7 @@ void Label::updateEffectUniforms(BatchCommand& batch,
                 shadowPS->setUniform(_textColorLocation, &_shadowColor, sizeof(Vec4));
                 shadowPS->setUniform(_effectColorLocation, &_shadowColor, sizeof(Vec4));
                 shadowPS->setUniform(_passLocation, &pass, sizeof(pass));
-                batch.shadowCommand.init(_globalZOrder);
+                batch.shadowCommand.init(_globalZOrder, transform, flags, state.getView());
                 state.getRenderer()->addCommand(&batch.shadowCommand);
             }
 
@@ -2085,7 +2086,7 @@ void Label::updateEffectUniforms(BatchCommand& batch,
                 effectPS->setUniform(_effectColorLocation, &_effectColor, sizeof(Vec4));
                 effectPS->setUniform(_effectWidthLocation, &effectWidth, sizeof(float));
                 effectPS->setUniform(_passLocation, &pass, sizeof(pass));
-                batch.effectCommand.init(_globalZOrder);
+                batch.effectCommand.init(_globalZOrder, transform, flags, state.getView());
                 state.getRenderer()->addCommand(&batch.effectCommand);
             }
 
@@ -2110,7 +2111,7 @@ void Label::updateEffectUniforms(BatchCommand& batch,
             setColor(Color32{_shadowColor});
             batch.shadowCommand.updateVertexBuffer(
                 textureAtlas->getQuads(), (unsigned int)(textureAtlas->getTotalQuads() * sizeof(V3F_T2F_C4B_Quad)));
-            batch.shadowCommand.init(_globalZOrder);
+            batch.shadowCommand.init(_globalZOrder, transform, flags, state.getView());
             state.getRenderer()->addCommand(&batch.shadowCommand);
 
             _displayedColor.a = oldOPacity;
@@ -2118,7 +2119,7 @@ void Label::updateEffectUniforms(BatchCommand& batch,
         }
     }
 
-    batch.textCommand.init(_globalZOrder);
+    batch.textCommand.init(_globalZOrder, transform, flags, state.getView());
     state.getRenderer()->addCommand(&batch.textCommand);
 }
 
@@ -2203,7 +2204,7 @@ void Label::draw(const SceneRenderState& state, const Mat4& transform, uint32_t 
                 }
                 batch.textCommand.unsafePS()->setUniform(_mvpMatrixLocation, matrixMVP.m, sizeof(matrixMVP.m));
                 batch.effectCommand.unsafePS()->setUniform(_mvpMatrixLocation, matrixMVP.m, sizeof(matrixMVP.m));
-                updateEffectUniforms(batch, textureAtlas, state, transform);
+                updateEffectUniforms(batch, textureAtlas, state, transform, flags);
             }
         }
     }
