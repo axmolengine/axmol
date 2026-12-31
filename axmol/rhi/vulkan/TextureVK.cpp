@@ -164,6 +164,11 @@ void TextureHandle::destroy(GraphicsDeviceImpl* driver, uint64_t fenceValue)
         driver->disposeImageView(view, fenceValue);
         view = VK_NULL_HANDLE;
     }
+    if (depthView != VK_NULL_HANDLE)
+    {
+        driver->disposeImageView(depthView, fenceValue);
+        depthView = VK_NULL_HANDLE;
+    }
     if (image != VK_NULL_HANDLE)
     {
         driver->disposeImage(image, fenceValue);
@@ -769,7 +774,7 @@ void TextureImpl::ensureNativeTexture()
         else
         {
             imageInfo.usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
-            _rtFinalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+            _rtFinalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         }
 
         // Optional: if future plan to use as input attachment in subpasses
@@ -842,6 +847,14 @@ void TextureImpl::ensureNativeTexture()
 
     res = vkCreateImageView(device, &viewInfo, nullptr, &_nativeTexture.view);
     VK_REQUIRE(res, "vkCreateImageView failed");
+
+    if (_desc.pixelFormat == PixelFormat::D24S8)
+    {
+        viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+
+        res = vkCreateImageView(device, &viewInfo, nullptr, &_nativeTexture.depthView);
+        VK_REQUIRE(res, "vkCreateImageView failed");
+    }
 }
 
 }  // namespace ax::rhi::vk

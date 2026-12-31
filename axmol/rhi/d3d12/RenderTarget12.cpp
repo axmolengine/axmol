@@ -210,6 +210,7 @@ void RenderTargetImpl::beginRenderPass(ID3D12GraphicsCommandList* cmd,
         if (_depthStencil)
         {
             pDSV = &_dsvHandle;
+            static_cast<TextureImpl*>(_depthStencil.texture)->transitionState(cmd, D3D12_RESOURCE_STATE_DEPTH_WRITE);
             if (bitmask::any(renderPassDesc.flags.clear, TargetBufferFlags::DEPTH_AND_STENCIL))
             {
                 cmd->ClearDepthStencilView(_dsvHandle, D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL,
@@ -237,6 +238,12 @@ void RenderTargetImpl::endRenderPass(ID3D12GraphicsCommandList* cmd, uint32_t im
             if (!texImpl)
                 break;
 
+            texImpl->transitionState(cmd, texImpl->getRenderTargetFinalState());
+        }
+
+        if (_depthStencil)
+        {
+            auto texImpl = static_cast<TextureImpl*>(_depthStencil.texture);
             texImpl->transitionState(cmd, texImpl->getRenderTargetFinalState());
         }
     }
