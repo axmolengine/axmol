@@ -321,7 +321,7 @@ protected:
 
     std::string _texFile;
 
-    /// Material values of the model file, set by MeshRenderer.
+    // Material values of the model file, set by MeshRenderer.
     Vec4 _baseColor    = Vec4(1.0f, 1.0f, 1.0f, 1.0f);
     float _alphaCutoff = 0.0f;
     bool _transparent  = false;

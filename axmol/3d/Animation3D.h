@@ -1,6 +1,7 @@
 /****************************************************************************
  Copyright (c) 2014-2016 Chukong Technologies Inc.
  Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
+ Copyright (c) 2019-present Simdsoft Limited.
 
  https://axmol.dev/
 
@@ -107,7 +108,7 @@ protected:
 
     float _duration;  // animation duration
 
-    bool _absoluteNodeTransforms = false;
+    bool _absoluteNodeTransforms = false;  // whether the curves replace the transform of a node
 };
 
 /**

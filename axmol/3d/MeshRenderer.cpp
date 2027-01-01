@@ -9,6 +9,10 @@
  ****************************************************************************/
 
 #include "axmol/3d/MeshRenderer.h"
+
+#include <ctype.h>
+#include <algorithm>
+
 #include "axmol/3d/ObjLoader.h"
 #include "axmol/3d/GltfLoader.h"
 #include "axmol/3d/MeshSkin.h"
@@ -30,9 +34,6 @@
 #include "axmol/renderer/Material.h"
 #include "axmol/renderer/Technique.h"
 #include "axmol/renderer/Pass.h"
-
-#include <algorithm>
-#include <ctype.h>
 
 namespace ax
 {
@@ -238,7 +239,7 @@ bool MeshRenderer::loadFromFile(std::string_view path,
 
     std::string ext = FileUtils::getPathExtension(path);
     std::transform(ext.begin(), ext.end(), ext.begin(),
-                   [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
+                   [](unsigned char character) { return static_cast<char>(tolower(character)); });
     if (ext == ".obj")
     {
         return Bundle3D::loadObj(*meshdatas, *materialdatas, *nodedatas, fullPath);
@@ -539,6 +540,11 @@ void MeshRenderer::genMaterial(bool useLight)
     }
 }
 
+void MeshRenderer::createNode(NodeData* nodedata, Node* root, const MaterialDatas& materialdatas, bool singleMesh)
+{
+    createNode(nodedata, root, materialdatas, singleMesh, false);
+}
+
 void MeshRenderer::createNode(NodeData* nodedata,
                               Node* root,
                               const MaterialDatas& materialdatas,
@@ -735,13 +741,13 @@ static Texture2D* addStraightAlphaTexture(TextureCache* textureCache, const NTex
 /** A normal map without any bumps. */
 static Texture2D* getFlatNormalTexture(TextureCache* textureCache)
 {
-    constexpr std::string_view key = "/flat-normal-texture"sv;
-    if (auto* texture = textureCache->getTextureForKey(key))
+    constexpr std::string_view KEY = "/flat-normal-texture"sv;
+    if (auto* texture = textureCache->getTextureForKey(KEY))
         return texture;
     const uint8_t pixel[] = {128, 128, 255, 255};
     auto* image           = new Image();
     image->initWithRawData(pixel, sizeof(pixel), 1, 1, 8);
-    auto* texture = textureCache->addImage(image, key);
+    auto* texture = textureCache->addImage(image, KEY);
     image->release();
     return texture;
 }

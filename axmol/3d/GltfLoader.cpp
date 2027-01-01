@@ -1,19 +1,26 @@
+/****************************************************************************
+ Copyright (c) 2019-present Simdsoft Limited.
+
+ https://axmol.dev/
+
+ SPDX-License-Identifier: MIT
+ ****************************************************************************/
 #include "axmol/3d/GltfLoader.h"
+
+#include <stdint.h>
+#include <string.h>
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <memory>
+#include <string>
+#include <unordered_set>
+#include <vector>
 
 #include "axmol/base/Logging.h"
 #include "axmol/base/Utils.h"
 #include "axmol/base/json.h"
 #include "axmol/platform/FileUtils.h"
-
-#include <algorithm>
-#include <array>
-#include <cmath>
-#include <stdint.h>
-#include <string.h>
-#include <memory>
-#include <string>
-#include <unordered_set>
-#include <vector>
 
 namespace ax::GltfLoader
 {
@@ -314,7 +321,6 @@ float linearToSrgb(float value)
     return value <= 0.0031308f ? value * 12.92f : 1.055f * std::pow(value, 1.0f / 2.4f) - 0.055f;
 }
 
-/** A parsed glTF file. The arrays are copied out of the document, because simdjson has no random access to them. */
 /** Calculates TANGENT and BINORMAL. They are behind POSITION and NORMAL, TEXCOORD0 is behind them. */
 void addTangents(MeshData& mesh, const IndexArray& indexArray)
 {
@@ -376,6 +382,7 @@ void addTangents(MeshData& mesh, const IndexArray& indexArray)
     }
 }
 
+/** A parsed glTF file. The arrays are copied out of the document, because simdjson has no random access to them. */
 class GltfAsset
 {
 public:
@@ -458,20 +465,20 @@ bool GltfAsset::open()
     if (_file.isNull())
         return fail("the file can't be read");
 
-    const auto* bytes         = _file.getBytes();
-    const auto fileSize       = static_cast<uint64_t>(_file.getSize());
-    std::string_view json     = {reinterpret_cast<const char*>(bytes), static_cast<size_t>(fileSize)};
-    constexpr auto headerSize = 12u;
-    if (fileSize >= headerSize && memcmp(bytes, "glTF", 4) == 0)
+    const auto* bytes              = _file.getBytes();
+    const auto fileSize            = static_cast<uint64_t>(_file.getSize());
+    std::string_view json          = {reinterpret_cast<const char*>(bytes), static_cast<size_t>(fileSize)};
+    constexpr uint64_t HEADER_SIZE = 12;
+    if (fileSize >= HEADER_SIZE && memcmp(bytes, "glTF", 4) == 0)
     {
         const uint32_t version = readUint32(bytes + 4);
         const uint64_t length  = readUint32(bytes + 8);
         if (version != 2)
             return fail("GLB version {} is not supported", version);
-        if (length > fileSize || length < headerSize)
+        if (length > fileSize || length < HEADER_SIZE)
             return fail("the GLB file is truncated");
         json            = {};
-        uint64_t offset = headerSize;
+        uint64_t offset = HEADER_SIZE;
         while (offset + 8 <= length)
         {
             const uint64_t chunkLength = readUint32(bytes + offset);

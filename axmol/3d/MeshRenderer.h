@@ -235,6 +235,14 @@ public:
     /** generate default material. */
     void genMaterial(bool useLight = false);
 
+    void createNode(NodeData* nodedata, Node* root, const MaterialDatas& materialdatas, bool singleMesh);
+
+    /**
+     * Creates the renderers of a node and its children below `root`.
+     *
+     * @param singleMesh Whether the mesh of the node is added to this renderer instead of a new child.
+     * @param keepHierarchy Whether every child node gets its own renderer, even if it is the only one.
+     */
     void createNode(NodeData* nodedata,
                     Node* root,
                     const MaterialDatas& materialdatas,

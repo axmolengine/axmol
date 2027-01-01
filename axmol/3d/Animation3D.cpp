@@ -9,14 +9,15 @@
  ****************************************************************************/
 
 #include "axmol/3d/Animation3D.h"
+
+#include <ctype.h>
+#include <algorithm>
+
 #include "axmol/3d/Bundle3D.h"
 #include "axmol/3d/GltfLoader.h"
 #include "axmol/platform/FileUtils.h"
 #include "axmol/tlx/vector.hpp"
 #include "axmol/tlx/utility.hpp"
-
-#include <algorithm>
-#include <ctype.h>
 
 namespace ax
 {
@@ -48,7 +49,7 @@ bool Animation3D::initWithFile(std::string_view filename, std::string_view anima
 
     auto extension = FileUtils::getPathExtension(fullPath);
     std::transform(extension.begin(), extension.end(), extension.begin(),
-                   [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
+                   [](unsigned char character) { return static_cast<char>(tolower(character)); });
     if (extension == ".gltf" || extension == ".glb")
     {
         Animation3DData animationdata;

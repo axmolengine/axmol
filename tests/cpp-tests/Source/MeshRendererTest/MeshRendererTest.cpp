@@ -213,7 +213,7 @@ MeshRendererGltfMaterialTest::MeshRendererGltfMaterialTest()
     addChild(DirectionLight::create(Vec3(0.6f, -0.6f, -0.6f), Color32(200, 200, 200)));
     addChild(AmbientLight::create(Color32(70, 70, 70)));
 
-    constexpr std::string_view holes = "\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0}}";
+    constexpr std::string_view HOLES = "\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0}}";
     const struct
     {
         const char* name;
@@ -221,8 +221,8 @@ MeshRendererGltfMaterialTest::MeshRendererGltfMaterialTest()
         std::string material;
         bool turned;
     } items[] = {
-        {"gltf_opaque.gltf", "opaque", std::string(holes), false},
-        {"gltf_mask.gltf", "mask, back side", std::string(holes) + ",\"alphaMode\":\"MASK\",\"doubleSided\":true",
+        {"gltf_opaque.gltf", "opaque", std::string(HOLES), false},
+        {"gltf_mask.gltf", "mask, back side", std::string(HOLES) + ",\"alphaMode\":\"MASK\",\"doubleSided\":true",
          true},
         {"gltf_blend.gltf", "blend",
          "\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.05,0.2,1,0.4]},\"alphaMode\":\"BLEND\"", false},
@@ -230,7 +230,7 @@ MeshRendererGltfMaterialTest::MeshRendererGltfMaterialTest()
         {"gltf_bumps.gltf", "normal map",
          "\"pbrMetallicRoughness\":{\"baseColorFactor\":[1,0.5,0.1,1]},\"normalTexture\":{\"index\":1}", false},
         {"gltf_bumps_mask.gltf", "mask, normal map",
-         std::string(holes) + ",\"alphaMode\":\"MASK\",\"normalTexture\":{\"index\":1}", false},
+         std::string(HOLES) + ",\"alphaMode\":\"MASK\",\"normalTexture\":{\"index\":1}", false},
     };
 
     const auto size  = _director->getCanvasSize();

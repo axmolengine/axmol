@@ -41,17 +41,17 @@ public:
     /// Adds an axis aligned box from `low` to `high`. All vertices belong to `joint` if it is not negative.
     void addBox(const ax::Vec3& low, const ax::Vec3& high, int joint = -1)
     {
-        static constexpr float faces[6][3][3] = {
+        static constexpr float FACES[6][3][3] = {
             {{0, 0, 1}, {1, 0, 0}, {0, 1, 0}},  {{0, 0, -1}, {-1, 0, 0}, {0, 1, 0}},
             {{1, 0, 0}, {0, 0, -1}, {0, 1, 0}}, {{-1, 0, 0}, {0, 0, 1}, {0, 1, 0}},
             {{0, 1, 0}, {1, 0, 0}, {0, 0, -1}}, {{0, -1, 0}, {1, 0, 0}, {0, 0, 1}}};
-        static constexpr float corners[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
+        static constexpr float CORNERS[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
         const ax::Vec3 center                = (low + high) * 0.5f;
         const ax::Vec3 size                  = (high - low) * 0.5f;
-        for (const auto& face : faces)
+        for (const auto& face : FACES)
         {
             const auto first = static_cast<uint16_t>(_positions.size() / 3);
-            for (const auto& corner : corners)
+            for (const auto& corner : CORNERS)
             {
                 float position[3];
                 for (int axis = 0; axis < 3; ++axis)
@@ -147,17 +147,17 @@ public:
     /// Writes a texture with a different color in every corner: red, green / blue, yellow.
     static bool writeTexture(std::string_view name)
     {
-        constexpr int size                    = 64;
-        static constexpr uint8_t colors[4][3] = {{230, 60, 50}, {70, 190, 80}, {60, 110, 230}, {240, 200, 60}};
+        constexpr int SIZE                    = 64;
+        static constexpr uint8_t COLORS[4][3] = {{230, 60, 50}, {70, 190, 80}, {60, 110, 230}, {240, 200, 60}};
         std::vector<uint8_t> pixels;
-        for (int y = 0; y < size; ++y)
-            for (int x = 0; x < size; ++x)
+        for (int y = 0; y < SIZE; ++y)
+            for (int x = 0; x < SIZE; ++x)
             {
-                const auto& color = colors[(y >= size / 2 ? 2 : 0) + (x >= size / 2 ? 1 : 0)];
+                const auto& color = COLORS[(y >= SIZE / 2 ? 2 : 0) + (x >= SIZE / 2 ? 1 : 0)];
                 pixels.insert(pixels.end(), {color[0], color[1], color[2], 255});
             }
         ax::Image image;
-        return image.initWithRawData(pixels.data(), static_cast<ssize_t>(pixels.size()), size, size, 8) &&
+        return image.initWithRawData(pixels.data(), static_cast<ssize_t>(pixels.size()), SIZE, SIZE, 8) &&
                image.saveToFile(ax::FileUtils::getInstance()->getWritablePath() + std::string(name));
     }
 
@@ -275,15 +275,15 @@ private:
     template <typename Function>
     static bool writePixels(std::string_view name, Function getColor)
     {
-        constexpr int size = 128;
-        constexpr int half = size / 2;
+        constexpr int SIZE = 128;
+        constexpr int HALF = SIZE / 2;
         std::vector<uint8_t> pixels;
-        for (int y = 0; y < size; ++y)
-            for (int x = 0; x < size; ++x)
-                for (const float value : getColor((x % half + 0.5f) / half * 2 - 1, 1 - (y % half + 0.5f) / half * 2))
+        for (int y = 0; y < SIZE; ++y)
+            for (int x = 0; x < SIZE; ++x)
+                for (const float value : getColor((x % HALF + 0.5f) / HALF * 2 - 1, 1 - (y % HALF + 0.5f) / HALF * 2))
                     pixels.emplace_back(static_cast<uint8_t>(value * 255 + 0.5f));
         ax::Image image;
-        return image.initWithRawData(pixels.data(), static_cast<ssize_t>(pixels.size()), size, size, 8) &&
+        return image.initWithRawData(pixels.data(), static_cast<ssize_t>(pixels.size()), SIZE, SIZE, 8) &&
                image.saveToFile(ax::FileUtils::getInstance()->getWritablePath() + std::string(name), false);
     }
 
