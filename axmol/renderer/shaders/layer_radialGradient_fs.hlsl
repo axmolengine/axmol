@@ -1,5 +1,5 @@
 struct PS_IN {
-    float4 v_position : POSITION;
+    float4 v_position : TEXCOORD0;
 };
 
 cbuffer fs_ub {
