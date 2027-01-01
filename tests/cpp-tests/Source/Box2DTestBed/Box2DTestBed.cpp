@@ -84,7 +84,9 @@ Box2DTestBedTests::Box2DTestBedTests()
 
     for (int idx = 0; idx < g_sampleCount; ++idx)
     {
-        addTestCase(g_sampleEntries[idx].name, [idx]() { return Box2DTestBed::create(idx); });
+        // Some samples have the same name in different categories
+        addTestCase(fmt::format("{} - {}", g_sampleEntries[idx].category, g_sampleEntries[idx].name),
+                    [idx]() { return Box2DTestBed::create(idx); });
     }
 }
 

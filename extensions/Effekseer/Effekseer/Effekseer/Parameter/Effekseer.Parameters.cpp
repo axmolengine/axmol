@@ -1,4 +1,5 @@
 ﻿#include "Effekseer.Parameters.h"
+#include "../Utils/Effekseer.BinaryReader.h"
 #include "../Effekseer.EffectImplemented.h"
 #include "../Effekseer.Instance.h"
 #include "../Effekseer.InstanceGlobal.h"
@@ -10,50 +11,67 @@
 namespace Effekseer
 {
 
-void LoadGradient(Gradient& gradient, uint8_t*& pos, int32_t version)
+const int Gradient::KeyMax;
+
+bool LoadGradient(Gradient& gradient, BinaryReader<true>& reader, int32_t version)
 {
-	BinaryReader<true> reader(pos, std::numeric_limits<int>::max());
-	reader.Read(gradient.ColorCount);
-	for (int i = 0; i < gradient.ColorCount; i++)
+	(void)version;
+	if (!reader.Read(gradient.ColorCount, 0, Gradient::KeyMax) ||
+		!reader.Read(gradient.Colors.data(), gradient.ColorCount) ||
+		!reader.Read(gradient.AlphaCount, 0, Gradient::KeyMax) ||
+		!reader.Read(gradient.Alphas.data(), gradient.AlphaCount))
 	{
-		reader.Read(gradient.Colors[i]);
+		gradient.ColorCount = 0;
+		gradient.AlphaCount = 0;
+		return false;
 	}
-
-	reader.Read(gradient.AlphaCount);
-	for (int i = 0; i < gradient.AlphaCount; i++)
-	{
-		reader.Read(gradient.Alphas[i]);
-	}
-
-	pos += reader.GetOffset();
+	return true;
 }
 
-void NodeRendererTextureUVTypeParameter::Load(uint8_t*& pos, int32_t version)
+void NodeRendererTextureUVTypeParameter::Load(BinaryReader<true>& pos, int32_t version)
 {
-	memcpy(&Type, pos, sizeof(int));
-	pos += sizeof(int);
+	if (!pos.Peek(&Type, sizeof(int)))
+	{
+		return pos.MarkFailed();
+	}
+	pos.Skip(sizeof(int));
 
 	if (Type == TextureUVType::Strech)
 	{
 	}
 	else if (Type == TextureUVType::TilePerParticle)
 	{
-		memcpy(&TileEdgeHead, pos, sizeof(TileEdgeHead));
-		pos += sizeof(TileEdgeHead);
+		if (!pos.Peek(&TileEdgeHead, sizeof(TileEdgeHead)))
+		{
+			return pos.MarkFailed();
+		}
+		pos.Skip(sizeof(TileEdgeHead));
 
-		memcpy(&TileEdgeTail, pos, sizeof(TileEdgeTail));
-		pos += sizeof(TileEdgeTail);
+		if (!pos.Peek(&TileEdgeTail, sizeof(TileEdgeTail)))
+		{
+			return pos.MarkFailed();
+		}
+		pos.Skip(sizeof(TileEdgeTail));
 
-		memcpy(&TileLoopAreaBegin, pos, sizeof(TileLoopAreaBegin));
-		pos += sizeof(TileLoopAreaBegin);
+		if (!pos.Peek(&TileLoopAreaBegin, sizeof(TileLoopAreaBegin)))
+		{
+			return pos.MarkFailed();
+		}
+		pos.Skip(sizeof(TileLoopAreaBegin));
 
-		memcpy(&TileLoopAreaEnd, pos, sizeof(TileLoopAreaEnd));
-		pos += sizeof(TileLoopAreaEnd);
+		if (!pos.Peek(&TileLoopAreaEnd, sizeof(TileLoopAreaEnd)))
+		{
+			return pos.MarkFailed();
+		}
+		pos.Skip(sizeof(TileLoopAreaEnd));
 	}
 	else if (Type == TextureUVType::Tile)
 	{
-		memcpy(&TileLength, pos, sizeof(TileLength));
-		pos += sizeof(TileLength);
+		if (!pos.Peek(&TileLength, sizeof(TileLength)))
+		{
+			return pos.MarkFailed();
+		}
+		pos.Skip(sizeof(TileLength));
 	}
 }
 

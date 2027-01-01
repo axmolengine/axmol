@@ -143,6 +143,33 @@ static_assert(sizeof(EffekseerRenderer::GpuParticles::RenderConstants) == 304);
 static_assert(offsetof(EffekseerRenderer::GpuParticles::EmitterData, Transform) == 64);
 static_assert(offsetof(EffekseerRenderer::GpuParticles::ParticleData, Transform) == 32);
 
+// Single-UBO layouts matching cs_ub, vs_ub and fs_ub in gpu_particles_*.hlsl.
+struct ComputeUniformBlock
+{
+    EffekseerRenderer::GpuParticles::ComputeConstants constants;
+    EffekseerRenderer::GpuParticles::ParameterData paramData;
+    EffekseerRenderer::GpuParticles::EmitterData emitter;
+};
+struct RenderVSUniformBlock
+{
+    EffekseerRenderer::GpuParticles::RenderConstants constants;
+    EffekseerRenderer::GpuParticles::ParameterData paramData;
+    EffekseerRenderer::GpuParticles::EmitterData emitter;
+};
+struct RenderPSUniformBlock
+{
+    EffekseerRenderer::GpuParticles::RenderConstants constants;
+    EffekseerRenderer::GpuParticles::ParameterData paramData;
+};
+static_assert(sizeof(ComputeUniformBlock) == 496);
+static_assert(offsetof(ComputeUniformBlock, paramData) == 16);
+static_assert(offsetof(ComputeUniformBlock, emitter) == 384);
+static_assert(sizeof(RenderVSUniformBlock) == 784);
+static_assert(offsetof(RenderVSUniformBlock, paramData) == 304);
+static_assert(offsetof(RenderVSUniformBlock, emitter) == 672);
+static_assert(sizeof(RenderPSUniformBlock) == 672);
+static_assert(offsetof(RenderPSUniformBlock, paramData) == 304);
+
 ax::rhi::BlendOp ToBlendOp(Effekseer::Backend::BlendEquationType value)
 {
     switch (value)
@@ -797,22 +824,23 @@ public:
             }
         }
 
-        static constexpr std::array<std::string_view, Effekseer::Backend::DispatchParameter::BufferSlotCount>
-            uniformBlockNames = {"cb0", "cb1", "cb2", "cb3"};
-        size_t boundUniformBlockCount = 0;
-        for (int i = 0; i < Effekseer::Backend::DispatchParameter::BufferSlotCount; ++i)
+        auto ub0 = command.UniformBufferPtrs[0].DownCast<UniformBufferAX>();
+        auto ub1 = command.UniformBufferPtrs[1].DownCast<UniformBufferAX>();
+        auto ub2 = command.UniformBufferPtrs[2].DownCast<UniformBufferAX>();
+        if (!ub0 || ub0->data.size() != sizeof(ComputeUniformBlock::constants) ||
+            !ub1 || ub1->data.size() != sizeof(ComputeUniformBlock::paramData) ||
+            !ub2 || ub2->data.size() != sizeof(ComputeUniformBlock::emitter))
         {
-            auto ub = command.UniformBufferPtrs[i].DownCast<UniformBufferAX>();
-            if (ub && !ub->data.empty())
-                boundUniformBlockCount += ps->setUniformBlock(ax::rhi::ShaderStage::COMPUTE, uniformBlockNames[i],
-                                                               ub->data.data(), ub->data.size());
+            AXLOGE("Missing or mismatched Effekseer compute uniform buffers");
+            return;
         }
-        const auto activeUniformBlockCount = static_cast<size_t>(std::count_if(
-            ps->getActiveUniformBlockInfos().begin(), ps->getActiveUniformBlockInfos().end(),
-            [](const ax::rhi::UniformBlockInfo& block) { return block.stage == ax::rhi::ShaderStage::COMPUTE; }));
-        if (boundUniformBlockCount != activeUniformBlockCount)
+        ComputeUniformBlock csBlock{};
+        memcpy(&csBlock.constants, ub0->data.data(), sizeof(csBlock.constants));
+        memcpy(&csBlock.paramData, ub1->data.data(), sizeof(csBlock.paramData));
+        memcpy(&csBlock.emitter, ub2->data.data(), sizeof(csBlock.emitter));
+        if (!ps->setUniformBlock(ax::rhi::ShaderStage::COMPUTE, "cs_ub", &csBlock, sizeof(csBlock)))
         {
-            AXLOGE("Failed to bind all Effekseer compute uniform blocks");
+            AXLOGE("Failed to bind Effekseer compute uniform block");
             return;
         }
 
@@ -887,36 +915,32 @@ public:
         // next draw. Keep uniforms, textures, samplers and storage bindings
         // independent for every queued GPU draw.
         auto ps = pipeline->programState->clone();
-        static constexpr std::array<std::string_view, Effekseer::Backend::DrawParameter::BufferSlotCount>
-            vertexUniformBlockNames = {"cb0", "cb1", "cb2", "cb3"};
-        static constexpr std::array<std::string_view, Effekseer::Backend::DrawParameter::BufferSlotCount>
-            fragmentUniformBlockNames = {"RenderConstantsPS", "ParameterDataPS", "", ""};
-        size_t boundVertexUniformBlockCount = 0;
-        size_t boundFragmentUniformBlockCount = 0;
-        for (int i = 0; i < Effekseer::Backend::DrawParameter::BufferSlotCount; ++i)
+        auto ubv0 = param.VertexUniformBufferPtrs[0].DownCast<UniformBufferAX>();
+        auto ubv1 = param.VertexUniformBufferPtrs[1].DownCast<UniformBufferAX>();
+        auto ubv2 = param.VertexUniformBufferPtrs[2].DownCast<UniformBufferAX>();
+        auto ubp0 = param.PixelUniformBufferPtrs[0].DownCast<UniformBufferAX>();
+        auto ubp1 = param.PixelUniformBufferPtrs[1].DownCast<UniformBufferAX>();
+        if (!ubv0 || ubv0->data.size() != sizeof(RenderVSUniformBlock::constants) ||
+            !ubv1 || ubv1->data.size() != sizeof(RenderVSUniformBlock::paramData) ||
+            !ubv2 || ubv2->data.size() != sizeof(RenderVSUniformBlock::emitter) ||
+            !ubp0 || ubp0->data.size() != sizeof(RenderPSUniformBlock::constants) ||
+            !ubp1 || ubp1->data.size() != sizeof(RenderPSUniformBlock::paramData))
         {
-            auto ubv = param.VertexUniformBufferPtrs[i].DownCast<UniformBufferAX>();
-            if (ubv && !ubv->data.empty())
-                boundVertexUniformBlockCount +=
-                    ps->setUniformBlock(ax::rhi::ShaderStage::VERTEX, vertexUniformBlockNames[i], ubv->data.data(),
-                                        ubv->data.size());
-            auto ubp = param.PixelUniformBufferPtrs[i].DownCast<UniformBufferAX>();
-            if (ubp && !ubp->data.empty())
-                boundFragmentUniformBlockCount +=
-                    ps->setUniformBlock(ax::rhi::ShaderStage::FRAGMENT, fragmentUniformBlockNames[i], ubp->data.data(),
-                                        ubp->data.size());
+            AXLOGE("Missing or mismatched Effekseer graphics uniform buffers");
+            AX_SAFE_RELEASE(ps);
+            return;
         }
-        const auto& uniformBlocks = ps->getActiveUniformBlockInfos();
-        const auto activeVertexUniformBlockCount = static_cast<size_t>(std::count_if(
-            uniformBlocks.begin(), uniformBlocks.end(),
-            [](const ax::rhi::UniformBlockInfo& block) { return block.stage == ax::rhi::ShaderStage::VERTEX; }));
-        const auto activeFragmentUniformBlockCount = static_cast<size_t>(std::count_if(
-            uniformBlocks.begin(), uniformBlocks.end(),
-            [](const ax::rhi::UniformBlockInfo& block) { return block.stage == ax::rhi::ShaderStage::FRAGMENT; }));
-        if (boundVertexUniformBlockCount != activeVertexUniformBlockCount ||
-            boundFragmentUniformBlockCount != activeFragmentUniformBlockCount)
+        RenderVSUniformBlock vsBlock{};
+        memcpy(&vsBlock.constants, ubv0->data.data(), sizeof(vsBlock.constants));
+        memcpy(&vsBlock.paramData, ubv1->data.data(), sizeof(vsBlock.paramData));
+        memcpy(&vsBlock.emitter, ubv2->data.data(), sizeof(vsBlock.emitter));
+        RenderPSUniformBlock psBlock{};
+        memcpy(&psBlock.constants, ubp0->data.data(), sizeof(psBlock.constants));
+        memcpy(&psBlock.paramData, ubp1->data.data(), sizeof(psBlock.paramData));
+        if (!ps->setUniformBlock(ax::rhi::ShaderStage::VERTEX, "vs_ub", &vsBlock, sizeof(vsBlock)) ||
+            !ps->setUniformBlock(ax::rhi::ShaderStage::FRAGMENT, "fs_ub", &psBlock, sizeof(psBlock)))
         {
-            AXLOGE("Failed to bind all Effekseer graphics uniform blocks");
+            AXLOGE("Failed to bind Effekseer graphics uniform blocks");
             AX_SAFE_RELEASE(ps);
             return;
         }

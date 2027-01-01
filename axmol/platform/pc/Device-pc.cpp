@@ -20,7 +20,10 @@ int Device::getDisplayRefreshRate()
     //
     // Apply a safety clamp: if the reported value is out of a reasonable range
     // (e.g. <MIN_REFRESH_RATE Hz or >MAX_REFRESH_RATE Hz), fall back to DEFAULT_REFRESH_RATE Hz as a safe default.
-    auto hz = glfwGetVideoMode(glfwGetPrimaryMonitor())->refreshRate;
+    // There is no monitor in a disconnected remote desktop session, for example.
+    auto monitor   = glfwGetPrimaryMonitor();
+    auto videoMode = monitor ? glfwGetVideoMode(monitor) : nullptr;
+    auto hz        = videoMode ? videoMode->refreshRate : 0;
     if (hz < MIN_REFRESH_RATE || hz > MAX_REFRESH_RATE)
         hz = DEFAULT_REFRESH_RATE;
     return hz;

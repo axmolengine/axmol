@@ -471,7 +471,10 @@ IMGUI_IMPL_API void ImGui_ImplAxmol_RenderPlatform()
     if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
     {
         ImGui::UpdatePlatformWindows();
-        ImGui::RenderPlatformWindowsDefault();
+
+        // The platform backend turns viewports off when it can't create a window for one of them
+        if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
+            ImGui::RenderPlatformWindowsDefault();
 
 #if defined(AX_PLATFORM_GLFW)
         // restore context
@@ -507,7 +510,7 @@ IMGUI_IMPL_API void ImGui_ImplAxmol_MakeCurrent(GLFWwindow* window, ImGuiViewpor
     // switch state for current gl context
     if (gl::__state != state)
     {
-        gl::__state->invalidateVertexArrayState();
+        state->invalidateSharedObjectState();
         gl::__state = state;
     }
 #endif

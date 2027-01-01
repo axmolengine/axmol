@@ -1,29 +1,12 @@
 #include "gpu_particles_utils.hlsli"
 
-// axslcc allocates bindings before preprocessing. These disabled declarations
-// reserve b1/b2, already used by the vertex stage, without creating active
-// fragment resources. The real fragment blocks therefore use b3/b4.
-#if 0
-cbuffer ReservedVSParamSlot
-{
-    uint4 ReservedVSParamData;
-};
-cbuffer ReservedVSEmitterSlot
-{
-    uint4 ReservedVSEmitterData;
-};
-#endif
-
-cbuffer RenderConstantsPS
+cbuffer fs_ub
 {
     RenderConstants constants;
-};
-cbuffer ParameterDataPS
-{
     ParameterData paramData;
 };
 
-// Likewise reserve resource slots 0/1 so ColorTex and NormalTex retain the
+// Reserve resource slots 0/1 so ColorTex and NormalTex retain the
 // Effekseer GPU ABI at t2/t3 when the stages are linked.
 #if 0
 StructuredBuffer<uint> ReservedParticles;
