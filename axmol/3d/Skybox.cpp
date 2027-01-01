@@ -93,7 +93,6 @@ bool Skybox::init(std::string_view positive_x,
 
     init();
     setTexture(texture);
-    texture->release();
     return true;
 }
 
