@@ -547,13 +547,17 @@ D3D12_RESOURCE_STATES TextureImpl::ensureNativeTexture(bool prepareForCopyDest, 
     // create texture resource
     HRESULT hr = device->CreateCommittedResource(&heapProps, D3D12_HEAP_FLAG_NONE, &texDesc, initialResourceState,
                                                  pClearValue, IID_PPV_ARGS(&_nativeTexture.resource));
+    if (FAILED(hr))
+    {
+        AXLOGE("D3D12: failed to create a texture, hr=0x{:08X}", static_cast<uint32_t>(hr));
+        return D3D12_RESOURCE_STATE_COMMON;
+    }
 
     // AXLOGD("TextureImpl: Created resource:{} for {}", fmt::ptr(_nativeTexture.resource.Get()), fmt::ptr(this));
 
     // non depth-stencil texture, we need create SRV for sampling, even through it's textureUsage=RENDER_TARGET
     if (_desc.pixelFormat != PixelFormat::D24S8)
         createShaderResourceView(fmtInfo, mipLevels, arrayLayers, isCube, is3D, device);
-    assert(SUCCEEDED(hr));
 
     setKnownState(initialResourceState);
 

@@ -1496,6 +1496,9 @@ void Director::renderFrame()
         }
 
         _renderer->endFrame();
+
+        if (_renderer->getContext()->isDeviceLost()) [[unlikely]]
+            _eventDispatcher->dispatchCustomEvent(EVENT_RENDERER_DEVICE_LOST);
     }
 
     if (_statsDisplay)

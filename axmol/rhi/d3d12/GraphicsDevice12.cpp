@@ -200,11 +200,17 @@ void IsolateSubmission::reset()
 uint64_t IsolateSubmission::submit(ComPtr<ID3D12CommandQueue>& queue)
 {
     // Close list
-    cmdList->Close();
-
-    // Execute on same graphics queue
-    ID3D12CommandList* lists[] = {cmdList.Get()};
-    queue->ExecuteCommandLists(1, lists);
+    HRESULT hr = cmdList->Close();
+    if (SUCCEEDED(hr))
+    {
+        // Execute on same graphics queue
+        ID3D12CommandList* lists[] = {cmdList.Get()};
+        queue->ExecuteCommandLists(1, lists);
+    }
+    else
+    {
+        AXLOGE("D3D12: upload command list is invalid, hr=0x{:08X}", static_cast<uint32_t>(hr));
+    }
 
     // Signal fence
     queue->Signal(fence.Get(), fenceValue);
@@ -271,7 +277,8 @@ GraphicsDeviceImpl::~GraphicsDeviceImpl()
     _uploadBufferAllocator.reset();
 
     ComPtr<ID3D12DebugDevice> debugDevice;
-    _device->QueryInterface(IID_PPV_ARGS(&debugDevice));
+    if (_device)
+        _device->QueryInterface(IID_PPV_ARGS(&debugDevice));
 
     _device.Reset();
     _adapter.Reset();
@@ -290,7 +297,8 @@ GraphicsDeviceImpl::~GraphicsDeviceImpl()
 
 bool GraphicsDeviceImpl::init()
 {
-    initializeDevice();
+    if (!initializeDevice())
+        return false;
     createDescriptorAllocators();
 
     // check device feature level
@@ -383,7 +391,7 @@ bool GraphicsDeviceImpl::init()
     return true;
 }
 
-void GraphicsDeviceImpl::initializeDevice()
+bool GraphicsDeviceImpl::initializeDevice()
 {
     // Create factory
     auto& contextAttrs = Application::getContextAttrs();
@@ -401,7 +409,11 @@ void GraphicsDeviceImpl::initializeDevice()
     }
 
     HRESULT hr = CreateDXGIFactory2(createFlags, IID_PPV_ARGS(&_dxgiFactory));
-    AXASSERT(SUCCEEDED(hr), "CreateDXGIFactory2 failed");
+    if (FAILED(hr))
+    {
+        AXLOGE("D3D12: CreateDXGIFactory2 failed, hr=0x{:08X}", static_cast<uint32_t>(hr));
+        return false;
+    }
 
     // Enum adapter and create physical device
     const auto powerPreferrence = contextAttrs.powerPreference;
@@ -504,8 +516,14 @@ void GraphicsDeviceImpl::initializeDevice()
     if (!_adapter)
     {
         AXLOGW("D3D12: No hardware adapter succeeded, falling back to default adapter.");
-        _AXASSERT_HR(D3D12CreateDevice(nullptr, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&_device)));
-        _AXASSERT_HR(_dxgiFactory->EnumAdapterByLuid(_device->GetAdapterLuid(), IID_PPV_ARGS(&_adapter)));
+        hr = D3D12CreateDevice(nullptr, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&_device));
+        if (SUCCEEDED(hr))
+            hr = _dxgiFactory->EnumAdapterByLuid(_device->GetAdapterLuid(), IID_PPV_ARGS(&_adapter));
+        if (FAILED(hr))
+        {
+            AXLOGE("D3D12: no usable device, hr=0x{:08X}", static_cast<uint32_t>(hr));
+            return false;
+        }
 
         ComPtr<IDXGIAdapter1> adapter1;
         DXGI_ADAPTER_DESC1 fallbackDesc{};
@@ -524,15 +542,19 @@ void GraphicsDeviceImpl::initializeDevice()
     qdesc.Flags    = D3D12_COMMAND_QUEUE_FLAG_NONE;
     qdesc.NodeMask = 0;
     hr             = _device->CreateCommandQueue(&qdesc, IID_PPV_ARGS(&_gfxQueue));
-    AXASSERT(SUCCEEDED(hr), "CreateCommandQueue failed");
+    if (FAILED(hr))
+        return false;
 
     // Create upload (copy) queue
     qdesc.Type = kUploadQueueType;
     hr         = _device->CreateCommandQueue(&qdesc, IID_PPV_ARGS(&_uploadQueue));
-    AXASSERT(SUCCEEDED(hr), "CreateCommandQueue failed");
+    if (FAILED(hr))
+        return false;
 
     const auto uploadBufferSize = (std::max)(8 * 1024 * 1024u, contextAttrs.uploadBufferSize);
     _uploadBufferAllocator      = std::make_unique<UploadBufferAllocator>(_device.Get(), uploadBufferSize);
+
+    return true;
 }
 
 void GraphicsDeviceImpl::createDescriptorAllocators()

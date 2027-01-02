@@ -41,6 +41,11 @@
 // cocos\platform\wp8-xaml\cpp\Cocos2dRenderer.cpp.
 #define EVENT_RENDERER_RECREATED "event_renderer_recreated"
 
+// The graphics device was lost, for example after a driver update or a driver crash. Nothing is rendered anymore.
+// This message is used for notifying application code, so it can save its state and restart.
+// This message is posted once in axmol/base/Director.cpp, with Direct3D 11 and Direct3D 12 only.
+#define EVENT_RENDERER_DEVICE_LOST "event_renderer_device_lost"
+
 // The application will come to background.
 // This message is used for doing something before coming to background, such as save RenderTexture.
 // This message is posted in axmol/platform/android/jni/AxmolPlayerJNI.cpp and
