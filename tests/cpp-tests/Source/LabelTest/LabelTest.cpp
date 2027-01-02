@@ -13,6 +13,7 @@
 #include "axmol/2d/FontAtlasCache.h"
 #include "axmol/2d/FontAtlas.h"
 #include "axmol/renderer/Shaders.h"
+#include "axmol/rhi/SamplerRegistry.h"
 
 using namespace ax;
 using namespace ui;
@@ -307,18 +308,36 @@ private:
         }
     }
 
+    // Compares the sampler state and not the name, because shaders can declare their own samplers.
+    static bool usesSampler(rhi::ProgramState* programState, rhi::SamplerPreset::enum_type preset)
+    {
+        const auto& samplers = programState->getProgram()->getActiveSamplerInfos();
+        if (samplers.size() != 1)
+            return false;
+
+        auto samplerId = programState->getSamplerOverride(samplers.front().binding);
+        if (!samplerId)
+            samplerId = samplers.front().samplerId;
+        if (!samplerId)
+            return false;
+
+        auto registry = rhi::SamplerRegistry::getInstance();
+        return std::bit_cast<uint32_t>(registry->getSamplerDesc(samplerId)) ==
+               std::bit_cast<uint32_t>(registry->getSamplerDesc(rhi::SamplerId{static_cast<uint16_t>(preset)}));
+    }
+
     void checkSamples()
     {
         if (!isRunning() || !_failure.empty())
             return;
         for (const auto& sample : _samples)
         {
-            auto program         = sample.label->getProgramState()->getProgram();
+            auto programState    = sample.label->getProgramState();
+            auto program         = programState->getProgram();
             auto expectedType    = _alias ? sample.pointType : sample.linearType;
-            auto expectedSampler = _alias && sample.pointType != sample.linearType ? "PointClamp" : "LinearClamp";
-            const auto& samplers = program->getActiveSamplerInfos();
-            if (program->getProgramType() != expectedType || samplers.size() != 1 ||
-                samplers.front().name != expectedSampler)
+            auto expectedSampler = _alias && sample.pointType != sample.linearType ? rhi::SamplerPreset::PointClamp
+                                                                                   : rhi::SamplerPreset::LinearClamp;
+            if (program->getProgramType() != expectedType || !usesSampler(programState, expectedSampler))
             {
                 _failure = fmt::format("Unexpected program or sampler for {}", sample.label->getString());
                 AXLOGE("Label sampler test: {}", _failure);
