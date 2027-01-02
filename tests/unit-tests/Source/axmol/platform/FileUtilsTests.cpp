@@ -13,6 +13,83 @@
 
 using namespace ax;
 
+namespace
+{
+// A stream of fixed content, as from a package. Its reads stop at `readable` bytes, or fail if that is negative.
+class MemoryStream : public IFileStream
+{
+public:
+    MemoryStream(std::string_view content, int readable) : _content(content), _readable(readable) {}
+
+    bool open(std::string_view, Mode) override { return false; }
+    int close() override { return 0; }
+    int64_t seek(int64_t, int) const override { return -1; }
+    int read(void* buf, unsigned int size) const override
+    {
+        if (_readable < 0)
+            return -1;
+        const auto count = (std::min)(size, static_cast<unsigned int>(_readable));
+        memcpy(buf, _content.data(), count);
+        return static_cast<int>(count);
+    }
+    int write(const void*, unsigned int) const override { return -1; }
+    int64_t tell() const override { return -1; }
+    int64_t size() const override { return static_cast<int64_t>(_content.size()); }
+    bool isOpen() const override { return true; }
+
+private:
+    std::string_view _content;
+    int _readable;
+};
+
+// Has files that only openFileStream knows about
+class StreamFileUtils : public FileUtils
+{
+public:
+    static constexpr std::string_view Content = "Hello stream";
+
+    std::unique_ptr<IFileStream> openFileStream(std::string_view path, IFileStream::Mode) const override
+    {
+        if (path == "/stream/good")
+            return std::make_unique<MemoryStream>(Content, static_cast<int>(Content.size()));
+        if (path == "/stream/short")
+            return std::make_unique<MemoryStream>(Content, 5);
+        if (path == "/stream/broken")
+            return std::make_unique<MemoryStream>(Content, -1);
+        return nullptr;
+    }
+
+    std::string getWritablePath() const override { return "/"; }
+    std::string getNativeWritableAbsolutePath() const override { return "/"; }
+    bool createDirectories(std::string_view) const override { return false; }
+    bool removeDirectory(std::string_view) const override { return false; }
+    bool removeFile(std::string_view) const override { return false; }
+    bool renameFile(std::string_view, std::string_view, std::string_view) const override { return false; }
+    bool renameFile(std::string_view, std::string_view) const override { return false; }
+    int64_t getFileSize(std::string_view) const override { return -1; }
+
+protected:
+    bool isFileExistInternal(std::string_view) const override { return false; }
+    bool isDirectoryExistInternal(std::string_view) const override { return false; }
+};
+
+// Uses a StreamFileUtils until the end of the scope, then the platform's own again
+struct StreamFileUtilsScope
+{
+    StreamFileUtilsScope() : searchPaths(FileUtils::getInstance()->getSearchPaths())
+    {
+        FileUtils::setDelegate(new StreamFileUtils());
+    }
+    ~StreamFileUtilsScope()
+    {
+        FileUtils::setDelegate(nullptr);
+        FileUtils::getInstance()->setSearchPaths(searchPaths);
+    }
+
+    std::vector<std::string> searchPaths;
+};
+}  // namespace
+
 TEST_SUITE("platform/FileUtils")
 {
     // !!!Don't invoke FileUtils::getInstacne at here, it's dangerous due to
@@ -260,6 +337,52 @@ TEST_SUITE("platform/FileUtils")
             REQUIRE(fu->getContents(file, &dbuf) == FileUtils::Status::OK);
             CHECK(dbuf.getSize() == binary.size());
             CHECK(std::equal(dbuf.getBytes(), dbuf.getBytes() + dbuf.getSize(), binary.begin()));
+        }
+    }
+
+    TEST_CASE("getContents_uses_openFileStream")
+    {
+        StreamFileUtilsScope scope;
+
+        std::string text;
+        CHECK(fu->getContents("/stream/good", &text) == FileUtils::Status::OK);
+        CHECK(text == StreamFileUtils::Content);
+        CHECK(fu->getStringFromFile("/stream/good") == StreamFileUtils::Content);
+        CHECK(fu->getDataFromFile("/stream/good").getSize() == StreamFileUtils::Content.size());
+
+        CHECK(fu->getContents("/stream/missing", &text) == FileUtils::Status::OpenFailed);
+    }
+
+    TEST_CASE("getContents_read_errors")
+    {
+        StreamFileUtilsScope scope;
+
+        SUBCASE("vector")
+        {
+            std::vector<char> buffer;
+            CHECK(fu->getContents("/stream/broken", &buffer) == FileUtils::Status::ReadFailed);
+            CHECK(buffer.empty());
+        }
+
+        SUBCASE("string")
+        {
+            std::string buffer;
+            CHECK(fu->getContents("/stream/broken", &buffer) == FileUtils::Status::ReadFailed);
+            CHECK(buffer.empty());
+        }
+
+        SUBCASE("Data")
+        {
+            Data buffer;
+            CHECK(fu->getContents("/stream/broken", &buffer) == FileUtils::Status::ReadFailed);
+            CHECK(buffer.isNull());
+        }
+
+        SUBCASE("short read")
+        {
+            std::string buffer;
+            CHECK(fu->getContents("/stream/short", &buffer) == FileUtils::Status::ReadFailed);
+            CHECK(buffer == "Hello");
         }
     }
 

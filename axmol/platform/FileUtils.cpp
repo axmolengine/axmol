@@ -535,12 +535,11 @@ FileUtils::Status FileUtils::getContents(std::string_view filename, ResizableBuf
 
     const auto fullPath = fileUtils->fullPathForFilename(filename);
 
-    FileStream fileStream;
-    fileStream.open(fullPath, IFileStream::Mode::READ);
+    auto fileStream = fileUtils->openFileStream(fullPath, IFileStream::Mode::READ);
     if (!fileStream)
         return Status::OpenFailed;
 
-    const auto size = fileStream.size();
+    const auto size = fileStream->size();
     if (size < 0)
     {
         return Status::ObtainSizeFailed;
@@ -552,7 +551,9 @@ FileUtils::Status FileUtils::getContents(std::string_view filename, ResizableBuf
     }
 
     buffer->resize_and_overwrite(static_cast<size_t>(size), [&fileStream](void* out, size_t num_of_bytes) {
-        return fileStream.read(out, (unsigned)num_of_bytes);
+        // read returns -1 on error, which must not become a huge size
+        const auto bytesRead = fileStream->read(out, static_cast<unsigned int>(num_of_bytes));
+        return bytesRead > 0 ? static_cast<size_t>(bytesRead) : size_t{0};
     });
 
     return buffer->size_in_bytes() == size ? Status::OK : Status::ReadFailed;
