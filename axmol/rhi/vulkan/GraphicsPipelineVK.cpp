@@ -111,7 +111,8 @@ static inline uintptr_t makePipelineId(const rhi::BlendDesc& blendDesc,
                                        uint64_t programId,
                                        VkRenderPass renderPass,
                                        uint32_t vlHash,
-                                       uint32_t extendedDynState)
+                                       uint32_t extendedDynState,
+                                       VkPolygonMode polygonMode)
 {
     struct HashMe
     {
@@ -121,13 +122,15 @@ static inline uintptr_t makePipelineId(const rhi::BlendDesc& blendDesc,
         uint64_t pass;
         uint32_t vlHash;
         uint32_t extendedDynState;
+        uint64_t polygonMode;  // 64 bits: no padding bytes in the hash
     };
     HashMe hashMe{.blend            = blendDesc,
                   .dsHash           = dsState->getHash(),
                   .progId           = programId,
                   .pass             = reinterpret_cast<uint64_t>(renderPass),
                   .vlHash           = vlHash,
-                  .extendedDynState = extendedDynState};
+                  .extendedDynState = extendedDynState,
+                  .polygonMode      = static_cast<uint64_t>(polygonMode)};
 
     return tlx::hash_bytes(&hashMe, sizeof(hashMe), 0);
 }
@@ -621,9 +624,10 @@ void GraphicsPipelineImpl::updateGraphicsPipeline(ProgramImpl* program,
     else
         extendedDynState = 0;  // all dynamic
 
-    const uintptr_t pipelineId = makePipelineId(desc.blendDesc, _dsState, _activeProgId, renderPass,
-                                                desc.vertexLayout->getHash(), extendedDynState);
-    auto it                    = _pipelineCache.find(pipelineId);
+    const uintptr_t pipelineId =
+        makePipelineId(desc.blendDesc, _dsState, _activeProgId, renderPass, desc.vertexLayout->getHash(),
+                       extendedDynState, _rasterState.polygonMode);
+    auto it = _pipelineCache.find(pipelineId);
     if (it != _pipelineCache.end())
     {
         _activePipeline = it->second;

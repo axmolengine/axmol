@@ -342,24 +342,21 @@ void GraphicsContextImpl::setIndexBuffer(Buffer* buffer)
     _mtlIndexBuffer = static_cast<BufferImpl*>(buffer)->getMTLBuffer();
 }
 
-void GraphicsContextImpl::drawArrays(size_t start, size_t count, bool wireframe /* unused */)
+void GraphicsContextImpl::drawArrays(size_t start, size_t count, bool wireframe)
 {
-    prepareDrawing();
+    prepareDrawing(wireframe);
     [_mtlRenderEncoder drawPrimitives:_primitiveType vertexStart:start vertexCount:count];
 }
 
-void GraphicsContextImpl::drawArraysInstanced(size_t start,
-                                              size_t count,
-                                              int instanceCount,
-                                              bool wireframe /* unused */)
+void GraphicsContextImpl::drawArraysInstanced(size_t start, size_t count, int instanceCount, bool wireframe)
 {
-    prepareDrawing();
+    prepareDrawing(wireframe);
     [_mtlRenderEncoder drawPrimitives:_primitiveType vertexStart:start vertexCount:count instanceCount:instanceCount];
 }
 
-void GraphicsContextImpl::drawElements(IndexFormat indexType, size_t count, size_t offset, bool /* wireframe */)
+void GraphicsContextImpl::drawElements(IndexFormat indexType, size_t count, size_t offset, bool wireframe)
 {
-    prepareDrawing();
+    prepareDrawing(wireframe);
     [_mtlRenderEncoder drawIndexedPrimitives:_primitiveType
                                   indexCount:count
                                    indexType:toMTLIndexType(indexType)
@@ -371,9 +368,9 @@ void GraphicsContextImpl::drawElementsInstanced(IndexFormat indexType,
                                                 size_t count,
                                                 size_t offset,
                                                 int instanceCount,
-                                                bool /* wireframe */)
+                                                bool wireframe)
 {
-    prepareDrawing();
+    prepareDrawing(wireframe);
     [_mtlRenderEncoder drawIndexedPrimitives:_primitiveType
                                   indexCount:count
                                    indexType:toMTLIndexType(indexType)
@@ -629,8 +626,10 @@ void GraphicsContextImpl::afterDraw()
     _vertexLayout = nullptr;
 }
 
-void GraphicsContextImpl::prepareDrawing() const
+void GraphicsContextImpl::prepareDrawing(bool wireframe) const
 {
+    [_mtlRenderEncoder setTriangleFillMode:wireframe ? MTLTriangleFillModeLines : MTLTriangleFillModeFill];
+
     setUniformBuffer();
     setTexturesAndSamplers();
 

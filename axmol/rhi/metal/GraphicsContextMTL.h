@@ -224,7 +224,7 @@ protected:
     void releaseDrawable();
 
 private:
-    void prepareDrawing() const;
+    void prepareDrawing(bool wireframe) const;
     void setTexturesAndSamplers() const;
     void setUniformBuffer() const;
     void afterDraw();

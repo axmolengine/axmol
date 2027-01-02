@@ -650,12 +650,21 @@ void GraphicsContextImpl::updatePipelineState(const RenderTarget* rt,
                                               PrimitiveType primitiveType)
 {
     GraphicsContext::updatePipelineState(rt, pipelineDesc, primitiveType);
-    AXASSERT(_graphicsPipeline, "GraphicsPipelineImpl not set");
-    _graphicsPipeline->prepareUpdate(_depthStencilState, _cachedCullMode, _cachedFrontCounterClockwise,
-                                     toPrimitiveGroup(primitiveType));
-    _graphicsPipeline->update(rt, pipelineDesc);
+    _pipelineRT    = rt;
+    _pipelineDesc  = pipelineDesc;
+    _primitiveType = primitiveType;
+    bindPipeline(false);
+}
 
-    _currentCmdList->IASetPrimitiveTopology(toD3DTopology(primitiveType));
+void GraphicsContextImpl::bindPipeline(bool wireframe)
+{
+    AXASSERT(_graphicsPipeline, "GraphicsPipelineImpl not set");
+    _boundWireframe = wireframe;
+    _graphicsPipeline->prepareUpdate(_depthStencilState, _cachedCullMode, _cachedFrontCounterClockwise, wireframe,
+                                     toPrimitiveGroup(_primitiveType));
+    _graphicsPipeline->update(_pipelineRT, _pipelineDesc);
+
+    _currentCmdList->IASetPrimitiveTopology(toD3DTopology(_primitiveType));
 
     // Bind PSO & RootSignature
     uint32_t dirtyFlags = 0;
@@ -731,9 +740,11 @@ void GraphicsContextImpl::setInstanceBuffer(Buffer* buffer)
     _instanceBuffer = static_cast<BufferImpl*>(buffer);
 }
 
-void GraphicsContextImpl::drawArrays(size_t start, size_t count, bool /*wireframe*/)
+void GraphicsContextImpl::drawArrays(size_t start, size_t count, bool wireframe)
 {
     AXASSERT(_graphicsPipeline && _vertexBuffer, "Pipeline and vertex buffer must be set");
+    if (_boundPSO && _boundWireframe != wireframe)
+        bindPipeline(wireframe);
     if (!_boundPSO || !_boundRootSig)
         return;
 
@@ -742,9 +753,11 @@ void GraphicsContextImpl::drawArrays(size_t start, size_t count, bool /*wirefram
     _currentCmdList->DrawInstanced(static_cast<UINT>(count), 1, static_cast<UINT>(start), 0);
 }
 
-void GraphicsContextImpl::drawArraysInstanced(size_t start, size_t count, int instanceCount, bool /*wireframe*/)
+void GraphicsContextImpl::drawArraysInstanced(size_t start, size_t count, int instanceCount, bool wireframe)
 {
     AXASSERT(_graphicsPipeline && _vertexBuffer, "Pipeline and vertex buffer must be set");
+    if (_boundPSO && _boundWireframe != wireframe)
+        bindPipeline(wireframe);
     if (!_boundPSO || !_boundRootSig)
         return;
 
@@ -754,9 +767,11 @@ void GraphicsContextImpl::drawArraysInstanced(size_t start, size_t count, int in
                                    0);
 }
 
-void GraphicsContextImpl::drawElements(IndexFormat indexType, size_t count, size_t offset, bool /*wireframe*/)
+void GraphicsContextImpl::drawElements(IndexFormat indexType, size_t count, size_t offset, bool wireframe)
 {
     AXASSERT(_graphicsPipeline && _vertexBuffer && _indexBuffer, "Pipeline, vertex and index buffers must be set");
+    if (_boundPSO && _boundWireframe != wireframe)
+        bindPipeline(wireframe);
     if (!_boundPSO || !_boundRootSig)
         return;
 
@@ -778,9 +793,11 @@ void GraphicsContextImpl::drawElementsInstanced(IndexFormat indexType,
                                                 size_t count,
                                                 size_t offset,
                                                 int instanceCount,
-                                                bool /*wireframe*/)
+                                                bool wireframe)
 {
     AXASSERT(_graphicsPipeline && _vertexBuffer && _indexBuffer, "Pipeline, vertex and index buffers must be set");
+    if (_boundPSO && _boundWireframe != wireframe)
+        bindPipeline(wireframe);
     if (!_boundPSO || !_boundRootSig)
         return;
 

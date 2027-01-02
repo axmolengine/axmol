@@ -37,7 +37,7 @@ struct alignas(4) RasterStateDesc
     CullMode cullMode{CullMode::BACK};
     Winding winding{Winding::CLOCK_WISE};
     bool scissorEnable{false};
-    uint8_t padding{0};
+    bool wireframe{false};
 };
 static_assert(sizeof(RasterStateDesc) == sizeof(uint32_t), "RasterStateDesc size must be 4 bytes");
 
@@ -126,7 +126,7 @@ protected:
 
     void applyRenderStates();
 
-    void prepareDrawing();
+    void prepareDrawing(bool wireframe);
 
     GraphicsDeviceImpl* _driver{nullptr};
     ID3D11DeviceContext* _d3d11Context{nullptr};

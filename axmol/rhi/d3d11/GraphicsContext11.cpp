@@ -487,7 +487,7 @@ void GraphicsContextImpl::applyRenderStates()
         if (it == _rasterStateCache.end()) [[unlikely]]
         {
             D3D11_RASTERIZER_DESC desc = {};
-            desc.FillMode              = D3D11_FILL_SOLID;
+            desc.FillMode              = _rasterDesc.wireframe ? D3D11_FILL_WIREFRAME : D3D11_FILL_SOLID;
 
             switch (_rasterDesc.cullMode)
             {
@@ -554,22 +554,22 @@ void GraphicsContextImpl::setInstanceBuffer(Buffer* buffer)
     _instanceBuffer = static_cast<BufferImpl*>(buffer);
 }
 
-void GraphicsContextImpl::drawArrays(size_t start, size_t count, bool /*wireframe*/)
+void GraphicsContextImpl::drawArrays(size_t start, size_t count, bool wireframe)
 {
-    prepareDrawing();
+    prepareDrawing(wireframe);
     _d3d11Context->Draw(static_cast<UINT>(count), static_cast<UINT>(start));
 }
 
-void GraphicsContextImpl::drawArraysInstanced(size_t start, size_t count, int instanceCount, bool /*wireframe*/)
+void GraphicsContextImpl::drawArraysInstanced(size_t start, size_t count, int instanceCount, bool wireframe)
 {
-    prepareDrawing();
+    prepareDrawing(wireframe);
     _d3d11Context->DrawInstanced(static_cast<UINT>(count), static_cast<UINT>(instanceCount), static_cast<UINT>(start),
                                  0);
 }
 
-void GraphicsContextImpl::drawElements(IndexFormat indexType, size_t count, size_t offset, bool /*wireframe*/)
+void GraphicsContextImpl::drawElements(IndexFormat indexType, size_t count, size_t offset, bool wireframe)
 {
-    prepareDrawing();
+    prepareDrawing(wireframe);
 
     const DXGI_FORMAT dxgiFmt = (indexType == IndexFormat::U_SHORT) ? DXGI_FORMAT_R16_UINT : DXGI_FORMAT_R32_UINT;
     const UINT indexSize      = (indexType == IndexFormat::U_SHORT) ? 2u : 4u;
@@ -587,9 +587,9 @@ void GraphicsContextImpl::drawElementsInstanced(IndexFormat indexType,
                                                 size_t count,
                                                 size_t offset,
                                                 int instanceCount,
-                                                bool /*wireframe*/)
+                                                bool wireframe)
 {
-    prepareDrawing();
+    prepareDrawing(wireframe);
 
     const DXGI_FORMAT dxgiFmt = (indexType == IndexFormat::U_SHORT) ? DXGI_FORMAT_R16_UINT : DXGI_FORMAT_R32_UINT;
     const UINT indexSize      = (indexType == IndexFormat::U_SHORT) ? 2u : 4u;
@@ -773,8 +773,14 @@ bool GraphicsContextImpl::dispatch(const ComputeDispatchDesc& desc)
     return true;
 }
 
-void GraphicsContextImpl::prepareDrawing()
+void GraphicsContextImpl::prepareDrawing(bool wireframe)
 {
+    if (_rasterDesc.wireframe != wireframe)
+    {
+        _rasterDesc.wireframe = wireframe;
+        _dirtyStateFlags |= RenderStateFlag::RasterDesc;
+    }
+
     assert(_programState);
     applyRenderStates();
 

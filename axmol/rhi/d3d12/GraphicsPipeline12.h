@@ -63,9 +63,11 @@ public:
     void prepareUpdate(DepthStencilStateImpl* ds,
                        D3D12_CULL_MODE cullMode,
                        BOOL frontCCW,
+                       bool wireframe,
                        PrimitiveGroup primitiveGroup)
     {
         _dsState                          = ds;
+        _rasterDesc.FillMode              = wireframe ? D3D12_FILL_MODE_WIREFRAME : D3D12_FILL_MODE_SOLID;
         _rasterDesc.CullMode              = cullMode;
         _rasterDesc.FrontCounterClockwise = frontCCW;
         _primitiveGroup                   = primitiveGroup;

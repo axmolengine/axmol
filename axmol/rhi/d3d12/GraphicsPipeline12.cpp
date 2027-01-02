@@ -96,7 +96,8 @@ static inline uintptr_t makePSOKey(const rhi::BlendDesc& blendDesc,
     hashMe.dsHash     = dsState->getHash();
     hashMe.progId     = programId;
     hashMe.vlHash     = vlHash;
-    hashMe.rasterComp = ((uint32_t)primitiveGroup << 16) | (rs.CullMode << 8) | (rs.FrontCounterClockwise ? 1u : 0u);
+    hashMe.rasterComp = ((uint32_t)primitiveGroup << 16) | (rs.CullMode << 8) |
+                        (rs.FillMode == D3D12_FILL_MODE_WIREFRAME ? 2u : 0u) | (rs.FrontCounterClockwise ? 1u : 0u);
 
     return tlx::hash_bytes(&hashMe, sizeof(hashMe), 0);
 }
