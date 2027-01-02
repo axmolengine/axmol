@@ -1,6 +1,7 @@
 /****************************************************************************
  Copyright (c) 2014-2016 Chukong Technologies Inc.
  Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
+ Copyright (c) 2019-present Simdsoft Limited.
 
  https://axmol.dev/
 
@@ -58,10 +59,13 @@ public:
         typedef AnimationCurve<4> AnimationCurveQuat;
         /**translation curve*/
         AnimationCurveVec3* translateCurve;
+        bool translateStep;
         /**rotation curve*/
         AnimationCurveQuat* rotCurve;
+        bool rotateStep;
         /**scaling curve*/
         AnimationCurveVec3* scaleCurve;
+        bool scaleStep;
         /**constructor */
         Curve();
         /**constructor */
@@ -81,6 +85,13 @@ public:
      */
     Curve* getBoneCurveByName(std::string_view name) const;
 
+    /**
+     * Whether the curves replace the transform of an animated node instead of being applied on top of it.
+     *
+     * @lua NA
+     */
+    bool isAbsoluteNodeTransforms() const { return _absoluteNodeTransforms; }
+
     /**get the bone Curves set*/
     const tlx::string_map<Curve*>& getBoneCurves() const { return _boneCurves; }
 
@@ -96,6 +107,8 @@ protected:
     tlx::string_map<Curve*> _boneCurves;  // bone curves map, key bone name, value AnimationCurve
 
     float _duration;  // animation duration
+
+    bool _absoluteNodeTransforms = false;  // whether the curves replace the transform of a node
 };
 
 /**

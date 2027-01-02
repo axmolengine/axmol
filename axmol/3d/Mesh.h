@@ -155,6 +155,18 @@ public:
      */
     rhi::ProgramState* getProgramState() const;
 
+    /**
+     * The color of the material in the model file. draw() already multiplies it into the color uniform, a program of
+     * your own that does not use that uniform has to take it from here.
+     */
+    const Vec4& getBaseColor() const { return _baseColor; }
+
+    /** Pixels with an alpha value below this one are not drawn, 0 if the material has no alpha test. */
+    float getAlphaCutoff() const { return _alphaCutoff; }
+
+    /** Whether the material in the model file asks for both sides of the faces. */
+    bool isDoubleSided() const { return _doubleSided; }
+
     /**name getter */
     std::string_view getName() const { return _name; }
 
@@ -308,6 +320,12 @@ protected:
     std::vector<float> _spotLightUniformRangeInverseValues;
 
     std::string _texFile;
+
+    // Material values of the model file, set by MeshRenderer.
+    Vec4 _baseColor    = Vec4(1.0f, 1.0f, 1.0f, 1.0f);
+    float _alphaCutoff = 0.0f;
+    bool _transparent  = false;
+    bool _doubleSided  = false;
 };
 
 // end of 3d group

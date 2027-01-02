@@ -1,6 +1,7 @@
 /****************************************************************************
  Copyright (c) 2014-2016 Chukong Technologies Inc.
  Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
+ Copyright (c) 2019-present Simdsoft Limited.
 
  https://axmol.dev/
 
@@ -48,6 +49,7 @@ enum class EvaluateType
     INT_NEAR,
     INT_QUAT_SLERP,
     INT_USER_FUNCTION,
+    INT_STEP,
 };
 
 /**

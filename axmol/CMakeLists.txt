@@ -434,10 +434,17 @@ set_source_files_properties(
   "MAX_DIRECTIONAL_LIGHT_NUM=${AX_MAX_DIRECTIONAL_LIGHT},MAX_POINT_LIGHT_NUM=${AX_MAX_POINT_LIGHT},MAX_SPOT_LIGHT_NUM=${AX_MAX_SPOT_LIGHT}"
 )
 set_source_files_properties(
-  ${_AX_ROOT}/axmol/renderer/shaders/colorNormalTexture_fs.hlsl
   ${_AX_ROOT}/axmol/renderer/shaders/positionNormalTexture_vs.hlsl
   ${_AX_ROOT}/axmol/renderer/shaders/skinPositionNormalTexture_vs.hlsl
   PROPERTIES AXSLCC_VARIANT_DEFINES "USE_NORMAL_MAPPING=1"
+)
+set_source_files_properties(
+  ${_AX_ROOT}/axmol/renderer/shaders/colorNormalTexture_fs.hlsl
+  PROPERTIES AXSLCC_VARIANT_DEFINES "USE_NORMAL_MAPPING=1;USE_ALPHA_TEST=1;USE_NORMAL_MAPPING=1,USE_ALPHA_TEST=1"
+)
+set_source_files_properties(
+  ${_AX_ROOT}/axmol/renderer/shaders/colorTexture_fs.hlsl
+  PROPERTIES AXSLCC_VARIANT_DEFINES "USE_ALPHA_TEST=1"
 )
 set_source_files_properties(
   ${_AX_ROOT}/axmol/renderer/shaders/label_normal_fs.hlsl

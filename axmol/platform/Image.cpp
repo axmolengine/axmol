@@ -1013,7 +1013,7 @@ bool Image::decodeWithWIC(const unsigned char* data, ssize_t dataLen)
         _data = new unsigned char[_dataSize];
         bRet  = (img.getImageData(_data, _dataSize) > 0);
 
-        if (_pixelFormat == rhi::PixelFormat::RGBA8)
+        if (_premultiplyAlphaEnabled && _pixelFormat == rhi::PixelFormat::RGBA8)
         {
             premultiplyAlpha();
         }
@@ -1347,7 +1347,11 @@ bool Image::initWithPngData(uint8_t* data, ssize_t dataLen)
         // premultiplied alpha for RGBA8888
         if ((color_type == PNG_COLOR_TYPE_RGB_ALPHA) || (color_type == PNG_COLOR_TYPE_GRAY_ALPHA))
         {
-            if (PNG_PREMULTIPLIED_ALPHA_ENABLED)
+            if (!_premultiplyAlphaEnabled)
+            {
+                _hasPremultipliedAlpha = false;
+            }
+            else if (PNG_PREMULTIPLIED_ALPHA_ENABLED)
             {
                 premultiplyAlpha();
             }

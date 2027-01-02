@@ -37,6 +37,9 @@ void AnimationCurve<componentSize>::evaluate(float time, float* dst, EvaluateTyp
             memcpy(dst, src, _componentSizeByte);
         }
         break;
+        case EvaluateType::INT_STEP:
+            memcpy(dst, time >= _keytime[index + 1] ? toValue : fromValue, _componentSizeByte);
+            break;
         case EvaluateType::INT_QUAT_SLERP:
         {
             // Evaluate.

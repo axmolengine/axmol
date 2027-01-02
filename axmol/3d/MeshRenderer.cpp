@@ -9,7 +9,12 @@
  ****************************************************************************/
 
 #include "axmol/3d/MeshRenderer.h"
+
+#include <ctype.h>
+#include <algorithm>
+
 #include "axmol/3d/ObjLoader.h"
+#include "axmol/3d/GltfLoader.h"
 #include "axmol/3d/MeshSkin.h"
 #include "axmol/3d/Bundle3D.h"
 #include "axmol/3d/MeshMaterial.h"
@@ -33,7 +38,9 @@
 namespace ax
 {
 
-static MeshMaterial* getMeshRendererMaterialForAttribs(MeshVertexData* meshVertexData, bool usesLight);
+static MeshMaterial* getMeshRendererMaterialForAttribs(const MeshVertexData* meshVertexData,
+                                                       bool usesLight,
+                                                       float alphaCutoff);
 
 MeshRenderer* MeshRenderer::create()
 {
@@ -186,12 +193,13 @@ bool MeshRenderer::loadFromCache(std::string_view path)
         _skeleton = Skeleton3D::create(meshdata->nodedatas->skeleton);
         AX_SAFE_RETAIN(_skeleton);
 
-        const bool singleMesh = (meshdata->nodedatas->nodes.size() == 1);
+        const bool keepHierarchy = meshdata->nodedatas->keepHierarchy;
+        const bool singleMesh    = !keepHierarchy && (meshdata->nodedatas->nodes.size() == 1);
         for (const auto& it : meshdata->nodedatas->nodes)
         {
             if (it)
             {
-                createNode(it, this, *(meshdata->materialdatas), singleMesh);
+                createNode(it, this, *(meshdata->materialdatas), singleMesh, keepHierarchy);
             }
         }
 
@@ -208,8 +216,13 @@ bool MeshRenderer::loadFromCache(std::string_view path)
             // cloning is needed in order to have one state per mesh
             auto ps       = meshdata->programStates.at(i);
             auto clonedPS = ps->clone();
-            _meshes.at(i)->setProgramState(clonedPS);
+            auto* mesh    = _meshes.at(i);
+            mesh->setProgramState(clonedPS);
             clonedPS->release();
+            if (mesh->_transparent)
+                mesh->getMaterial()->setTransparent(true);
+            if (mesh->_doubleSided)
+                mesh->getMaterial()->getStateBlock().setCullFaceSide(CullFaceSide::NONE);
         }
         return true;
     }
@@ -225,9 +238,15 @@ bool MeshRenderer::loadFromFile(std::string_view path,
     std::string fullPath = FileUtils::getInstance()->fullPathForFilename(path);
 
     std::string ext = FileUtils::getPathExtension(path);
+    std::transform(ext.begin(), ext.end(), ext.begin(),
+                   [](unsigned char character) { return static_cast<char>(tolower(character)); });
     if (ext == ".obj")
     {
         return Bundle3D::loadObj(*meshdatas, *materialdatas, *nodedatas, fullPath);
+    }
+    else if (ext == ".gltf" || ext == ".glb")
+    {
+        return GltfLoader::load(*meshdatas, *materialdatas, *nodedatas, fullPath);
     }
     else if (ext == ".c3b" || ext == ".c3t")
     {
@@ -339,7 +358,7 @@ bool MeshRenderer::initFrom(const NodeDatas& nodeDatas, const MeshDatas& meshdat
     {
         if (it)
         {
-            createNode(it, this, materialdatas, size == 1);
+            createNode(it, this, materialdatas, !nodeDatas.keepHierarchy && size == 1, nodeDatas.keepHierarchy);
         }
     }
     for (const auto& it : nodeDatas.skeleton)
@@ -372,17 +391,19 @@ MeshRenderer* MeshRenderer::createMeshRendererNode(NodeData* nodedata,
     if (modeldata->materialId.empty() && !materialdatas.materials.empty())
     {
         const NTextureData* textureData = materialdatas.materials[0].getTextureData(NTextureData::Usage::Diffuse);
-        setMeshTexture(mesh, textureData->filename);
+        if (textureData)
+            setMeshTexture(mesh, *textureData);
     }
     else
     {
         const NMaterialData* materialData = materialdatas.getMaterialData(modeldata->materialId);
         if (materialData)
         {
+            setMaterialValues(mesh, *materialData);
             const NTextureData* textureData = materialData->getTextureData(NTextureData::Usage::Diffuse);
             if (textureData)
             {
-                setMeshTexture(mesh, textureData->filename);
+                setMeshTexture(mesh, *textureData);
                 auto tex = mesh->getTexture();
                 if (tex)
                 {
@@ -397,7 +418,7 @@ MeshRenderer* MeshRenderer::createMeshRendererNode(NodeData* nodedata,
             textureData = materialData->getTextureData(NTextureData::Usage::Normal);
             if (textureData)
             {
-                auto tex = setMeshTexture(mesh, textureData->filename, NTextureData::Usage::Normal);
+                auto tex = setMeshTexture(mesh, *textureData);
                 if (tex)
                 {
                     Texture2D::TexParams texParams{};
@@ -438,6 +459,10 @@ void MeshRenderer::createAttachMeshRendererNode(NodeData* nodedata, const Materi
                 getAttachNode(nodedata->id)->addChild(mesh);
             }
         }
+    }
+    for (const auto& it : nodedata->attachedNodes)
+    {
+        createNode(it, getAttachNode(nodedata->id), materialdatas, false, true);
     }
     for (const auto& it : nodedata->children)
     {
@@ -492,18 +517,12 @@ void MeshRenderer::genMaterial(bool useLight)
 {
     _shaderUsingLight = useLight;
 
-    std::unordered_map<const MeshVertexData*, MeshMaterial*> materials;
-    for (auto&& meshVertexData : _meshVertexDatas)
-    {
-        auto material = getMeshRendererMaterialForAttribs(meshVertexData, useLight);
-        AXASSERT(material, "material should cannot be null.");
-        materials[meshVertexData] = material;
-    }
-
     for (auto&& mesh : _meshes)
     {
-        auto material = materials[mesh->getMeshIndexData()->getMeshVertexData()];
-        material->setTransparent(_transparentMaterialHint);
+        // Every mesh gets its own material, because the state can be different.
+        auto material = getMeshRendererMaterialForAttribs(mesh->getMeshIndexData()->getMeshVertexData(), useLight,
+                                                          mesh->_alphaCutoff);
+        AXASSERT(material, "material should cannot be null.");
         // keep original state block if exist
         auto oldmaterial = mesh->getMaterial();
         if (oldmaterial)
@@ -511,15 +530,26 @@ void MeshRenderer::genMaterial(bool useLight)
             material->setStateBlock(oldmaterial->getStateBlock());
             material->setTransparent(oldmaterial->isTransparent());
         }
-
-        if (material->getReferenceCount() == 1)
-            mesh->setMaterial(material);
         else
-            mesh->setMaterial(material->clone());
+        {
+            material->setTransparent(_transparentMaterialHint || mesh->_transparent);
+            if (mesh->_doubleSided)
+                material->getStateBlock().setCullFaceSide(CullFaceSide::NONE);
+        }
+        mesh->setMaterial(material);
     }
 }
 
 void MeshRenderer::createNode(NodeData* nodedata, Node* root, const MaterialDatas& materialdatas, bool singleMesh)
+{
+    createNode(nodedata, root, materialdatas, singleMesh, false);
+}
+
+void MeshRenderer::createNode(NodeData* nodedata,
+                              Node* root,
+                              const MaterialDatas& materialdatas,
+                              bool singleMesh,
+                              bool keepHierarchy)
 {
     Node* node = nullptr;
     for (const auto& it : nodedata->modelNodeDatas)
@@ -545,18 +575,20 @@ void MeshRenderer::createNode(NodeData* nodedata, Node* root, const MaterialData
                     {
                         const NTextureData* textureData =
                             materialdatas.materials[0].getTextureData(NTextureData::Usage::Diffuse);
-                        setMeshTexture(mesh, textureData->filename);
+                        if (textureData)
+                            setMeshTexture(mesh, *textureData);
                     }
                     else
                     {
                         const NMaterialData* materialData = materialdatas.getMaterialData(it->materialId);
                         if (materialData)
                         {
+                            setMaterialValues(mesh, *materialData);
                             const NTextureData* textureData =
                                 materialData->getTextureData(NTextureData::Usage::Diffuse);
                             if (textureData)
                             {
-                                setMeshTexture(mesh, textureData->filename);
+                                setMeshTexture(mesh, *textureData);
                                 auto tex = mesh->getTexture();
                                 if (tex)
                                 {
@@ -571,7 +603,7 @@ void MeshRenderer::createNode(NodeData* nodedata, Node* root, const MaterialData
                             textureData = materialData->getTextureData(NTextureData::Usage::Normal);
                             if (textureData)
                             {
-                                auto tex = setMeshTexture(mesh, textureData->filename, NTextureData::Usage::Normal);
+                                auto tex = setMeshTexture(mesh, *textureData);
                                 if (tex)
                                 {
                                     Texture2D::TexParams texParams{};
@@ -638,7 +670,7 @@ void MeshRenderer::createNode(NodeData* nodedata, Node* root, const MaterialData
     auto size = nodedata->children.size();
     for (const auto& it : nodedata->children)
     {
-        createNode(it, node, materialdatas, size == 1);
+        createNode(it, node, materialdatas, !keepHierarchy && size == 1, keepHierarchy);
     }
 }
 
@@ -664,6 +696,79 @@ Texture2D* MeshRenderer::setMeshTexture(Mesh* mesh, std::string_view texPath, NT
 {
     auto tex = _director->getTextureCache()->addImage(texPath);
     mesh->setTexture(texPath, usage);
+    if (tex)
+        ++_meshTextureHint;
+    return tex;
+}
+
+void MeshRenderer::setMaterialValues(Mesh* mesh, const NMaterialData& material)
+{
+    mesh->_baseColor   = material.baseColor;
+    mesh->_alphaCutoff = material.alphaCutoff;
+    mesh->_transparent = material.transparent;
+    mesh->_doubleSided = material.doubleSided;
+}
+
+/** Loads a texture without multiplying the colors with alpha. */
+static Texture2D* addStraightAlphaTexture(TextureCache* textureCache, const NTextureData& textureData)
+{
+    // The same file can also be used by a sprite or by a material with another alpha mode.
+    const auto key = textureData.filename + (textureData.ignoreAlpha ? "#opaque" : "#straight");
+    if (auto* texture = textureCache->getTextureForKey(key))
+        return texture;
+
+    auto* image = new Image();
+    image->setPremultiplyAlphaEnabled(false);
+    const bool loaded  = textureData.imageData.isNull() ? image->initWithImageFile(textureData.filename)
+                                                        : image->initWithImageData(textureData.imageData.getBytes(),
+                                                                                   textureData.imageData.getSize());
+    Texture2D* texture = nullptr;
+    if (loaded)
+    {
+        const auto format     = image->getPixelFormat();
+        const ssize_t channel = format == rhi::PixelFormat::RGBA8 ? 4 : format == rhi::PixelFormat::RG8 ? 2 : 0;
+        if (textureData.ignoreAlpha && channel)
+            for (ssize_t offset = channel - 1; offset < image->getDataSize(); offset += channel)
+                image->getData()[offset] = 0xff;
+        texture = textureCache->addImage(image, key);
+    }
+    image->release();
+    if (!texture)
+        AXLOGW("MeshRenderer: can't load the texture {}", textureData.filename);
+    return texture;
+}
+
+/** A normal map without any bumps. */
+static Texture2D* getFlatNormalTexture(TextureCache* textureCache)
+{
+    constexpr std::string_view KEY = "/flat-normal-texture"sv;
+    if (auto* texture = textureCache->getTextureForKey(KEY))
+        return texture;
+    const uint8_t pixel[] = {128, 128, 255, 255};
+    auto* image           = new Image();
+    image->initWithRawData(pixel, sizeof(pixel), 1, 1, 8);
+    auto* texture = textureCache->addImage(image, KEY);
+    image->release();
+    return texture;
+}
+
+Texture2D* MeshRenderer::setMeshTexture(Mesh* mesh, const NTextureData& textureData)
+{
+    auto* textureCache = _director->getTextureCache();
+    Texture2D* tex     = nullptr;
+    if (textureData.straightAlpha)
+    {
+        if (!textureData.filename.empty())
+            tex = addStraightAlphaTexture(textureCache, textureData);
+        if (!tex)
+            tex = textureData.type == NTextureData::Usage::Normal ? getFlatNormalTexture(textureCache)
+                                                                  : textureCache->getWhiteTexture();
+    }
+    else if (!textureData.imageData.isNull())
+        tex = textureCache->addImage(textureData.imageData, textureData.filename);
+    else
+        tex = textureCache->addImage(textureData.filename);
+    mesh->setTexture(tex, textureData.type);
     if (tex)
         ++_meshTextureHint;
     return tex;
@@ -1011,7 +1116,9 @@ Mesh* MeshRenderer::getMesh() const
     return _meshes.at(0);
 }
 
-static MeshMaterial* getMeshRendererMaterialForAttribs(MeshVertexData* meshVertexData, bool usesLight)
+static MeshMaterial* getMeshRendererMaterialForAttribs(const MeshVertexData* meshVertexData,
+                                                       bool usesLight,
+                                                       float alphaCutoff)
 {
     bool textured = meshVertexData->hasVertexAttrib(MeshVertexAttribute::TEXCOORD0);
     bool hasSkin  = meshVertexData->hasVertexAttrib(MeshVertexAttribute::BLENDINDICES) &&
@@ -1019,6 +1126,31 @@ static MeshMaterial* getMeshRendererMaterialForAttribs(MeshVertexData* meshVerte
     bool hasNormal       = meshVertexData->hasVertexAttrib(MeshVertexAttribute::NORMAL);
     bool hasTangentSpace = meshVertexData->hasVertexAttrib(MeshVertexAttribute::TANGENT) &&
                            meshVertexData->hasVertexAttrib(MeshVertexAttribute::BINORMAL);
+    if (alphaCutoff > 0.0f && textured)
+    {
+        const bool lit    = hasNormal && usesLight;
+        const bool bumped = lit && hasTangentSpace;
+        std::string_view vs, fs;
+        if (lit)
+        {
+            if (hasSkin)
+                vs = bumped ? skinPositionNormalTexture_vs_1 : skinPositionNormalTexture_vs;
+            else
+                vs = bumped ? positionNormalTexture_vs_1 : positionNormalTexture_vs;
+            fs = bumped ? colorNormalTexture_fs_3 : colorNormalTexture_fs_2;
+        }
+        else
+        {
+            vs = hasSkin ? skinPositionTexture_vs : unlit_vs;
+            fs = colorTexture_fs_1;
+        }
+        auto* programState = new rhi::ProgramState(axpm->loadProgram(vs, fs, VertexLayoutKind::Invalid));
+        programState->setUniform(programState->getUniformLocation("u_alphaCutoff"), &alphaCutoff, sizeof(alphaCutoff));
+        auto* material = MeshMaterial::createWithProgramState(programState);
+        programState->release();
+        return material;
+    }
+
     MeshMaterial::MaterialType type;
     if (textured)
     {

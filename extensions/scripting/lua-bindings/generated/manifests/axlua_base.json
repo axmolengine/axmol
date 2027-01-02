@@ -10882,6 +10882,21 @@
           "isStatic": true,
           "isConst": false,
           "isVariadic": false
+        },
+        {
+          "nativeName": "setPremultiplyAlphaEnabled",
+          "luaName": "setPremultiplyAlphaEnabled",
+          "declaringType": "ax::Image",
+          "returnType": "void",
+          "parameterTypes": [
+            "bool"
+          ],
+          "defaultValues": [
+            null
+          ],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
         }
       ],
       "fields": []

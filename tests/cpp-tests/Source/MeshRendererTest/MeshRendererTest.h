@@ -1,6 +1,7 @@
 /****************************************************************************
  Copyright (c) 2013 cocos2d-x.org
  Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
+ Copyright (c) 2019-present Simdsoft Limited.
 
  https://axmol.dev/
 
@@ -64,6 +65,27 @@ class MeshRendererEmptyTest : public MeshRendererTestDemo
 public:
     CREATE_FUNC(MeshRendererEmptyTest);
     MeshRendererEmptyTest();
+    virtual std::string title() const override;
+    virtual std::string subtitle() const override;
+};
+
+class MeshRendererGltfTest : public MeshRendererTestDemo
+{
+public:
+    CREATE_FUNC(MeshRendererGltfTest);
+    MeshRendererGltfTest();
+    virtual std::string title() const override;
+    virtual std::string subtitle() const override;
+
+private:
+    void addModel(const std::string& path, std::string_view name, float x, const ax::Vec3& offset);
+};
+
+class MeshRendererGltfMaterialTest : public MeshRendererTestDemo
+{
+public:
+    CREATE_FUNC(MeshRendererGltfMaterialTest);
+    MeshRendererGltfMaterialTest();
     virtual std::string title() const override;
     virtual std::string subtitle() const override;
 };

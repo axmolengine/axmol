@@ -487,6 +487,17 @@
           "isStatic": false,
           "isConst": false,
           "isVariadic": false
+        },
+        {
+          "nativeName": "isAbsoluteNodeTransforms",
+          "luaName": "isAbsoluteNodeTransforms",
+          "declaringType": "ax::Animation3D",
+          "returnType": "bool",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
         }
       ],
       "fields": []
@@ -804,6 +815,28 @@
           "isVariadic": false
         },
         {
+          "nativeName": "getAlphaCutoff",
+          "luaName": "getAlphaCutoff",
+          "declaringType": "ax::Mesh",
+          "returnType": "float",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "getBaseColor",
+          "luaName": "getBaseColor",
+          "declaringType": "ax::Mesh",
+          "returnType": "const ax::Vec4 \u0026",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
           "nativeName": "getBlendFunc",
           "luaName": "getBlendFunc",
           "declaringType": "ax::Mesh",
@@ -878,6 +911,17 @@
           "luaName": "getVertexSizeInBytes",
           "declaringType": "ax::Mesh",
           "returnType": "int",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "isDoubleSided",
+          "luaName": "isDoubleSided",
+          "declaringType": "ax::Mesh",
+          "returnType": "bool",
           "parameterTypes": [],
           "defaultValues": [],
           "isStatic": false,

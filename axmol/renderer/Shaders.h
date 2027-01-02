@@ -97,6 +97,11 @@ extern AX_DLL const std::string_view colorNormalTexture_fs_1;
 extern AX_DLL const std::string_view positionNormalTexture_vs_1;
 extern AX_DLL const std::string_view skinPositionNormalTexture_vs_1;
 
+/* below is with alpha test, _3 also has a normal map */
+extern AX_DLL const std::string_view colorTexture_fs_1;
+extern AX_DLL const std::string_view colorNormalTexture_fs_2;
+extern AX_DLL const std::string_view colorNormalTexture_fs_3;
+
 }  // namespace ax
 /**
  end of support group

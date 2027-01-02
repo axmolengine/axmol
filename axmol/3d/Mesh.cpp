@@ -414,12 +414,15 @@ void Mesh::draw(const SceneRenderState& state,
                 const Mat4& transform,
                 uint32_t flags,
                 unsigned int lightMask,
-                const Vec4& color,
+                const Vec4& rendererColor,
                 bool forceDepthWrite,
                 bool wireframe)
 {
     if (!isVisible())
         return;
+
+    const Vec4 color(rendererColor.x * _baseColor.x, rendererColor.y * _baseColor.y, rendererColor.z * _baseColor.z,
+                     rendererColor.w * _baseColor.w);
 
     bool isTransparent = (_material->isTransparent() || color.w < 1.f);
     float globalZ      = isTransparent ? 0 : globalZOrder;

@@ -260,6 +260,7 @@ void register_ax_base_members_2(lua_State* L)
     class_19_Image.method("saveToFile", axlua::overload(axlua::overload_candidate<std::string_view, bool>(static_cast<bool (ax::Image::*)(std::string_view, bool)>(&ax::Image::saveToFile)), axlua::overload_candidate<std::string_view>([](ax::Image& self, std::string_view arg0) -> bool { return static_cast<ax::Image&>(self).saveToFile(arg0, true); })));
     class_19_Image.static_method("setCompressedImagesHavePMA", static_cast<void (*)(uint32_t, bool)>(&ax::Image::setCompressedImagesHavePMA));
     class_19_Image.static_method("setPNGPremultipliedAlphaEnabled", static_cast<void (*)(bool)>(&ax::Image::setPNGPremultipliedAlphaEnabled));
+    class_19_Image.method("setPremultiplyAlphaEnabled", static_cast<void (ax::Image::*)(bool)>(&ax::Image::setPremultiplyAlphaEnabled));
     auto class_20_JumpBy = module.class_<ax::JumpBy>("JumpBy");
     class_20_JumpBy.bases<ax::ActionInterval, ax::FiniteTimeAction, ax::Action, ax::Object>();
     class_20_JumpBy.constructors<ax::JumpBy()>();

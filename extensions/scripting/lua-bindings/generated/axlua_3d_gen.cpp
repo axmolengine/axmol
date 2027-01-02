@@ -69,6 +69,7 @@ void register_ax_3d(lua_State* L)
     class_2_Animation3D.static_method("create", axlua::overload(axlua::overload_candidate<std::string_view, std::string_view>(static_cast<ax::Animation3D * (*)(std::string_view, std::string_view)>(&ax::Animation3D::create)), axlua::overload_candidate<std::string_view>([](std::string_view arg0) -> ax::Animation3D * { return ax::Animation3D::create(arg0, ""); })));
     class_2_Animation3D.method("getDuration", static_cast<float (ax::Animation3D::*)() const>(&ax::Animation3D::getDuration));
     class_2_Animation3D.method("initWithFile", static_cast<bool (ax::Animation3D::*)(std::string_view, std::string_view)>(&ax::Animation3D::initWithFile));
+    class_2_Animation3D.method("isAbsoluteNodeTransforms", static_cast<bool (ax::Animation3D::*)() const>(&ax::Animation3D::isAbsoluteNodeTransforms));
     class_3_AttachNode.bases<ax::Node, ax::Object>();
     class_3_AttachNode.constructors<ax::AttachNode()>();
     class_3_AttachNode.static_method("create", static_cast<ax::AttachNode * (*)(ax::Bone3D *)>(&ax::AttachNode::create));
@@ -90,6 +91,8 @@ void register_ax_3d(lua_State* L)
     class_6_Mesh.method("addInstanceChild", static_cast<void (ax::Mesh::*)(ax::Node *)>(&ax::Mesh::addInstanceChild));
     class_6_Mesh.method("calculateAABB", static_cast<void (ax::Mesh::*)()>(&ax::Mesh::calculateAABB));
     class_6_Mesh.method("enableInstancing", axlua::overload(axlua::overload_candidate<bool, int>(static_cast<void (ax::Mesh::*)(bool, int)>(&ax::Mesh::enableInstancing)), axlua::overload_candidate<bool>([](ax::Mesh& self, bool arg0) -> void { static_cast<ax::Mesh&>(self).enableInstancing(arg0, 0); })));
+    class_6_Mesh.method("getAlphaCutoff", static_cast<float (ax::Mesh::*)() const>(&ax::Mesh::getAlphaCutoff));
+    class_6_Mesh.method("getBaseColor", static_cast<const ax::Vec4 & (ax::Mesh::*)() const>(&ax::Mesh::getBaseColor));
     class_6_Mesh.method("getBlendFunc", static_cast<const ax::BlendFunc & (ax::Mesh::*)() const>(&ax::Mesh::getBlendFunc));
     class_6_Mesh.method("getMaterial", static_cast<ax::Material * (ax::Mesh::*)() const>(&ax::Mesh::getMaterial));
     class_6_Mesh.method("getMeshVertexAttribCount", static_cast<ssize_t (ax::Mesh::*)() const>(&ax::Mesh::getMeshVertexAttribCount));
@@ -97,6 +100,7 @@ void register_ax_3d(lua_State* L)
     class_6_Mesh.method("getName", static_cast<std::string_view (ax::Mesh::*)() const>(&ax::Mesh::getName));
     class_6_Mesh.method("getProgramState", static_cast<rhi::ProgramState * (ax::Mesh::*)() const>(&ax::Mesh::getProgramState));
     class_6_Mesh.method("getVertexSizeInBytes", static_cast<int (ax::Mesh::*)() const>(&ax::Mesh::getVertexSizeInBytes));
+    class_6_Mesh.method("isDoubleSided", static_cast<bool (ax::Mesh::*)() const>(&ax::Mesh::isDoubleSided));
     class_6_Mesh.method("isVisible", static_cast<bool (ax::Mesh::*)() const>(&ax::Mesh::isVisible));
     class_6_Mesh.method("rebuildInstances", static_cast<void (ax::Mesh::*)()>(&ax::Mesh::rebuildInstances));
     class_6_Mesh.method("setBlendFunc", static_cast<void (ax::Mesh::*)(const ax::BlendFunc &)>(&ax::Mesh::setBlendFunc));

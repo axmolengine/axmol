@@ -36,8 +36,7 @@ class Mesh;
 class Texture2D;
 class MeshSkin;
 class AttachNode;
-struct NodeData;
-/** @brief MeshRenderer: A mesh can be loaded from model files, .obj, .c3t, .c3b
+/** @brief MeshRenderer: A mesh can be loaded from model files, .obj, .gltf, .glb, .c3t, .c3b
  *and a mesh renderer renders a list of these loaded meshes with specified materials
  */
 class AX_DLL MeshRenderer : public Node, public BlendProtocol
@@ -237,6 +236,18 @@ public:
     void genMaterial(bool useLight = false);
 
     void createNode(NodeData* nodedata, Node* root, const MaterialDatas& materialdatas, bool singleMesh);
+
+    /**
+     * Creates the renderers of a node and its children below `root`.
+     *
+     * @param singleMesh Whether the mesh of the node is added to this renderer instead of a new child.
+     * @param keepHierarchy Whether every child node gets its own renderer, even if it is the only one.
+     */
+    void createNode(NodeData* nodedata,
+                    Node* root,
+                    const MaterialDatas& materialdatas,
+                    bool singleMesh,
+                    bool keepHierarchy);
     void createAttachMeshRendererNode(NodeData* nodedata, const MaterialDatas& materialdatas);
     MeshRenderer* createMeshRendererNode(NodeData* nodedata, ModelData* modeldata, const MaterialDatas& materialdatas);
 
@@ -296,10 +307,14 @@ public:
     void rebuildInstances();
 
 protected:
+    /** Copies the values of a material, except for the textures. */
+    static void setMaterialValues(Mesh* mesh, const NMaterialData& material);
+
     /** set specific mesh texture, for private use (create mesh stage) only */
     Texture2D* setMeshTexture(Mesh* mesh,
                               std::string_view texPath,
                               NTextureData::Usage usage = NTextureData::Usage::Diffuse);
+    Texture2D* setMeshTexture(Mesh* mesh, const NTextureData& textureData);
 
     /** set model texture from model path when model file not contains texture and texPath is empty
      * only for create mesh renderer
