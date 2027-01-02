@@ -143,7 +143,7 @@ void ProgramManager::init()
     registerProgram(ProgramType::UNLIT, unlit_vs, colorTexture_fs, VertexLayoutKind::Invalid);
     registerProgram(ProgramType::UNLIT_INSTANCE, unlit_instance_vs, colorTexture_fs, VertexLayoutKind::Instanced);
     registerProgram(ProgramType::POSITION_3D, position_vs, color_fs, VertexLayoutKind::Invalid);
-    registerProgram(ProgramType::POSITION_NORMAL_3D, positionNormalTexture_vs, colorNormal_fs,
+    registerProgram(ProgramType::POSITION_NORMAL_3D, positionNormalTexture_vs_2, colorNormal_fs,
                     VertexLayoutKind::Invalid);
     registerProgram(ProgramType::POSITION_BUMPEDNORMAL_TEXTURE_3D, positionNormalTexture_vs_1, colorNormalTexture_fs_1,
                     VertexLayoutKind::Invalid);

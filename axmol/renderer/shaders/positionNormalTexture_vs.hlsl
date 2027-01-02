@@ -2,7 +2,9 @@
 
 struct VS_IN {
     float4 a_position : POSITION;
+#ifndef NO_TEXCOORD
     float2 a_texCoord : TEXCOORD0;
+#endif
     float3 a_normal : NORMAL;
 #ifdef USE_NORMAL_MAPPING
     float3 a_tangent : TANGENT;
@@ -87,8 +89,12 @@ VS_OUT main(VS_IN input)
     output.v_normal = mul(u_NormalMatrix, input.a_normal);
 #endif
 
+#ifdef NO_TEXCOORD
+    output.v_texCoord = float2(0.0, 0.0);
+#else
     output.v_texCoord = input.a_texCoord;
     output.v_texCoord.y = 1.0 - output.v_texCoord.y;
+#endif
     output.position = mul(u_PMatrix, ePosition);
     return output;
 }

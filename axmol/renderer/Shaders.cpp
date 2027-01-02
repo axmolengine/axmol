@@ -76,6 +76,7 @@ AX_DLL const std::string_view terrain_fs                         = "terrain_fs"s
 AX_DLL const std::string_view terrain_vs                         = "terrain_vs"sv;
 AX_DLL const std::string_view colorNormalTexture_fs_1            = "colorNormalTexture_fs_1"sv;
 AX_DLL const std::string_view positionNormalTexture_vs_1         = "positionNormalTexture_vs_1"sv;
+AX_DLL const std::string_view positionNormalTexture_vs_2         = "positionNormalTexture_vs_2"sv;
 AX_DLL const std::string_view skinPositionNormalTexture_vs_1     = "skinPositionNormalTexture_vs_1"sv;
 
 }  // namespace ax

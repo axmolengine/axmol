@@ -97,6 +97,9 @@ extern AX_DLL const std::string_view colorNormalTexture_fs_1;
 extern AX_DLL const std::string_view positionNormalTexture_vs_1;
 extern AX_DLL const std::string_view skinPositionNormalTexture_vs_1;
 
+/* below is without texture coordinates */
+extern AX_DLL const std::string_view positionNormalTexture_vs_2;
+
 }  // namespace ax
 /**
  end of support group
