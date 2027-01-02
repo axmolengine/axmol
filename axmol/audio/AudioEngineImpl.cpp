@@ -704,9 +704,26 @@ ALuint AudioEngineImpl::findValidSource()
     {
         sourceId = _unusedSourcesPool.front();
         _unusedSourcesPool.pop();
+        resetSource(sourceId);
     }
 
     return sourceId;
+}
+
+void AudioEngineImpl::resetSource(ALuint sourceId)
+{
+    alSourcei(sourceId, AL_SOURCE_RELATIVE, AL_FALSE);
+    alSource3f(sourceId, AL_POSITION, 0.0f, 0.0f, 0.0f);
+    alSource3f(sourceId, AL_VELOCITY, 0.0f, 0.0f, 0.0f);
+    alSourcef(sourceId, AL_REFERENCE_DISTANCE, 1.0f);
+    alSourcef(sourceId, AL_MAX_DISTANCE, (std::numeric_limits<float>::max)());
+    alSourcef(sourceId, AL_ROLLOFF_FACTOR, 1.0f);
+    if (_stereoExtension)
+    {
+        const auto angle            = static_cast<float>(M_PI) / 6.f;
+        const float defaultAngles[] = {angle, -angle};
+        alSourcefv(sourceId, AL_STEREO_ANGLES, defaultAngles);
+    }
 }
 
 void AudioEngineImpl::setVolume(AudioId audioID, float volume)
