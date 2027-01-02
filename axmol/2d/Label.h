@@ -841,7 +841,8 @@ protected:
     void updateEffectUniforms(BatchCommand& batch,
                               TextureAtlas* textureAtlas,
                               const SceneRenderState& state,
-                              const Mat4& transform);
+                              const Mat4& transform,
+                              uint32_t flags);
     void updateBuffer(TextureAtlas* textureAtlas, CustomCommand& customCommand);
 
     void updateBatchCommand(BatchCommand& batch);
