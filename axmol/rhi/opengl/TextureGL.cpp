@@ -80,6 +80,7 @@ void TextureImpl::invalidate()
     _nativeTexture     = 0;
     _nativeSampler     = 0;
     _overrideMipLevels = _desc.mipLevels;
+    _maxLevel          = -1;
 }
 
 void TextureImpl::updateSamplerDesc(const SamplerDesc& desc)
@@ -255,6 +256,18 @@ void TextureImpl::ensureNativeTexture()
         updateSamplerDesc(_desc.samplerDesc);
         _allocatedLevelsBits = 0;
     }
+
+    updateMaxLevel();
+}
+
+void TextureImpl::updateMaxLevel()
+{
+    const GLint maxLevel = _overrideMipLevels > 1 ? _overrideMipLevels - 1 : 0;
+    if (_maxLevel != maxLevel)
+    {
+        glTexParameteri(_nativeDesc.target, GL_TEXTURE_MAX_LEVEL, maxLevel);
+        _maxLevel = maxLevel;
+    }
 }
 
 void TextureImpl::ensureLevelStorage(int level)
@@ -298,9 +311,9 @@ void TextureImpl::generateMipmaps()
         return;
 
     __state->bindTexture(_nativeDesc.target, _nativeTexture);
-    glGenerateMipmap(_nativeDesc.target);
-
     _overrideMipLevels = RHIUtils::computeMipLevels(_desc.width, _desc.height);
+    updateMaxLevel();
+    glGenerateMipmap(_nativeDesc.target);
 }
 
 void TextureImpl::configureUnpackAlignment(unsigned int width)
