@@ -181,11 +181,14 @@ void GraphicsPipelineImpl::update(const RenderTarget* renderTarget, const Pipeli
          stepFunction:1     stride:15       offest:10       format:5        needNormalized:1
          bit31           bit30 ~ bit16   bit15 ~ bit6    bit5 ~ bit1     bit0
          */
-        hashMe.vertexLayoutInfo[index++] = ((unsigned int)bindingDesc.instanceStepRate & 0x1) << 31 |
-                                           ((unsigned int)(vertexLayout->getStride() & 0x7FFF)) << 16 |
-                                           ((unsigned int)bindingDesc.offset & 0x3FF) << 6 |
-                                           ((unsigned int)bindingDesc.format & 0x1F) << 1 |
-                                           ((unsigned int)bindingDesc.needToBeNormallized & 0x1);
+        hashMe.vertexLayoutInfo[index++] =
+            ((unsigned int)bindingDesc.instanceStepRate & 0x1) << 31 |
+            ((unsigned int)((bindingDesc.instanceStepRate ? vertexLayout->getInstanceStride()
+                                                          : vertexLayout->getStride()) &
+                            0x7FFF))
+                << 16 |
+            ((unsigned int)bindingDesc.offset & 0x3FF) << 6 | ((unsigned int)bindingDesc.format & 0x1F) << 1 |
+            ((unsigned int)bindingDesc.needToBeNormallized & 0x1);
     }
 
     unsigned int hash = XXH32((const void*)&hashMe, sizeof(hashMe), 0);

@@ -59,7 +59,8 @@ VertexInputBinding::~VertexInputBinding()
 VertexInputBinding* VertexInputBinding::fetch(MeshIndexData* meshIndexData,
                                               Pass* pass,
                                               MeshCommand* command,
-                                              bool instancing)
+                                              bool instancing,
+                                              int instanceDataCount)
 {
     AXASSERT(meshIndexData && pass && pass->getProgramState(), "Invalid MeshIndexData and/or programState");
 
@@ -69,13 +70,15 @@ VertexInputBinding* VertexInputBinding::fetch(MeshIndexData* meshIndexData,
         MeshIndexData* meshData;
         Program* shaderProg;
         bool instancing;
+        int instanceDataCount;
     };
 
     HashMe hashMe;
     memset(&hashMe, 0, sizeof(hashMe));
-    hashMe.meshData   = meshIndexData;
-    hashMe.shaderProg = pass->getProgramState()->getProgram();
-    hashMe.instancing = instancing;
+    hashMe.meshData          = meshIndexData;
+    hashMe.shaderProg        = pass->getProgramState()->getProgram();
+    hashMe.instancing        = instancing;
+    hashMe.instanceDataCount = instanceDataCount;
 
     auto hash = XXH32(&hashMe, sizeof(hashMe), 0);
     if (!s_vertexInputBindingCache)
@@ -90,14 +93,18 @@ VertexInputBinding* VertexInputBinding::fetch(MeshIndexData* meshIndexData,
     }
 
     auto b = new VertexInputBinding();
-    b->init(meshIndexData, pass, command, instancing);
+    b->init(meshIndexData, pass, command, instancing, instanceDataCount);
     b->_hash = hash;
     cache->emplace(hash, b);
 
     return b;
 }
 
-bool VertexInputBinding::init(MeshIndexData* meshIndexData, Pass* pass, MeshCommand* command, bool instancing)
+bool VertexInputBinding::init(MeshIndexData* meshIndexData,
+                              Pass* pass,
+                              MeshCommand* command,
+                              bool instancing,
+                              int instanceDataCount)
 {
     AXASSERT(meshIndexData && pass && pass->getProgramState(), "Invalid arguments");
 
@@ -125,6 +132,14 @@ bool VertexInputBinding::init(MeshIndexData* meshIndexData, Pass* pass, MeshComm
         auto program = _programState->getProgram();
         desc.addAttrib(program->getVertexInputDesc(rhi::VertexSemantic::TEXCOORD1), rhi::VertexElementType::MAT4, 0,
                        false, 1);
+        const rhi::VertexSemantic* dataSemantics[] = {&rhi::VertexSemantic::TEXCOORD5, &rhi::VertexSemantic::TEXCOORD6,
+                                                      &rhi::VertexSemantic::TEXCOORD7};
+        for (int i = 0; i < instanceDataCount; ++i)
+        {
+            // a shader does not have to use all of them
+            if (auto* input = program->getVertexInputDesc(*dataSemantics[i]))
+                desc.addAttrib(input, rhi::VertexElementType::FLOAT4, sizeof(Mat4) + sizeof(Vec4) * i, false, 1);
+        }
     }
 
     /*
@@ -132,7 +147,7 @@ bool VertexInputBinding::init(MeshIndexData* meshIndexData, Pass* pass, MeshComm
      * set the stride manually to match the vertex data in MeshIndexData
      * instead of relying on the automatically computed stride.
      */
-    desc.endLayout(offset);
+    desc.endLayout(offset, instancing ? static_cast<int>(sizeof(Mat4) + sizeof(Vec4) * instanceDataCount) : 0);
 
     Object::assign(_vertexLayout, axvlm->getVertexLayout(std::forward<VertexLayoutDesc>(desc)));
     pass->setVertexLayout(_vertexLayout);

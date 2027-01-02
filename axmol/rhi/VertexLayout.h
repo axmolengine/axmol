@@ -94,7 +94,7 @@ struct AX_DLL VertexLayoutDesc
     /*
      * End to define vertex layout and compute hash value.
      */
-    void endLayout(int stride = -1);
+    void endLayout(int stride = -1, int instanceStride = -1);
 
     /*
      * compute hash

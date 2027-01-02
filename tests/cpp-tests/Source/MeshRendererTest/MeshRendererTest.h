@@ -26,6 +26,7 @@
 
 #include "BaseTest.h"
 #include "axmol/rhi/ProgramState.h"
+#include <map>
 #include <string>
 
 namespace ax
@@ -114,6 +115,28 @@ public:
     MeshRendererInstancingStressTest();
     virtual std::string title() const override;
     virtual std::string subtitle() const override;
+};
+
+class MeshRendererInstancingDataTest : public MeshRendererTestDemo
+{
+public:
+    CREATE_FUNC(MeshRendererInstancingDataTest);
+    MeshRendererInstancingDataTest();
+    virtual std::string title() const override;
+    virtual std::string subtitle() const override;
+    // long enough to see copies come and go when the tests run by themselves
+    virtual float getDuration() const override { return 1.5f; }
+
+protected:
+    static constexpr int COLUMNS = 8;
+    static constexpr int ROWS    = 4;
+
+    void addCopy(int place);
+    void swap();
+
+    ax::MeshRenderer* _model = nullptr;
+    std::map<int, ax::Node*> _copies;  // by place
+    int _next = 0;
 };
 
 class MeshRendererUVAnimationTest : public MeshRendererTestDemo

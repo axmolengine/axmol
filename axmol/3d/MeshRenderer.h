@@ -34,6 +34,7 @@ namespace ax
 
 class Mesh;
 class Texture2D;
+class MeshInstances;
 class MeshSkin;
 class AttachNode;
 struct NodeData;
@@ -245,7 +246,11 @@ public:
 
     void addMesh(Mesh* mesh);
 
-    void onAABBDirty() { _aabbDirty = true; }
+    void onAABBDirty()
+    {
+        _aabbDirty        = true;
+        _localBoundsDirty = true;
+    }
 
     void afterAsyncLoad(void* param);
 
@@ -269,6 +274,9 @@ public:
     should call `shrinkToFitInstances` after adding children to maximize performance.*/
     void enableInstancing(MeshMaterial* instanceMat, int count = 0);
 
+    /** Enables instancing and keeps the material of each mesh. Their vertex shaders have to support instancing. */
+    void enableInstancing();
+
     // Disables instancing for this Mesh Renderer.
     void disableInstancing();
 
@@ -289,13 +297,48 @@ public:
     */
     void addInstanceChild(Node* child, bool active = false);
 
+    /** Removes a copy. The order of the others can change. */
+    void removeInstanceChild(Node* child);
+    /** Removes all copies. */
+    void removeAllInstanceChildren();
+    /** How many copies there are. */
+    int getInstanceChildCount() const;
+
+    /** Vec4 values that the vertex shader gets for each copy, for example a colour. All of them start as zero.
+    @param count From 0 to 3. The shader reads them with AX_INSTANCE_DATA0 to AX_INSTANCE_DATA2. */
+    void setInstanceDataCount(int count);
+    /** Sets one of the values of a copy. Call setInstanceDataCount first.
+    @param index From 0 to the count minus 1. */
+    void setInstanceData(Node* child, int index, const Vec4& value);
+
+    /** Leaves out copies that the camera cannot see. Off at first, because a shader could move vertices outside of the
+    bounds of the model. Copies of models with a skeleton are never left out. */
+    void setInstanceCulling(bool culling);
+
     /** shrinks the instance transform buffer after many steps of expansion to increase performance. */
     void shrinkToFitInstances();
 
     /** rebuilds the instance transform buffer next frame. */
     void rebuildInstances();
 
+    /** Does not draw the model if the camera cannot see it. Models with a skeleton are always drawn. */
+    void setFrustumCulling(bool culling) { _frustumCulling = culling; }
+    /** The same for all models that are created afterwards. Off at first. */
+    static void setDefaultFrustumCulling(bool culling) { s_frustumCulling = culling; }
+
 protected:
+    MeshInstances* getOrCreateInstances(int count);
+    void removeInstanceParent(Node* child);
+    bool isSkinned() const;
+    AABB getLocalAABB() const;
+    bool isOutsideView(const Mat4& viewProjection, const Mat4& transform);
+
+    MeshInstances* _instances = nullptr;
+    static bool s_frustumCulling;
+    bool _frustumCulling   = s_frustumCulling;
+    bool _localBoundsDirty = true;
+    AABB _localBounds;
+
     /** set specific mesh texture, for private use (create mesh stage) only */
     Texture2D* setMeshTexture(Mesh* mesh,
                               std::string_view texPath,

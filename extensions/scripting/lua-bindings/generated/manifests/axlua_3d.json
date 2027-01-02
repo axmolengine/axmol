@@ -1265,6 +1265,17 @@
           "luaName": "enableInstancing",
           "declaringType": "ax::MeshRenderer",
           "returnType": "void",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "enableInstancing",
+          "luaName": "enableInstancing",
+          "declaringType": "ax::MeshRenderer",
+          "returnType": "void",
           "parameterTypes": [
             "ax::MeshMaterial::InstanceMaterialType",
             "int"
@@ -1366,6 +1377,17 @@
           "luaName": "getBlendFunc",
           "declaringType": "ax::MeshRenderer",
           "returnType": "const ax::BlendFunc \u0026",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "getInstanceChildCount",
+          "luaName": "getInstanceChildCount",
+          "declaringType": "ax::MeshRenderer",
+          "returnType": "int",
           "parameterTypes": [],
           "defaultValues": [],
           "isStatic": false,
@@ -1534,12 +1556,38 @@
           "isVariadic": false
         },
         {
+          "nativeName": "removeAllInstanceChildren",
+          "luaName": "removeAllInstanceChildren",
+          "declaringType": "ax::MeshRenderer",
+          "returnType": "void",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
           "nativeName": "removeAttachNode",
           "luaName": "removeAttachNode",
           "declaringType": "ax::MeshRenderer",
           "returnType": "void",
           "parameterTypes": [
             "std::string_view"
+          ],
+          "defaultValues": [
+            null
+          ],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "removeInstanceChild",
+          "luaName": "removeInstanceChild",
+          "declaringType": "ax::MeshRenderer",
+          "returnType": "void",
+          "parameterTypes": [
+            "ax::Node *"
           ],
           "defaultValues": [
             null
@@ -1594,6 +1642,21 @@
           "isVariadic": false
         },
         {
+          "nativeName": "setDefaultFrustumCulling",
+          "luaName": "setDefaultFrustumCulling",
+          "declaringType": "ax::MeshRenderer",
+          "returnType": "void",
+          "parameterTypes": [
+            "bool"
+          ],
+          "defaultValues": [
+            null
+          ],
+          "isStatic": true,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
           "nativeName": "setDynamicInstancing",
           "luaName": "setDynamicInstancing",
           "declaringType": "ax::MeshRenderer",
@@ -1615,6 +1678,70 @@
           "returnType": "void",
           "parameterTypes": [
             "bool"
+          ],
+          "defaultValues": [
+            null
+          ],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "setFrustumCulling",
+          "luaName": "setFrustumCulling",
+          "declaringType": "ax::MeshRenderer",
+          "returnType": "void",
+          "parameterTypes": [
+            "bool"
+          ],
+          "defaultValues": [
+            null
+          ],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "setInstanceCulling",
+          "luaName": "setInstanceCulling",
+          "declaringType": "ax::MeshRenderer",
+          "returnType": "void",
+          "parameterTypes": [
+            "bool"
+          ],
+          "defaultValues": [
+            null
+          ],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "setInstanceData",
+          "luaName": "setInstanceData",
+          "declaringType": "ax::MeshRenderer",
+          "returnType": "void",
+          "parameterTypes": [
+            "ax::Node *",
+            "int",
+            "const ax::Vec4 \u0026"
+          ],
+          "defaultValues": [
+            null,
+            null,
+            null
+          ],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "setInstanceDataCount",
+          "luaName": "setInstanceDataCount",
+          "declaringType": "ax::MeshRenderer",
+          "returnType": "void",
+          "parameterTypes": [
+            "int"
           ],
           "defaultValues": [
             null

@@ -38,6 +38,7 @@ class Material;
 class Renderer;
 class Scene;
 class Pass;
+class MeshInstances;
 struct SceneRenderState;
 
 namespace rhi
@@ -260,6 +261,11 @@ public:
     /** rebuilds the instance transform buffer next frame. */
     void rebuildInstances();
 
+    /** The copies of this mesh. A MeshRenderer gives all its meshes the same ones. */
+    void setInstances(MeshInstances* instances);
+    /** The copies of this mesh, or null without instancing. */
+    MeshInstances* getInstances() const { return _instances; }
+
     Mesh();
     virtual ~Mesh();
 
@@ -272,13 +278,7 @@ protected:
     bool _visible;                                             // is the submesh visible
 
     bool _instancing;
-    rhi::Buffer* _instanceTransformBuffer;
-    bool _instanceTransformDirty;
-    bool _instanceTransformBufferDirty;
-    int _instanceCount;
-    std::vector<Node*> _instances;
-    float* _instanceMatrixCache;
-    bool _dynamicInstancing;
+    MeshInstances* _instances = nullptr;
 
     CustomCommand::IndexFormat meshIndexFormat;
 

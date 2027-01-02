@@ -114,5 +114,19 @@ SamplerState PointNoMipClamp;
 // Axmol stores instance transforms as four column vectors. HLSL assembles
 // vertex input matrices from semantic rows, so the matrix is transposed
 // to recover the logical object-to-world transform.
+#define AX_INSTANCE_MATRIX(input) transpose((input).__ax_instance)
+
 #define AX_INSTANCE_TRANSFORM(input, position, mvp) \
     mul(mul((mvp), transpose((input).__ax_instance)), (position))
+
+// Turns a normal the way the copy is turned. Normalize it afterwards. For copies with the same scale along all axes.
+#define AX_INSTANCE_NORMAL(input, normal) \
+    mul((float3x3)AX_INSTANCE_MATRIX(input), (normal))
+
+// Values of each copy, set with MeshRenderer::setInstanceData. Declare the ones you need among the inputs.
+#define AX_INSTANCE_DATA_INPUT0 float4 __ax_instance_data0 : TEXCOORD5
+#define AX_INSTANCE_DATA_INPUT1 float4 __ax_instance_data1 : TEXCOORD6
+#define AX_INSTANCE_DATA_INPUT2 float4 __ax_instance_data2 : TEXCOORD7
+#define AX_INSTANCE_DATA0(input) ((input).__ax_instance_data0)
+#define AX_INSTANCE_DATA1(input) ((input).__ax_instance_data1)
+#define AX_INSTANCE_DATA2(input) ((input).__ax_instance_data2)

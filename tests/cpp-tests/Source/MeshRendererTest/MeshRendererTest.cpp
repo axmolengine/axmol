@@ -31,6 +31,7 @@ MeshRendererTests::MeshRendererTests()
     ADD_TEST_CASE(MeshRendererDynamicInstancingBasicTest);
     ADD_TEST_CASE(MeshRendererPreallocatedInstancingBufferTest);
     ADD_TEST_CASE(MeshRendererInstancingStressTest);
+    ADD_TEST_CASE(MeshRendererInstancingDataTest);
     ADD_TEST_CASE(MeshRendererHitTest);
     ADD_TEST_CASE(AsyncLoadMeshRendererTest);
     //    // 3DEffect use custom shader which is not supported on WP8/WinRT yet.
@@ -383,6 +384,75 @@ std::string MeshRendererInstancingStressTest::title() const
 std::string MeshRendererInstancingStressTest::subtitle() const
 {
     return "10000 instances of the same mesh";
+}
+
+//------------------------------------------------------------------
+//
+// MeshRendererInstancingDataTest
+//
+//------------------------------------------------------------------
+
+MeshRendererInstancingDataTest::MeshRendererInstancingDataTest()
+{
+    _model = MeshRenderer::create("MeshRendererTest/boss1.obj");
+    _model->setScale(3.f);
+    _model->setTexture("MeshRendererTest/boss.png");
+
+    auto& s = Director::getInstance()->getCanvasSize();
+    _model->setPosition(s.width / 2, s.height / 2);
+
+    auto program = ProgramManager::getInstance()->loadProgram("custom/InstanceColor_vs", "custom/InstanceColor_fs");
+    auto state   = new rhi::ProgramState(program);
+    _model->setMaterial(MeshMaterial::createWithProgramState(state));
+    state->release();
+
+    // keeps the material
+    _model->enableInstancing();
+    _model->setInstanceDataCount(1);
+    _model->setInstanceCulling(true);
+    addChild(_model);
+
+    for (int i = 0; i < COLUMNS * ROWS; i += 2)
+        addCopy(i);
+
+    // later than the first frame, as games do
+    schedule([this](float) { swap(); }, 0.1f, "swap");
+}
+
+void MeshRendererInstancingDataTest::addCopy(int place)
+{
+    static const Vec4 colors[] = {{1.0f, 0.4f, 0.4f, 1.0f}, {0.5f, 1.0f, 0.5f, 1.0f}, {0.5f, 0.6f, 1.0f, 1.0f}};
+
+    const int column = place % COLUMNS;
+    const int row    = place / COLUMNS;
+    auto copy        = Node::create();
+    copy->setPosition(-56.0f + 16.0f * column, -20.0f + 14.0f * row);
+    _model->addInstanceChild(copy);
+    _model->setInstanceData(copy, 0, colors[row % 3]);
+    _copies[place] = copy;
+}
+
+void MeshRendererInstancingDataTest::swap()
+{
+    // every place in turn loses its copy or gets a new one, so all rows keep their colour
+    if (auto found = _copies.find(_next); found != _copies.end())
+    {
+        _model->removeInstanceChild(found->second);
+        _copies.erase(found);
+    }
+    else
+        addCopy(_next);
+    _next = (_next + 1) % (COLUMNS * ROWS);
+}
+
+std::string MeshRendererInstancingDataTest::title() const
+{
+    return "Testing Instance Data";
+}
+
+std::string MeshRendererInstancingDataTest::subtitle() const
+{
+    return "Copies come and go one by one. Each row keeps its colour";
 }
 
 //------------------------------------------------------------------
