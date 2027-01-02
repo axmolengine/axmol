@@ -103,7 +103,11 @@ void SceneCompositor::renderScene(Renderer* renderer, Scene* scene)
         SceneRenderState debugRenderState(renderer, scene->_debugCamera);
 
         scene->_debugCamera->apply();
-        scene->_debugCamera->clearBackground(debugRenderState);
+
+        // The debug drawing goes on top of the rendered scene, so only the depth may be cleared here.
+        auto brush = scene->_debugCamera->getBackgroundBrush();
+        if (brush && brush->getBrushType() == CameraBackgroundBrush::BrushType::DEPTH)
+            scene->_debugCamera->clearBackground(debugRenderState);
 
 #    if defined(AX_ENABLE_NAVMESH)
         if (scene->_navMesh)
