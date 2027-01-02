@@ -39,7 +39,7 @@ Skybox::Skybox() : _texture(nullptr) {}
 
 Skybox::~Skybox()
 {
-    _texture->release();
+    AX_SAFE_RELEASE(_texture);
 }
 
 Skybox* Skybox::create(std::string_view positive_x,
@@ -50,10 +50,14 @@ Skybox* Skybox::create(std::string_view positive_x,
                        std::string_view negative_z)
 {
     auto ret = new Skybox();
-    ret->init(positive_x, negative_x, positive_y, negative_y, positive_z, negative_z);
+    if (ret->init(positive_x, negative_x, positive_y, negative_y, positive_z, negative_z))
+    {
+        ret->autorelease();
+        return ret;
+    }
 
-    ret->autorelease();
-    return ret;
+    AX_SAFE_DELETE(ret);
+    return nullptr;
 }
 
 bool Skybox::init()

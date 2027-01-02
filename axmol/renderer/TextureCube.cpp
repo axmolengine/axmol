@@ -177,6 +177,23 @@ bool TextureCube::init(std::string_view positive_x,
     images[4] = createImage(positive_z);
     images[5] = createImage(negative_z);
 
+    auto releaseImages = [&images] {
+        for (auto&& img : images)
+        {
+            AX_SAFE_RELEASE_NULL(img);
+        }
+    };
+
+    for (int i = 0; i < 6; i++)
+    {
+        if (!images[i])
+        {
+            AXLOGE("TextureCube: failed to load image: {}", _imgPath[i]);
+            releaseImages();
+            return false;
+        }
+    }
+
     int imageSize = images[0]->getHeight();
     for (int i = 0; i < 6; i++)
     {
@@ -184,11 +201,13 @@ bool TextureCube::init(std::string_view positive_x,
         if (img->getWidth() != img->getHeight())
         {
             AXASSERT(false, "TextureCubemap: width should be equal to height!");
+            releaseImages();
             return false;
         }
         if (imageSize != img->getWidth())
         {
             AXASSERT(imageSize == img->getWidth(), "TextureCubmap: texture of each face should have same dimension");
+            releaseImages();
             return false;
         }
     }
@@ -234,10 +253,7 @@ bool TextureCube::init(std::string_view positive_x,
             free(pData);
     }
 
-    for (auto&& img : images)
-    {
-        AX_SAFE_RELEASE(img);
-    }
+    releaseImages();
 
     return true;
 }
