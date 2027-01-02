@@ -98,8 +98,11 @@ class TextureImpl : public rhi::Texture
 public:
     /**
      * @param desc Specifies the texture description.
+     * @param sampleCount Specifies the number of samples per pixel.
      */
-    TextureImpl(GraphicsDeviceImpl*, const TextureDesc& desc);
+    TextureImpl(GraphicsDeviceImpl*,
+                const TextureDesc& desc,
+                VkSampleCountFlagBits sampleCount = VK_SAMPLE_COUNT_1_BIT);
     ~TextureImpl();
 
     // only operate level=0, layer=0
@@ -184,6 +187,7 @@ protected:
     VkImageUsageFlags _vkUsageFlags{0};
     VkImageLayout _rtFinalLayout{VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     bool _ownResources{false};
+    VkSampleCountFlagBits _sampleCount{VK_SAMPLE_COUNT_1_BIT};
     bool _ownImageView{false};
 };
 

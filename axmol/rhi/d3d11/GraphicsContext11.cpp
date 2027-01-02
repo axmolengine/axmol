@@ -880,6 +880,8 @@ void GraphicsContextImpl::prepareDrawing()
 
 void GraphicsContextImpl::endFrame()
 {
+    _screenRT->resolve(_d3d11Context);
+
     HRESULT hr = _swapChain->Present(_syncInterval, _presentFlags);
     if (SUCCEEDED(hr))
     {
@@ -953,7 +955,9 @@ void GraphicsContextImpl::readPixels(RenderTarget* rt, std::function<void(const 
 
 void GraphicsContextImpl::readPixels(RenderTarget* rt, UINT x, UINT y, UINT width, UINT height, PixelBufferDesc& pbd)
 {
-    auto tex = static_cast<RenderTargetImpl*>(rt)->getColorAttachment(0).texure;
+    auto rtImpl = static_cast<RenderTargetImpl*>(rt);
+    rtImpl->resolve(_d3d11Context);
+    auto tex = rtImpl->getReadableColor();
     assert(tex);
 
     ID3D11Device* device = _driver->getDevice();

@@ -435,6 +435,7 @@ void GraphicsPipelineImpl::update(const RenderTarget* rt, const PipelineDesc& de
     _activeProgId = program->getProgramId();
     updateBlendState(desc.blendDesc, vkRT->getColorAttachmentCount());
     updatePipelineLayoutState(program);
+    _msState.rasterizationSamples = vkRT->getSampleCount();
     updateGraphicsPipeline(program, desc, state, renderPass);
 }
 

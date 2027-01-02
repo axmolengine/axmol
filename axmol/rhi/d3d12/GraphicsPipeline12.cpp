@@ -384,7 +384,7 @@ void GraphicsPipelineImpl::updateGraphicsPipeline(const RenderTarget* rt,
         psoDesc.DepthStencilState.DepthEnable   = FALSE;
         psoDesc.DepthStencilState.StencilEnable = FALSE;
     }
-    psoDesc.SampleDesc.Count = 1;
+    psoDesc.SampleDesc.Count = rtFormats.sampleCount;
     psoDesc.SampleMask       = UINT_MAX;
 
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pso;
