@@ -315,8 +315,8 @@ float Terrain::getHeight(float x, float z, Vec3* normal) const
 {
     Vec2 pos(x, z);
 
-    // top-left
-    Vec2 tl(-1 * _terrainData._mapScale * _imageWidth / 2, -1 * _terrainData._mapScale * _imageHeight / 2);
+    // top-left, whole cells like the vertices in loadVertices
+    Vec2 tl(-_terrainData._mapScale * (_imageWidth / 2), -_terrainData._mapScale * (_imageHeight / 2));
     auto mulResult = getNodeToWorldTransform() * Vec4(tl.x, 0.0f, tl.y, 1.0f);
     tl.set(mulResult.x, mulResult.z);
 
@@ -567,8 +567,8 @@ bool Terrain::getIntersectionPoint(const Ray& ray_, Vec3& intersectionPoint) con
     Vec2 start              = Vec2(ray.origin.x, ray.origin.z);
     Vec2 dir                = Vec2(ray.direction.x, ray.direction.z);
     const float invMapScale = _terrainData._mapScale != 0.0f ? 1.0f / _terrainData._mapScale : 0.0f;
-    start.x                 = (start.x + _terrainData._mapScale * _imageWidth * 0.5f) * invMapScale;
-    start.y                 = (start.y + _terrainData._mapScale * _imageHeight * 0.5f) * invMapScale;
+    start.x                 = (start.x + _terrainData._mapScale * (_imageWidth / 2)) * invMapScale;
+    start.y                 = (start.y + _terrainData._mapScale * (_imageHeight / 2)) * invMapScale;
     start.x /= (_terrainData._chunkSize.width + 1);
     start.y /= (_terrainData._chunkSize.height + 1);
     Vec2 delta             = dir.getNormalized();
@@ -636,8 +636,8 @@ ax::Vec2 Terrain::convertToTerrainSpace(const Vec2& worldSpaceXZ) const
 {
     Vec2 pos(worldSpaceXZ.x, worldSpaceXZ.y);
 
-    // top-left
-    Vec2 tl(-1 * _terrainData._mapScale * _imageWidth / 2, -1 * _terrainData._mapScale * _imageHeight / 2);
+    // top-left, whole cells like the vertices in loadVertices
+    Vec2 tl(-_terrainData._mapScale * (_imageWidth / 2), -_terrainData._mapScale * (_imageHeight / 2));
     auto result = getNodeToWorldTransform() * Vec4(tl.x, 0.0f, tl.y, 1.0f);
     tl.set(result.x, result.z);
 
