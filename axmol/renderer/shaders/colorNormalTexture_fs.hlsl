@@ -15,9 +15,11 @@ struct PS_IN {
 #endif
 };
 
+SamplerState u_spriteSampler;
 Texture2D u_tex0;
 
 #ifdef USE_NORMAL_MAPPING
+SamplerState u_normalSampler;
 Texture2D u_normalTex;
 #endif
 
@@ -47,7 +49,7 @@ float4 main(PS_IN input) : SV_Target0
 {
 
 #ifdef USE_NORMAL_MAPPING
-    float3 normal = normalize(2.0 * u_normalTex.Sample(LinearClamp, input.v_texCoord).xyz - 1.0);
+    float3 normal = normalize(2.0 * u_normalTex.Sample(u_normalSampler, input.v_texCoord).xyz - 1.0);
 #else
     float3 normal = normalize(input.v_normal);
 #endif
@@ -96,5 +98,5 @@ float4 main(PS_IN input) : SV_Target0
         combinedColor.xyz += computeLighting(normal, vertexToSpotLightDirection, vvec3_at(u_SpotLightSourceColor, i), attenuation);
     }
 
-    return u_tex0.Sample(LinearClamp, input.v_texCoord) * u_color * combinedColor;
+    return u_tex0.Sample(u_spriteSampler, input.v_texCoord) * u_color * combinedColor;
 }

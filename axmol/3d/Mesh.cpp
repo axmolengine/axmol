@@ -23,8 +23,10 @@
 #include "axmol/renderer/Technique.h"
 #include "axmol/renderer/Pass.h"
 #include "axmol/renderer/Renderer.h"
+#include "axmol/renderer/Shaders.h"
 #include "axmol/rhi/Buffer.h"
 #include "axmol/rhi/Program.h"
+#include "axmol/rhi/SamplerRegistry.h"
 #include "axmol/renderer/RenderConsts.h"
 #include "axmol/math/Mat4.h"
 
@@ -317,6 +319,7 @@ void Mesh::setTexture(Texture2D* tex, NTextureData::Usage usage, bool cacheFileN
             {
                 pass->setUniformTexture(0, tex->getRHITexture());
             }
+            updateSampler(tex, usage);
         }
 
         bindMeshCommand();
@@ -332,8 +335,23 @@ void Mesh::setTexture(Texture2D* tex, NTextureData::Usage usage, bool cacheFileN
             {
                 pass->setUniformNormTexture(1, tex->getRHITexture());
             }
+            updateSampler(tex, usage);
         }
     }
+}
+
+void Mesh::updateSampler(Texture2D* tex, NTextureData::Usage usage)
+{
+    const bool isNormal  = usage == NTextureData::Usage::Normal;
+    const auto name      = isNormal ? kNormalSamplerName : kSpriteSamplerName;
+    const auto samplerId = tex->getSamplerId();
+    const auto& desc     = rhi::SamplerRegistry::getInstance()->getSamplerDesc(samplerId);
+    for (auto&& technique : _material->getTechniques())
+    {
+        for (auto&& pass : technique->getPasses())
+            pass->getProgramState()->setSampler(name, desc);
+    }
+    (isNormal ? _normalSamplerId : _diffuseSamplerId) = samplerId;
 }
 
 void Mesh::setTexture(std::string_view texPath, NTextureData::Usage usage)
@@ -481,6 +499,16 @@ void Mesh::draw(const SceneRenderState& state,
         _material->getStateBlock().setDepthWrite(false);
     else
         _material->getStateBlock().setDepthWrite(true);
+
+    // the parameters of a texture may have changed since it was set
+    for (auto&& [usage, tex] : _textures)
+    {
+        if (!tex)
+            continue;
+        if ((usage == NTextureData::Usage::Diffuse && _diffuseSamplerId != tex->getSamplerId()) ||
+            (usage == NTextureData::Usage::Normal && _normalSamplerId != tex->getSamplerId()))
+            updateSampler(tex, usage);
+    }
 
     // set default uniforms for Mesh
     // 'u_color' and others

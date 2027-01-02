@@ -93,6 +93,7 @@ void ProgramManager::init()
 #endif
 
     rhi::SamplerRegistry::getInstance()->registerSampler(kSpriteSamplerName, rhi::SamplerDesc{});
+    rhi::SamplerRegistry::getInstance()->registerSampler(kNormalSamplerName, rhi::SamplerDesc{});
 
     registerProgram(ProgramType::POSITION_TEXTURE_COLOR, positionTextureColor_vs, positionTextureColor_fs,
                     VertexLayoutKind::Sprite);

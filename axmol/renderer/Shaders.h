@@ -26,6 +26,7 @@ namespace ax
 {
 
 inline constexpr std::string_view kSpriteSamplerName = "u_spriteSampler";
+inline constexpr std::string_view kNormalSamplerName = "u_normalSampler";
 
 extern AX_DLL const std::string_view positionColor_vs;
 extern AX_DLL const std::string_view positionColor_fs;
