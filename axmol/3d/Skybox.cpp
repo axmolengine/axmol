@@ -177,7 +177,8 @@ void Skybox::onBeforeDraw()
 
     renderer->setDepthTest(true);
     renderer->setDepthCompareFunc(rhi::CompareFunc::LESS_EQUAL);
-    renderer->setCullMode(CullMode::BACK);
+    // the quad ignores the projection, so its winding does not follow a projection flipped by RenderTexturePass
+    renderer->setCullMode(CullMode::NONE);
 }
 
 void Skybox::onAfterDraw()

@@ -23,6 +23,7 @@ RenderTextureTests::RenderTextureTests()
     ADD_TEST_CASE(RenderTexturePartTest);
     ADD_TEST_CASE(Issue16113Test);
     ADD_TEST_CASE(CameraTargetTextureTest);
+    ADD_TEST_CASE(CameraTargetTexture3DTest);
 };
 
 /**
@@ -894,4 +895,54 @@ std::string CameraTargetTextureTest::title() const
 std::string CameraTargetTextureTest::subtitle() const
 {
     return "Camera::setTargetTexture driven by Scene::render() camera loop";
+}
+
+CameraTargetTexture3DTest::CameraTargetTexture3DTest()
+{
+    const auto s = _director->getCanvasSize();
+
+    this->addChild(LayerColor::create(Color32(64, 64, 64, 255)), -1);
+
+    auto addModel = [this, s](CameraFlag flag, float x) {
+        auto model = MeshRenderer::create("MeshRendererTest/orc.c3b");
+        model->setScale(8.0f);
+        model->setRotation3D(Vec3(0.0f, 150.0f, 0.0f));
+        model->setPosition(Vec2(x, s.height * 0.3f));
+        model->setCameraMask(static_cast<unsigned short>(flag));
+        this->addChild(model);
+    };
+    auto addCamera = [this, s](CameraFlag flag) {
+        auto camera = Camera::create(CameraMode::Ortho);
+        camera->setCameraFlag(flag);
+        camera->setPosition3D(Vec3(s.width / 2, s.height / 2, 0.0f));
+        this->addChild(camera);
+        return camera;
+    };
+
+    // Left: straight to the screen
+    addModel(CameraFlag::USER2, s.width * 0.3f);
+    addCamera(CameraFlag::USER2)->setDepth(1);
+
+    // Right: the same model through a render texture. Nothing clears the texture but the background brush.
+    addModel(CameraFlag::USER1, s.width * 0.5f);
+    auto rt     = RenderTexture::create(_director->canvasToPixels(s), rhi::PixelFormat::RGBA8, rhi::PixelFormat::D24S8);
+    auto camera = addCamera(CameraFlag::USER1);
+    camera->setDepth(-1);
+    camera->setBackgroundBrush(CameraBackgroundBrush::createColorBrush(Color(0.25f, 0.25f, 0.25f, 1.0f), 1.0f));
+    camera->setTargetTexture(rt);
+
+    auto sprite = Sprite::createWithTexture(rt);
+    sprite->setContentSize(s);
+    sprite->setPosition(Vec2(s.width * 0.7f, s.height * 0.5f));
+    this->addChild(sprite, -1);
+}
+
+std::string CameraTargetTexture3DTest::title() const
+{
+    return "Camera Target Texture 3D";
+}
+
+std::string CameraTargetTexture3DTest::subtitle() const
+{
+    return "Left: screen, right: render texture. Both must look the same";
 }

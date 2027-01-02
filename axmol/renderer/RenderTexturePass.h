@@ -211,6 +211,7 @@ private:
     {
         rhi::RenderTarget* renderTarget = nullptr;
         std::optional<Viewport> viewport;
+        bool projectionMirrored = false;
     };
 
     void updateViewport();

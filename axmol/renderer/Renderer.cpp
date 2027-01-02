@@ -853,7 +853,10 @@ void Renderer::beginRenderPass()
 
     _context->setViewport(_viewport.x, _viewport.y, _viewport.width, _viewport.height);
     _context->setCullMode(_cullMode);
-    _context->setWinding(_winding);
+    if (_projectionMirrored) [[unlikely]]
+        _context->setWinding(_winding == Winding::CLOCK_WISE ? Winding::COUNTER_CLOCK_WISE : Winding::CLOCK_WISE);
+    else
+        _context->setWinding(_winding);
     _context->setScissorRect(_scissorState.enabled, _scissorState.rect.x, _scissorState.rect.y,
                              _scissorState.rect.width, _scissorState.rect.height);
 }
