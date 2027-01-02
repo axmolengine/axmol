@@ -524,6 +524,29 @@ void Mesh::draw(const SceneRenderState& state,
                     static_cast<unsigned int>(getIndexCount()), transform);
 }
 
+bool Mesh::isInsideView(const SceneRenderState& state, const Mat4& transform) const
+{
+    if (_instancing || !_meshIndexData || (!state.getCamera() && !state.viewOverridden))
+        return true;
+
+    const auto& bounds = _meshIndexData->getAABB();
+    return state.getView().isVisible(transform, _skin ? _skin->getPosedBounds(bounds) : bounds);
+}
+
+bool Mesh::usesCustomProgram() const
+{
+    if (!_material || !_material->getTechnique())
+        return false;
+
+    for (auto&& pass : _material->getTechnique()->getPasses())
+    {
+        auto programState = pass->getProgramState();
+        if (programState && programState->getProgram()->getProgramType() >= rhi::ProgramType::BUILTIN_COUNT)
+            return true;
+    }
+    return false;
+}
+
 void Mesh::setSkin(MeshSkin* skin)
 {
     if (_skin != skin)

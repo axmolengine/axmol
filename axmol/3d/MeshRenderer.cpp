@@ -839,14 +839,7 @@ void MeshRenderer::visit(const ax::SceneRenderState& state, const ax::Mat4& pare
 
 void MeshRenderer::draw(const SceneRenderState& state, const Mat4& transform, uint32_t flags)
 {
-#if AX_USE_CULLING
-    // TODO new-state: interface isVisibleInFrustum removal
-    //  camera clipping
-    // if(_children.empty() && state.getCamera() &&
-    // !state.getCamera()->isVisibleInFrustum(&getAABB()))
-    //     return;
-#endif
-
+    // Always update the bones: attached nodes and the culling below need the current pose.
     if (_skeleton)
         _skeleton->updateBoneMatrix();
 
@@ -875,6 +868,14 @@ void MeshRenderer::draw(const SceneRenderState& state, const Mat4& transform, ui
 
     for (auto&& mesh : _meshes)
     {
+#if AX_USE_CULLING
+        if (_frustumCulling == FrustumCulling::Always ||
+            (_frustumCulling == FrustumCulling::Auto && !mesh->usesCustomProgram()))
+        {
+            if (!mesh->isInsideView(state, transform))
+                continue;
+        }
+#endif
         mesh->draw(state, _globalZOrder, transform, flags, _lightMask, Vec4(color.r, color.g, color.b, color.a),
                    _forceDepthWrite, _wireframe);
     }

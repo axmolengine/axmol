@@ -110,6 +110,7 @@ void register_ax_3d(lua_State* L)
     class_6_Mesh.method("setSkin", static_cast<void (ax::Mesh::*)(ax::MeshSkin *)>(&ax::Mesh::setSkin));
     class_6_Mesh.method("setVisible", static_cast<void (ax::Mesh::*)(bool)>(&ax::Mesh::setVisible));
     class_6_Mesh.method("shrinkToFitInstances", static_cast<void (ax::Mesh::*)()>(&ax::Mesh::shrinkToFitInstances));
+    class_6_Mesh.method("usesCustomProgram", static_cast<bool (ax::Mesh::*)() const>(&ax::Mesh::usesCustomProgram));
     class_7_MeshMaterial.bases<ax::Material, ax::Object>();
     class_7_MeshMaterial.static_method("createBuiltInMaterial", axlua::overload(axlua::overload_candidate<>(static_cast<void (*)()>(&ax::MeshMaterial::createBuiltInMaterial)), axlua::overload_candidate<ax::MeshMaterial::MaterialType, bool>(static_cast<ax::MeshMaterial * (*)(ax::MeshMaterial::MaterialType, bool)>(&ax::MeshMaterial::createBuiltInMaterial))));
     class_7_MeshMaterial.static_method("createWithFilename", static_cast<ax::MeshMaterial * (*)(std::string_view)>(&ax::MeshMaterial::createWithFilename));
@@ -128,6 +129,7 @@ void register_ax_3d(lua_State* L)
     class_8_MeshRenderer.static_method("getAABBRecursivelyImp", static_cast<ax::AABB (*)(ax::Node *)>(&ax::MeshRenderer::getAABBRecursivelyImp));
     class_8_MeshRenderer.method("getAttachNode", static_cast<ax::AttachNode * (ax::MeshRenderer::*)(std::string_view)>(&ax::MeshRenderer::getAttachNode));
     class_8_MeshRenderer.method("getBlendFunc", static_cast<const ax::BlendFunc & (ax::MeshRenderer::*)() const>(&ax::MeshRenderer::getBlendFunc));
+    class_8_MeshRenderer.method("getFrustumCulling", static_cast<ax::MeshRenderer::FrustumCulling (ax::MeshRenderer::*)() const>(&ax::MeshRenderer::getFrustumCulling));
     class_8_MeshRenderer.method("getLightMask", static_cast<unsigned int (ax::MeshRenderer::*)() const>(&ax::MeshRenderer::getLightMask));
     class_8_MeshRenderer.method("getMaterial", axlua::overload(axlua::overload_candidate<int>(static_cast<ax::Material * (ax::MeshRenderer::*)(int) const>(&ax::MeshRenderer::getMaterial)), axlua::overload_candidate<>([](const ax::MeshRenderer& self) -> ax::Material * { return static_cast<const ax::MeshRenderer&>(self).getMaterial(0); })));
     class_8_MeshRenderer.method("getMesh", static_cast<ax::Mesh * (ax::MeshRenderer::*)() const>(&ax::MeshRenderer::getMesh));
@@ -147,6 +149,7 @@ void register_ax_3d(lua_State* L)
     class_8_MeshRenderer.method("setCullFaceEnabled", static_cast<void (ax::MeshRenderer::*)(bool)>(&ax::MeshRenderer::setCullFaceEnabled));
     class_8_MeshRenderer.method("setDynamicInstancing", static_cast<void (ax::MeshRenderer::*)(bool)>(&ax::MeshRenderer::setDynamicInstancing));
     class_8_MeshRenderer.method("setForceDepthWrite", static_cast<void (ax::MeshRenderer::*)(bool)>(&ax::MeshRenderer::setForceDepthWrite));
+    class_8_MeshRenderer.method("setFrustumCulling", static_cast<void (ax::MeshRenderer::*)(ax::MeshRenderer::FrustumCulling)>(&ax::MeshRenderer::setFrustumCulling));
     class_8_MeshRenderer.method("setLightMask", static_cast<void (ax::MeshRenderer::*)(unsigned int)>(&ax::MeshRenderer::setLightMask));
     class_8_MeshRenderer.method("setMaterial", axlua::overload(axlua::overload_candidate<ax::Material *>(static_cast<void (ax::MeshRenderer::*)(ax::Material *)>(&ax::MeshRenderer::setMaterial)), axlua::overload_candidate<ax::Material *, int>(static_cast<void (ax::MeshRenderer::*)(ax::Material *, int)>(&ax::MeshRenderer::setMaterial))));
     class_8_MeshRenderer.method("setTexture", axlua::overload(axlua::overload_candidate<std::string_view>(static_cast<void (ax::MeshRenderer::*)(std::string_view)>(&ax::MeshRenderer::setTexture)), axlua::overload_candidate<ax::Texture2D *>(static_cast<void (ax::MeshRenderer::*)(ax::Texture2D *)>(&ax::MeshRenderer::setTexture))));
@@ -240,13 +243,17 @@ void register_ax_3d(lua_State* L)
     enum_3_MaterialType.set("QUAD_TEXTURE", 7ll);
     enum_3_MaterialType.set("QUAD_COLOR", 8ll);
     enum_3_MaterialType.set("CUSTOM", 9ll);
-    auto enum_4_CrackFixedType = class_13_Terrain.get_or_create_table("CrackFixedType");
-    enum_4_CrackFixedType.set("SKIRT", 0ll);
-    enum_4_CrackFixedType.set("INCREASE_LOWER", 1ll);
-    auto enum_5_TextureBindingSlot = class_13_Terrain.get_or_create_table("TextureBindingSlot");
-    enum_5_TextureBindingSlot.set("BINDING_SLOT_DETAIL_BASE", 0ll);
-    enum_5_TextureBindingSlot.set("BINDING_SLOT_ALPHA_MAP", 4ll);
-    enum_5_TextureBindingSlot.set("BINDING_SLOT_LIGHT_MAP", 5ll);
+    auto enum_4_FrustumCulling = class_8_MeshRenderer.get_or_create_table("FrustumCulling");
+    enum_4_FrustumCulling.set("Auto", 0ll);
+    enum_4_FrustumCulling.set("Always", 1ll);
+    enum_4_FrustumCulling.set("Never", 2ll);
+    auto enum_5_CrackFixedType = class_13_Terrain.get_or_create_table("CrackFixedType");
+    enum_5_CrackFixedType.set("SKIRT", 0ll);
+    enum_5_CrackFixedType.set("INCREASE_LOWER", 1ll);
+    auto enum_6_TextureBindingSlot = class_13_Terrain.get_or_create_table("TextureBindingSlot");
+    enum_6_TextureBindingSlot.set("BINDING_SLOT_DETAIL_BASE", 0ll);
+    enum_6_TextureBindingSlot.set("BINDING_SLOT_ALPHA_MAP", 4ll);
+    enum_6_TextureBindingSlot.set("BINDING_SLOT_LIGHT_MAP", 5ll);
 }
 
 } // namespace ax::lua

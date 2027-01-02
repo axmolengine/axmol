@@ -78,6 +78,38 @@ float SceneViewData::getDepthInView(const Mat4& transform) const
     return camWorldZ;
 }
 
+bool SceneViewData::isVisible(const Mat4& transform, const AABB& localBounds) const
+{
+    if (localBounds.isEmpty())
+        return true;
+
+    // Extract the clip planes in local space, so the box needs no world space transform.
+    Mat4 mvp;
+    Mat4::multiply(viewProjection, transform, &mvp);
+    const float* m = mvp.m;
+
+    const Vec3 center = (localBounds._min + localBounds._max) * 0.5f;
+    const Vec3 extent = (localBounds._max - localBounds._min) * 0.5f;
+
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        for (const float sign : {1.0f, -1.0f})
+        {
+            // inside: -w <= x, y, z <= w. With a [0, w] depth range the near test is merely looser.
+            const float a = m[3] + sign * m[axis];
+            const float b = m[7] + sign * m[axis + 4];
+            const float c = m[11] + sign * m[axis + 8];
+            const float d = m[15] + sign * m[axis + 12];
+
+            const float distance = a * center.x + b * center.y + c * center.z + d;
+            const float reach    = std::fabs(a) * extent.x + std::fabs(b) * extent.y + std::fabs(c) * extent.z;
+            if (distance + reach < 0.0f)
+                return false;
+        }
+    }
+    return true;
+}
+
 SceneRenderState::SceneRenderState(Renderer* renderer, const Camera* camera)
     : renderer(renderer)
     , camera(camera)
