@@ -55,15 +55,20 @@ VertexLayoutImpl::VertexLayoutImpl(VertexLayoutDesc&& desc) : VertexLayout(std::
 
 VertexLayoutImpl::~VertexLayoutImpl()
 {
-    SafeRelease(_d3dVL);
+    for (const auto& [_, d3dVL] : _d3dVLs)
+    {
+        if (d3dVL)
+            d3dVL->Release();
+    }
 }
 
 void VertexLayoutImpl::apply(ID3D11DeviceContext* context, Program* program) const
 {
-    if (!_d3dVL)
+    auto progImpl = static_cast<ProgramImpl*>(program);
+    auto& d3dVL   = _d3dVLs[progImpl->getVSHash()];
+    if (!d3dVL)
     {
-        auto progImpl = static_cast<ProgramImpl*>(program);
-        auto device   = static_cast<GraphicsDeviceImpl*>(axdrv)->getDevice();
+        auto device = static_cast<GraphicsDeviceImpl*>(axdrv)->getDevice();
 
         tlx::pod_vector<D3D11_INPUT_ELEMENT_DESC> inputElements;
 
@@ -112,16 +117,16 @@ void VertexLayoutImpl::apply(ID3D11DeviceContext* context, Program* program) con
 
         auto vsBlob = progImpl->getVSBlob();
         HRESULT hr  = device->CreateInputLayout(inputElements.data(), static_cast<UINT>(inputElements.size()),
-                                                vsBlob.data(), vsBlob.size(), &_d3dVL);
+                                                vsBlob.data(), vsBlob.size(), &d3dVL);
 
-        if (!_d3dVL)
+        if (FAILED(hr) || !d3dVL)
         {
             AXLOGE("Create input layout fail");
             return;
         }
     }
 
-    context->IASetInputLayout(_d3dVL);
+    context->IASetInputLayout(d3dVL);
 }
 
 }  // namespace ax::rhi::d3d11
