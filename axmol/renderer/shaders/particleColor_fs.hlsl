@@ -1,4 +1,5 @@
 struct PS_IN {
+    float2 v_texCoord : TEXCOORD0; // unused, but the inputs have to match the outputs of particle_vs
     float4 v_color : COLOR0;
 };
 
