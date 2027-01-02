@@ -1338,7 +1338,7 @@ void Director::activate(SetIntervalReason reason)
 {
     _lastUpdate = std::chrono::steady_clock::now();
 
-    _active = true;
+    bitmask::set(_loopFlags, DirectorLoopFlags::Active);
 
     _axmol_thread_id = std::this_thread::get_id();
 
@@ -1412,12 +1412,12 @@ void Director::renderFrame()
         return;
     }
 
-    if (!_active) [[unlikely]]
+    if (!isActive()) [[unlikely]]
         return;
 
     AX_PROFILER_ZONE_SCOPED;
 
-    const auto canRender = _renderer->beginFrame();
+    const auto canRender = isRenderingEnabled() && _renderer->beginFrame();
 
     // calculate "global" dt
     calculateDeltaTime();
@@ -1431,24 +1431,25 @@ void Director::renderFrame()
         _eventDispatcher->dispatchEvent(_eventAfterUpdate);
     }
 
+    /* to avoid flickr, nextScene MUST be here: after tick and before draw.
+     * FIXME: Which bug is this one. It seems that it can't be reproduced with v0.9
+     */
+    if (_nextScene)
+    {
+        setNextScene();
+    }
+
+    if (_runningScene)
+        _runningScene->tick(_deltaTime);
+
     if (canRender) [[likely]]
     {
         _renderer->clear(ClearFlag::ALL, _clearColor, 1, 0, -10000.0);
 
         _eventDispatcher->dispatchEvent(_eventBeforeDraw);
 
-        /* to avoid flickr, nextScene MUST be here: after tick and before draw.
-         * FIXME: Which bug is this one. It seems that it can't be reproduced with v0.9
-         */
-        if (_nextScene)
-        {
-            setNextScene();
-        }
-
         if (_runningScene)
         {
-            _runningScene->tick(_deltaTime);
-
             // clear draw stats
             _renderer->clearDrawStats();
 
@@ -1496,13 +1497,13 @@ void Director::renderFrame()
         }
 
         _renderer->endFrame();
-    }
 
-    if (_statsDisplay)
-    {
+        if (_statsDisplay)
+        {
 #if !AX_STRIP_FPS
-        calculateMPF();
+            calculateMPF();
 #endif
+        }
     }
 
     _poolManager->getCurrentPool()->clear();
@@ -1519,7 +1520,15 @@ void Director::renderFrame(float dt)
 
 void Director::deactivate()
 {
-    _active = false;
+    bitmask::clear(_loopFlags, DirectorLoopFlags::Active);
+}
+
+void Director::setRenderingEnabled(bool enabled)
+{
+    if (enabled)
+        bitmask::set(_loopFlags, DirectorLoopFlags::RenderingEnabled);
+    else
+        bitmask::clear(_loopFlags, DirectorLoopFlags::RenderingEnabled);
 }
 
 void Director::setAnimationInterval(float interval)
@@ -1530,7 +1539,7 @@ void Director::setAnimationInterval(float interval)
 void Director::setAnimationInterval(float interval, SetIntervalReason reason)
 {
     _animationInterval = interval;
-    if (_active)
+    if (isActive())
     {
         deactivate();
         activate(reason);

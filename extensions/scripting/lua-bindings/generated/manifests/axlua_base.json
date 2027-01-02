@@ -4726,6 +4726,17 @@
           "isVariadic": false
         },
         {
+          "nativeName": "isRenderingEnabled",
+          "luaName": "isRenderingEnabled",
+          "declaringType": "ax::Director",
+          "returnType": "bool",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
           "nativeName": "isSendCleanupToScene",
           "luaName": "isSendCleanupToScene",
           "declaringType": "ax::Director",
@@ -5080,6 +5091,21 @@
           "returnType": "void",
           "parameterTypes": [
             "ax::RenderViewCore *"
+          ],
+          "defaultValues": [
+            null
+          ],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "setRenderingEnabled",
+          "luaName": "setRenderingEnabled",
+          "declaringType": "ax::Director",
+          "returnType": "void",
+          "parameterTypes": [
+            "bool"
           ],
           "defaultValues": [
             null
