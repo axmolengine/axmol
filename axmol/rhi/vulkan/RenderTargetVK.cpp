@@ -326,6 +326,7 @@ void RenderTargetImpl::endRenderPass(VkCommandBuffer cmd)
         {
             auto texImpl = static_cast<TextureImpl*>(_depthStencil.texture);
             texImpl->setKnownLayout(VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+            texImpl->transitionLayout(cmd, texImpl->getRenderTargetFinalLayout());
         }
     }
 }

@@ -1173,7 +1173,7 @@ void GraphicsContextImpl::prepareDrawing()
             auto textureImpl      = static_cast<TextureImpl*>(texs[0]);
             auto& imageInfo       = imageInfos.emplace_back();
             imageInfo.sampler     = separateSamplers ? VK_NULL_HANDLE : textureImpl->getSampler();
-            imageInfo.imageView   = textureImpl->internalHandle().view;
+            imageInfo.imageView   = textureImpl->getShaderView();
             imageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
             textureImpl->setLastFenceValue(_frameFenceValue);
@@ -1185,7 +1185,7 @@ void GraphicsContextImpl::prepareDrawing()
                 auto textureImpl      = static_cast<TextureImpl*>(tex);
                 auto& imageInfo       = imageInfos.emplace_back();
                 imageInfo.sampler     = separateSamplers ? VK_NULL_HANDLE : textureImpl->getSampler();
-                imageInfo.imageView   = textureImpl->internalHandle().view;
+                imageInfo.imageView   = textureImpl->getShaderView();
                 imageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
                 textureImpl->setLastFenceValue(_frameFenceValue);
@@ -1460,7 +1460,7 @@ bool GraphicsContextImpl::dispatch(const ComputeDispatchDesc& desc)
             auto textureImpl      = static_cast<TextureImpl*>(tex);
             auto& imageInfo       = imageInfos.emplace_back();
             imageInfo.sampler     = separateSamplers ? VK_NULL_HANDLE : textureImpl->getSampler();
-            imageInfo.imageView   = textureImpl->internalHandle().view;
+            imageInfo.imageView   = textureImpl->getShaderView();
             imageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
             textureImpl->setLastFenceValue(_frameFenceValue);
         }

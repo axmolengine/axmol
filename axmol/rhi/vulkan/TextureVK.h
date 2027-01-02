@@ -35,6 +35,7 @@ struct TextureHandle
     friend class TextureImpl;
     VkImage image{VK_NULL_HANDLE};
     VkImageView view{VK_NULL_HANDLE};
+    VkImageView depthView{VK_NULL_HANDLE};  // only the depth of a depth-stencil texture, for sampling
     VmaAllocation vmaMemory{VK_NULL_HANDLE};
 
     explicit operator bool() const { return image != VK_NULL_HANDLE; }
@@ -47,6 +48,7 @@ private:
         auto ret  = *this;
         image     = VK_NULL_HANDLE;
         view      = VK_NULL_HANDLE;
+        depthView = VK_NULL_HANDLE;
         vmaMemory = VK_NULL_HANDLE;
         return ret;
     }
@@ -144,6 +146,11 @@ public:
     void updateTextureDesc(const TextureDesc& desc) override;
 
     const TextureHandle& internalHandle() const { return _nativeTexture; }
+    // The view for shaders, which can't read depth and stencil through one view
+    VkImageView getShaderView() const
+    {
+        return _nativeTexture.depthView ? _nativeTexture.depthView : _nativeTexture.view;
+    }
     VkSampler getSampler() const { return _sampler; }
     const TextureDesc& getDesc() const { return _desc; }
     VkImageUsageFlags getUsageFlags() const { return _vkUsageFlags; }

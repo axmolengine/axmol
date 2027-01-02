@@ -550,9 +550,9 @@ D3D12_RESOURCE_STATES TextureImpl::ensureNativeTexture(bool prepareForCopyDest, 
 
     // AXLOGD("TextureImpl: Created resource:{} for {}", fmt::ptr(_nativeTexture.resource.Get()), fmt::ptr(this));
 
-    // non depth-stencil texture, we need create SRV for sampling, even through it's textureUsage=RENDER_TARGET
-    if (_desc.pixelFormat != PixelFormat::D24S8)
-        createShaderResourceView(fmtInfo, mipLevels, arrayLayers, isCube, is3D, device);
+    // create SRV for sampling, even through it's textureUsage=RENDER_TARGET; it reads the depth of depth-stencil
+    // textures
+    createShaderResourceView(fmtInfo, mipLevels, arrayLayers, isCube, is3D, device);
     assert(SUCCEEDED(hr));
 
     setKnownState(initialResourceState);
